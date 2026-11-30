@@ -1,0 +1,70 @@
+name: 매일 수집 (교육청 게시판 → Supabase)
+
+# 매일 06:40 KST (21:40 UTC 전날) — 게시판은 하루 한두 번 새 글이 올라온다.
+on:
+  schedule:
+    - cron: "40 21 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "소스별 최대 글 수"
+        default: "20"
+      attachments:
+        description: "첨부를 읽을 글 수 (0 이면 생략)"
+        default: "12"
+
+concurrency:
+  group: edu-daily-collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 의존성
+        run: pip install pypdf olefile
+
+      - name: 수집 + 첨부 추출 + 2차 가공
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m edu_data collect \
+            --source all \
+            --pages 1 \
+            --limit "${{ github.event.inputs.limit || '20' }}" \
+            --attachments "${{ github.event.inputs.attachments || '12' }}" \
+            --attachment-files 2 \
+            --store-chars 2500 \
+            --out data/programs.json
+
+      - name: Supabase 반영 (멱등)
+        env:
+          PYTHONPATH: src
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python -m edu_data export-pending --in data/programs.json --limit 60 --out data/pending_refine.json
+          python -m edu_data refine --in data/pending_refine.json --out data/refined.json
+          python -m edu_data apply-refined --in data/refined.json
+          # 수집 결과 자체도 DB 에 올린다 (가공 대기열에 안 걸린 새 글 포함)
+          python -m edu_data apply-refined --in data/programs.json
+
+      - name: 스냅샷 보관
+        uses: actions/upload-artifact@v4
+        with:
+          name: edu-collect-${{ github.run_id }}
+          path: |
+            pipeline/data/programs.json
+            pipeline/data/refined.json
+          retention-days: 14

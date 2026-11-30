@@ -1,0 +1,45 @@
+name: 2차 가공 (대기열 → refined.json)
+
+# 손으로 돌린다 — 규칙을 고쳤거나, 첨부가 늦게 올라와 다시 읽어야 할 때.
+# 결과(refined.json)는 artifact 로 남기고, 반영은 apply-refined.yml 에서 한다.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "가공할 글 수"
+        default: "30"
+
+jobs:
+  refine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install pypdf olefile
+
+      - name: 대기열 뽑기 (DB)
+        env:
+          PYTHONPATH: src
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m edu_data export-pending --db --limit "${{ github.event.inputs.limit || '30' }}" --out data/pending_refine.json
+
+      - name: 규칙 기반 가공
+        env:
+          PYTHONPATH: src
+        run: python -m edu_data refine --in data/pending_refine.json --out data/refined.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edu-refined
+          path: pipeline/data/refined.json
+          retention-days: 14

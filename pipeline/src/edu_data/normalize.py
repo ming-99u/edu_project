@@ -1,0 +1,205 @@
+"""1차 가공 — HTML 정리, 날짜 파싱, 분류(카테고리) 판정, 모집 상태.
+
+교육청 게시판 글은 "지원사업 공고"가 아니라 **지침·운영계획 안내문**이 대부분이라
+기간이 없고 대상도 글마다 다르다. 그래서 여기서는 확실한 것만 만든다:
+
+* 제목·본문 → 카테고리(6종) — 키워드 점수, 동점이면 소스 기본 분류
+* 등록일 → posted_at, 본문의 "신청기간/청구기간 ... ~ ..." → apply_start/apply_end
+* 마감 문구("...까지") → deadline (YYYY-MM-DD)
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import html
+import re
+from typing import Iterable
+
+CATEGORIES = ("맞춤형복지", "복무·휴가", "수당·급여", "연수·자격", "기간제·공무직", "제휴·생활")
+
+# 카테고리별 키워드 — (단어, 가중치). 제목에 있으면 ×3, 본문에 있으면 ×1.
+CATEGORY_KEYWORDS: dict[str, tuple[tuple[str, int], ...]] = {
+    "맞춤형복지": (
+        ("맞춤형복지", 5), ("맞춤형 복지", 5), ("복지점수", 4), ("복지포인트", 4), ("선택적복지", 3),
+        ("단체보험", 3), ("단체실손", 3), ("건강검진", 2), ("휴양", 2), ("복지제도", 3),
+        ("후생복지", 3), ("복지항목", 3), ("복지비", 2),
+    ),
+    "복무·휴가": (
+        ("복무", 4), ("연가", 4), ("병가", 4), ("휴직", 3), ("육아휴직", 4), ("공가", 4),
+        ("특별휴가", 4), ("가족돌봄", 3), ("출산휴가", 3), ("배우자출산", 3), ("근무시간", 3),
+        ("당직", 2), ("초과근무", 2), ("연차", 3), ("휴가", 3), ("정근", 1),
+    ),
+    "수당·급여": (
+        ("수당", 4), ("급여", 4), ("호봉", 4), ("보수", 3), ("연금", 3), ("성과상여", 4),
+        ("임금", 2), ("정근수당", 4), ("명절휴가비", 3), ("연말정산", 3), ("4대보험", 2),
+        ("소득세", 2), ("원천징수", 2),
+    ),
+    "연수·자격": (
+        ("연수", 4), ("자격", 3), ("연구년", 4), ("학자금", 4), ("교육훈련", 3), ("파견", 2),
+        ("승진", 3), ("자율연수", 4), ("직무연수", 4), ("대학원", 3), ("장학", 2), ("학점", 2),
+    ),
+    "기간제·공무직": (
+        ("기간제교원", 5), ("기간제 교원", 5), ("교육공무직", 5), ("공무직", 4), ("무기계약", 3),
+        ("계약제교원", 4), ("노무", 3), ("단체협약", 3), ("임금협약", 3), ("근로계약", 3),
+        ("정규직 전환", 4), ("대체교원", 4), ("강사", 1),
+    ),
+    "제휴·생활": (
+        ("공제회", 4), ("사학연금", 4), ("제휴", 4), ("할인", 3), ("금융", 2), ("숙박", 3),
+        ("카드", 2), ("대출", 3), ("보험료", 2), ("마음건강", 3), ("심리상담", 3), ("상담", 2),
+        ("병원", 2), ("의료", 2), ("여행", 2), ("리조트", 3),
+    ),
+}
+
+# 같은 점수일 때 더 '구체적인 대상'을 먼저 고른다 (예: "교육공무직원 맞춤형복지" → 기간제·공무직)
+PRIORITY = ("기간제·공무직", "맞춤형복지", "복무·휴가", "수당·급여", "연수·자격", "제휴·생활")
+
+_WS = re.compile(r"[\s\u00a0]+")
+_TAGS = re.compile(r"<[^>]+>")
+_DATE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
+_PERIOD = re.compile(
+    r"(?:신청|접수|청구|제출|응모|공모|운영|적용)\s*(?:기간|일정)?\s*[:：]?\s*"
+    r"(20\d{2}[.\-/년]\s*\d{1,2}[.\-/월]\s*\d{1,2}\.?)\s*(?:\([^)]{0,12}\))?\s*[~∼\-–]\s*"
+    r"(?:(20\d{2})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})"
+)
+_DEADLINE = re.compile(
+    r"(?:(20\d{2}[.\-/년]\s*\d{1,2}[.\-/월]\s*\d{1,2}\.?)\s*(?:\([^)]{0,8}\))?\s*(?:까지|마감)"
+    r"|(?:마감|마감일|청구\s*마감)\s*[:：]?\s*(20\d{2}[.\-/년]\s*\d{1,2}[.\-/월]\s*\d{1,2}))"
+)
+
+
+def clean(value: object) -> str:
+    if value is None:
+        return ""
+    return _WS.sub(" ", str(value)).strip()
+
+
+def strip_tags(value: object) -> str:
+    if value is None:
+        return ""
+    text = re.sub(r"(?i)<br\s*/?>", "\n", str(value))
+    text = re.sub(r"(?i)</(p|li|tr|div|h[1-6])\s*>", "\n", text)
+    text = _TAGS.sub("", text)
+    text = html.unescape(text).replace("\u00a0", " ")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(line for line in lines if line)).strip()
+
+
+def html_to_text(value: object, *, limit: int | None = None) -> str:
+    out = strip_tags(value)
+    if limit and len(out) > limit:
+        out = out[: limit - 1].rstrip() + "…"
+    return out
+
+
+def ymd(value: object) -> str | None:
+    """'2026.03.31.' / '2026-11-30' / '2026년 3월 5일' → 'YYYY-MM-DD'."""
+    if not value:
+        return None
+    match = _DATE.search(str(value))
+    if not match:
+        return None
+    year, month, day = (int(part) for part in match.groups())
+    try:
+        return dt.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
+def all_dates(value: object) -> list[str]:
+    if not value:
+        return []
+    out: list[str] = []
+    for match in _DATE.finditer(str(value)):
+        try:
+            out.append(dt.date(*(int(p) for p in match.groups())).isoformat())
+        except ValueError:
+            continue
+    return out
+
+
+def parse_period(text: object) -> tuple[str | None, str | None]:
+    """본문에서 '신청기간 2026. 3. 5. ~ 2026. 12. 15.' 같은 구간을 찾는다."""
+    body = clean(text)
+    match = _PERIOD.search(body)
+    if not match:
+        return None, None
+    start = ymd(match.group(1))
+    year = match.group(2) or (start[:4] if start else "")
+    end = ymd(f"{year}.{match.group(3)}.{match.group(4)}") if year else None
+    return start, end
+
+
+def parse_deadline(text: object) -> str | None:
+    body = clean(text)
+    match = _DEADLINE.search(body)
+    if not match:
+        return None
+    return ymd(match.group(1) or match.group(2) or "")
+
+
+def recruit_status(start: str | None, end: str | None, today: dt.date | None = None) -> str:
+    """open(진행) · soon(7일 안 마감) · closed(마감) · unknown(기간 없음)."""
+    today = today or dt.date.today()
+    if start and today < dt.date.fromisoformat(start):
+        return "soon" if (dt.date.fromisoformat(start) - today).days <= 7 else "unknown"
+    if end:
+        end_date = dt.date.fromisoformat(end)
+        if today > end_date:
+            return "closed"
+        return "soon" if (end_date - today).days <= 7 else "open"
+    return "open"
+
+
+_CONTRACT_AUDIENCE = ("기간제교원", "기간제 교원", "교육공무직", "공무직", "계약제교원", "무기계약")
+
+
+def classify(title: str, body: str = "", default: str = "") -> str:
+    """제목·본문 키워드 점수로 6분류 중 하나. 아무 단서도 없으면 default, 그것도 없으면 맞춤형복지.
+
+    제목이 특정 대상을 앞세우면("교육공무직원 맞춤형복지") 그 대상 분류를 먼저 고른다 —
+    같은 맞춤형복지라도 이 지침은 기간제·공무직에게만 적용되기 때문이다.
+    """
+    title_text = clean(title)
+    body_text = clean(body)[:4000]
+    if any(word in title_text for word in _CONTRACT_AUDIENCE):
+        return "기간제·공무직"
+    scores: dict[str, int] = {}
+    for category, words in CATEGORY_KEYWORDS.items():
+        score = 0
+        for word, weight in words:
+            if word in title_text:
+                score += weight * 3
+            elif word in body_text:
+                score += weight
+        if score:
+            scores[category] = score
+    if not scores:
+        return default or "맞춤형복지"
+    best = max(scores.values())
+    for category in PRIORITY:
+        if scores.get(category) == best:
+            return category
+    return default or "맞춤형복지"
+
+
+def split_sentences(text: str, limit: int = 3) -> list[str]:
+    """줄바꿈·문장부호로 나눈 짧은 문장 — 요약 재료."""
+    lines: list[str] = []
+    for chunk in re.split(r"(?<=[.다요음임함])\s+|\n+", text):
+        line = clean(chunk)
+        if 12 <= len(line) <= 180 and not line.startswith(("|", "○", "❍", "-")):
+            lines.append(line)
+        if len(lines) >= limit:
+            break
+    return lines
+
+
+def unique(items: Iterable[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        key = clean(item)
+        if key and key not in seen:
+            seen.add(key)
+            out.append(key)
+    return out

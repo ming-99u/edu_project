@@ -1,0 +1,48 @@
+# 환경변수 (절대 커밋 금지)
+.env
+.env.*
+!.env.example
+!.env.enc
+.env.bak.*
+.env.tmp
+.env.enc.tmp
+.env.local
+.env*.local
+
+# Node / Next.js
+node_modules/
+web/.next/
+web/.next-preview/
+web/.next-build/
+web/out/
+web/tsconfig.tsbuildinfo
+.vercel/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 기타
+.DS_Store
+*.log
+
+# 2차 가공 규칙 자동 백업
+docs/.refine-rules-backup/
+
+# 피클 2차 가공 대기열 (로컬 작업 사본 — 실제 대기열은 pipeline/queue 브랜치에만 있다)
+.queue/
+
+# 테스트 중 생긴 스크린샷 (사이트 이미지는 web/public 에 둔다)
+/web/*.png
+
+# 로컬 백업 (커밋하지 않음)
+_bak/
+
+# Cloudflare (OpenNext) 빌드 산출물
+web/.open-next/
+web/.wrangler/
+web/.dev.vars

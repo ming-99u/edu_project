@@ -1,0 +1,24 @@
+[project]
+name = "edu-data"
+version = "0.1.0"
+description = "교원모아 — 교육청·교직원 복지 게시판 수집·정규화·첨부(HWP/HWPX/PDF) 텍스트 추출"
+requires-python = ">=3.11"
+dependencies = [
+  # PDF 공고문 텍스트 추출. 없으면 내장 추출기(ASCII 위주)로 떨어진다.
+  "pypdf>=6.0",
+  # HWP(옛 바이너리 OLE) 스트림 읽기 — 레코드 파서(hwp5.py)가 쓴다.
+  "olefile>=0.46",
+]
+
+[project.scripts]
+edu-data = "edu_data.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
