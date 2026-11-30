@@ -1,0 +1,16 @@
+{
+  "name": "edu-project",
+  "version": "0.1.0",
+  "description": "교원모아 — 교육청·교직원 복지·복무 정보 사이트",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "lint": "npm --prefix web run lint",
+    "test": "npm --prefix web test",
+    "test:pipeline": "cd pipeline && PYTHONPATH=src python -m unittest discover -s tests -v"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

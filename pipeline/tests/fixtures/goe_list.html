@@ -1,0 +1,3719 @@
+
+
+
+
+
+
+
+
+
+<!DOCTYPE html>
+<html lang="ko">
+	
+		
+		
+		
+	
+
+
+
+	
+		
+	
+	
+	
+
+
+<head>
+	<meta charset="utf-8">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	
+	
+	
+	
+	
+		<title>보도자료 | 경기도교육청</title>	
+	
+	
+	<link rel="icon" href="https://www.goe.go.kr/goe/images/favicon.ico">
+
+	<!-- 레이아웃 CSS -->
+	<link rel="stylesheet" href="/goe/na/ntt/css/pattern_css.css" media="all">
+	<link rel="stylesheet" href="/goe/na/ntt/css/layout_KRDS.css" media="all">
+	<link rel="stylesheet" href="/goe/na/ntt/css/goeMain/goeMain_layout.css" media="all">
+		
+
+	<!-- [P] 다크모드 -->
+	<link rel="stylesheet" href="/goe/na/ntt/css/reset.css" media="all">
+
+	<!-- 공통파일 js -->
+	<script src="/goe/na/ntt/js/jquery.min.js"></script>
+	<script src="/goe/na/ntt/js/slick.min.js"></script>
+		
+	<script src="/goe/na/ntt/js/common.js"></script>
+	<script src="/goe/na/ntt/js/con_com.js"></script>
+	<script src="/goe/na/ntt/js/snsCnrs.js"></script>
+	<script src="/goe/na/ntt/js/jquery-ui.min.js"></script>
+	<link href="/goe/na/ntt/css/jquery-confirm.min.css" rel="stylesheet">
+	<script src="/goe/na/ntt/js/jquery-confirm.min.js"></script>
+	<script src="/goe/na/ntt/js/jquery.form.min.js"></script>
+
+	<!-- [P] 메인페이지인 경우에만 생성되는 조건식 -->
+		
+	
+	<!-- [P] 서브페이지인 경우에만 생성되는 조건식 -->
+	
+		
+			<!-- 대표 -->
+			<link rel="stylesheet" href="/goe/na/ntt/css/con_com_goeMain.css" media="all"> 
+			<link rel="stylesheet" href="/goe/na/ntt/css/sub_com_goeMain.css" media="all">
+			
+			
+		
+		
+		<script src="/goe/na/ntt/js/goeMain/sub.js"></script>	
+			<link rel="stylesheet" href="/goe/na/ntt/css/goeMain/sub.css" media="all">
+		
+	
+		
+	<!-- 레이아웃 js -->
+	<script src="/goe/na/ntt/js/goeMain/common.js"></script>	
+	<script src="/goe/na/ntt/js/goeMain/sub.js"></script>
+	<!-- 게시판 -->
+	<script src="/goe/na/ntt/js/board.js"></script>
+	<link rel="stylesheet" href="/goe/na/ntt/css/board.css" media="all">
+	
+	<!-- 달력 -->
+	<script src="/goe/na/ntt/js/calendar.js"></script>
+	<link rel="stylesheet" href="/goe/na/ntt/css/calendar/jquery-ui.css" type="text/css">
+</head>
+
+	
+	<!-- 레이아웃 CSS -->
+	<link rel="stylesheet" href="/goe/na/ntt/css/output/c_custom.css" media="all"> <!-- krds 커스텀용  css -->
+	
+	<body>
+		<!-- KRDS 건너뛰기 링크 -->
+		<div id="skip-nav">
+		<a href="#subContent">본문 바로가기</a>
+			<a href="#gnb">메인메뉴 바로가기</a>
+		</div>
+		<!-- //KRDS 건너뛰기 링크 -->
+		
+			<div id="wrap">
+				<!-- 상단 팝업 -->
+					<!-- <link rel="stylesheet" href="/goe/na/ntt/css/output/jquery-ui-popheader.css"> -->
+<script src="/goe/na/ntt/js/jquery-ui-popheader.js"></script>
+
+<!-- <script type="text/javascript" src="/goe/js/jquery-ui.min.js"></script> -->
+<script src="/goe/js/jquery.bpopup.min.js"></script>
+
+<!-- 레이어 팝업 css -->
+<!-- <link rel="stylesheet" type="text/css" href="/goe/na/ntt/css/output/jquery-ui.min.css" /> -->
+
+<script>
+		$(document).ready(function(){
+			// 팝업 호출 : 기본 창 팝업
+		
+				
+				
+			// 동영상 새창 팝업 설정	
+				
+				
+				//상단팝업 하드코딩(onAir live바로가기)
+				var usePopYN = getCookie("popCookie100");
+				if (usePopYN){
+					if(usePopYN != "hide") {
+						$(".onair_wrap").css("display","block");
+					} else {
+						$(".onair_wrap").css("display","none");
+					}
+				} else {
+					$(".onair_wrap").css("display","block");
+				}
+				
+				//상단팝업 하드코딩(이용문의게시판)
+				var usePopYN = getCookie("popCookie3000");
+				if (usePopYN){
+					if(usePopYN != "hide") {
+						$(".ask_wrap").css("display","block");
+					} else {
+						$(".ask_wrap").css("display","none");
+					}
+				} else {
+					$(".ask_wrap").css("display","block");
+				}
+		});
+			
+			
+		function getCookie(cookieName) {
+		    cookieName = cookieName + '=';
+		    var cookieData = document.cookie;
+		    var start = cookieData.indexOf(cookieName);
+		    var cookieValue = '';
+		    if(start != -1){
+		        start += cookieName.length;
+		        var end = cookieData.indexOf(';', start);
+		        if(end == -1)end = cookieData.length;
+		        cookieValue = cookieData.substring(start, end);
+		    }
+		    return unescape(cookieValue);
+		}
+		// 팝업 닫기(쿠키설정)
+		$(document).on('click', '.popupCookieSet', function() {
+		
+			var popValue = $(this).attr("data-seq");
+			var cookieNM = "popCookie"+popValue;
+			setCookie(cookieNM, "hide");
+			$("#popupNormal"+popValue).parent().remove();
+		});
+		
+		function setCookie(cookieName, value){
+		    var exdays = 1;
+		    var exdate = new Date();
+		    var day = exdate.getDate() * 1;
+		    exdate.setDate(day + exdays);
+		//    var cookieValue = escape(value) + ((exdays==null) ? "" : "; expires=" + exdate.toGMTString());
+		    var cookieValue = escape(value) + ((exdays==null) ? "" : "; expires=" + exdate.toUTCString()); 
+		    document.cookie = cookieName + "=" + cookieValue;
+		}
+
+</script>	
+<!-- 팝업 리스트 -->
+				<!-- /팝업리스트 -->
+				
+				
+				<!-- 동영상 팝업리스트 -->
+				<!-- 							<iframe width="560" height="315"  -->
+<!-- 								src="https://www.youtube.com/embed/ckF-lXjyZFQ?loop=1&autoplay=1&mute=1&playlist=ckF-lXjyZFQ" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen> -->
+<!-- 							</iframe> -->
+
+<script>
+
+$(function () {
+	  // 상단팝업 on/off
+	  function contMarginMin() {
+	    $("#uppopBtn").html('상단팝업<span class="hid">상단 팝업 활성화</span>');
+	    $("#wrap").removeClass("uppopOpen");
+	  };
+
+	  function contMarginMax() {
+	    $("#uppopBtn").html('상단팝업<span class="hid">상단 팝업 비활성화</span>');
+	    $("#wrap").addClass("uppopOpen");
+	  }
+
+	  $("#dayClear").click(function () {
+		  $(".tpopup_wrap").stop().animate({
+		        'top': -$topAdHeight
+		      }, wsTimer, easeInOut, function() {
+		        contMarginMin();
+		      });
+		  
+		  var popValue = $(this).attr("data-id");
+		  var cookieNM = "popCookie_"+popValue;
+		  setCookie(cookieNM, "hide");
+	  });
+	  
+	var $topAdHeight = 300,
+    easeInOut = "easeInOutExpo",
+    wsTimer = 300;
+	 $("#uppopBtn").on("click", function() {
+		var sysId = "goe";
+    	var popCnt = "";
+    	var usePopYN = getCookie("popCookie_" + sysId); 
+    	if (usePopYN != "hide" && popCnt != 0) {	 
+		    if ($("#wrap").hasClass("uppopOpen")) {
+		      $(".tpopup_wrap").stop().animate({
+		        'top': -$topAdHeight
+		      }, wsTimer, easeInOut, function() {
+		        contMarginMin()
+		      });
+		    } else { //팝업 닫힌 상태
+			      $(".tpopup_wrap").stop().animate({
+			        'top': 0
+			      }, function() {
+			        contMarginMax()
+		      });
+		    };
+    	}
+	  });
+})
+
+</script>
+	
+				<!-- //상단 팝업 -->
+
+				
+					
+					
+					
+				
+
+
+
+
+<script type="text/javascript" src="/goe/js/sessionInOut.js"></script><!-- 타임아웃 -->
+<!-- 본문 바로가기 영역  
+<div id="skip-nav">
+	<a href="#gnb">메인메뉴 바로가기</a>
+	<a href="#container">본문 바로가기</a>
+</div>
+-->
+<!-- 상단 배너영역  -->
+<div id="header-top">
+	<div class="toggle-wrap">
+		<div class="toggle-head">
+			<div class="inner">
+				<span class="nuri-txt">이 누리집은 대한민국 공식 전자정부 누리집입니다.</span>
+				<!--<button type="button" class="btn btn-txt ico-arr-down toggle-btn xsm">공식 누리집 확인방법<span class="sr-only">열기</span></button>-->
+			</div>
+		</div>
+		<!-- 
+		<div class="toggle-body">
+			<div class="inner">
+				<dl class="dl nuri">
+					<dt class="dt">공식 누리집 주소 확인하기</dt>
+					<dd class="dd">go.kr 주소를 사용하는 누리집은 대한민국 정부기관이 관리하는 누리집입니다.<br class="br">이밖에 or.kr 또는 .kr등 다른 도메인 주소를 사용하고 있다면 아래 URL에서 도메인 주소를 확인해 보세요</dd>
+					<dd><a href="/search.do" class="btn btn-txt ico-go xsm" target="_blank">운영중인 공식 누리집보기</a></dd>
+				</dl>
+			</div>
+		</div>
+		-->
+	</div>
+</div>
+<!--※※※※※※※※※※※※※※※※※ 고정 ON AIR 상단 배너, 수정 시 유의 ※※※※※※※※※※※※※ -->
+
+<!--※※※※※※※※※※※※※※※ 고정 ON AIR 상단 배너, 수정 시 유의 ※※※※※※※※※※※※※※※※ -->
+<!-- //상단 배너영역  -->
+<!-- 사용자 문의 -->
+<div class="ask_wrap">
+    <div class="container" id="popupNormal1000">
+        <div class="askBox">
+            <div class="ask_item">
+                <span class="ask_txt">홈페이지 사용자 문의</span>
+                <span class="ask_link">
+                	<a href="tel:070-4021-7078" title="문의 전화 걸기:070-4021-7078">070-4021-7078</a>
+                    <a href="tel:070-4021-7015" title="문의 전화 걸기:070-4021-7015">070-4021-7015</a>
+                </span>
+            </div>
+            <a href="/goe/na/ntt/selectNttList.do?mi=11012&bbsId=2576" title="이용문의게시판 이동" class="btn_link"><em>이용문의게시판</em>으로 이동하기</a>
+        </div>
+<!--         <button type="button"  onclick="location.href='javascript:'" data-seq="1000" class="popupCookieSet btn_close"><span>오늘 하루 열지 않기</span><i class="ri-close-large-line" aria-hidden="true"></i></button> -->
+    </div>
+</div>
+<!-- // 사용자 문의 -->
+
+<!-- 헤더 영역 -->
+<header id="header">
+	<!-- 헤더 컨텐츠 영역  -->
+	
+	
+		<div class="header-in">
+	
+		<!-- 헤더 상단 기타메뉴 -->
+		<div class="head-body">
+			<div class="inner">
+				<div class="head-etc">
+					<ul class="etc-ul">
+						
+						<!--※※※※※※※※※※※※※※※※※※ 채널GOE 고정 버튼, 수정 시 유의 ※※※※※※※※※※※※※※※※※※※※ -->
+							<li class="li"><a href="/child/main.do" class="btn btn-txt ico-go xsm" target="_blank" title="새 창">어린이홈페이지&nbsp;</a></li>
+						<!--※※※※※※※※※※※※※※※※※※ 채널GOE 고정 버튼, 수정 시 유의 ※※※※※※※※※※※※※※※※※※※※ -->
+						<li class="li"><a href="/goe/sitemap.do?mi=10095" class="btn btn-txt ico-go xsm" target="_blank" title="새 창">누리집지도</a></li>
+						<!-- <li class="li">
+							<div class="krds-drop-wrap">
+								<button type="button" class="btn btn-txt ico-arr-down xsm drop-btn">지원</button>
+								<div class="drop-menu">
+									<div class="drop-in">
+										<ul class="drop-list">
+											<li><a href="#" class="item-link">인증센터</a></li>
+											<li><a href="#" class="item-link">누리집안내지도</a></li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</li> -->
+						<li class="li">
+							<div class="krds-drop-wrap zoom-drop">
+								<button type="button" class="btn btn-txt ico-arr-down xsm drop-btn">화면크기</button>
+								<div class="drop-menu">
+									<div class="drop-in">
+										<ul class="drop-list">
+											<li><a href="#" class="item-link xsm">작게</a></li>
+											<li><a href="#" class="item-link sm active">보통</a></li>
+											<li><a href="#" class="item-link md">조금 크게</a></li>
+											<li><a href="#" class="item-link lg">크게</a></li>
+											<li><a href="#" class="item-link xlg">가장크게</a></li>
+										</ul>
+										<div class="drop-btm-btn">
+											<button type="button" class="btn sm btn-txt ico-reset ico-before">초기화</button>
+										</div>
+									</div>
+								</div>
+							</div>
+						</li>
+						<!-- [P] 대표만 생성되는 조건식 -->
+						<li class="li">
+							<div id="google_translate_element" class="google_translate_element" style="visibility: hidden; position: absolute;top: 0px;"><div class="skiptranslate goog-te-gadget" dir="ltr" style=""><div  class="goog-te-gadget-simple" style="white-space: nowrap;"><img src="https://www.google.com/images/cleardot.gif" class="goog-te-gadget-icon" alt="" style="background-image: url(&quot;https://translate.googleapis.com/translate_static/img/te_ctrl3.gif&quot;); background-position: -65px 0px;"><span style="vertical-align: middle;"><a aria-haspopup="true" class="VIpgJd-ZVi9od-xl07Ob-lTBxed" href="#"><span>언어 선택</span><img src="https://www.google.com/images/cleardot.gif" alt="" width="1" height="1"><span style="border-left: 1px solid rgb(187, 187, 187);">&ZeroWidthSpace;</span><img src="https://www.google.com/images/cleardot.gif" alt="" width="1" height="1"><span aria-hidden="true" style="color: rgb(118, 118, 118);">▼</span></a></span></div></div></div>
+							<div class="krds-drop-wrap">
+								<button type="button" class="btn btn-txt ico-arr-down xsm drop-btn">Language</button>
+								<div class="drop-menu">
+									<div class="drop-in">
+										<ul class="drop-list" style="font-size:15px;">
+											<li><a href="#n" data-lang="ko" data-name="Korean" data-kname="한국어">Korean</a></li>
+											<li><a href="#n" data-lang="en" data-name="English" data-kname="영어"><span>English</span></a></li>
+											<li><a href="#n" data-lang="ja" data-name="Japanese" data-kname="일본어">日本語</a></li>
+											<li><a href="#n" data-lang="ru" data-name="Russian" data-kname="러시아어">Russian</a></li>
+											<li><a href="#n" data-lang="zh-CN" data-name="Chinese (Simplified)" data-kname="중국어">Chinese</a></li>
+											<li><a href="#n" data-lang="vi" data-name="Vietnamese" data-kname="베트남어">Vietnamese</a></li>
+											<li><a href="#n" data-lang="th" data-name="Thai" data-kname="태국어">Thai</a></li>
+											<li><a href="#n" data-lang="fr" data-name="French" data-kname="프랑스어">French</a></li>
+											<li><a href="#n" data-lang="mn" data-name="Mongolian" data-kname="몽골어">Mongolian</a></li>
+											<li><a href="#n" data-lang="km" data-name="Khmer" data-kname="크메르어">ភាសាខ្មែរ</a></li>
+											<li><a href="#n" data-lang="tl" data-name="Tagalog" data-kname="타갈로그어">Tagalog</a></li>
+											<!-- <button type="button" class="item-link ico-go " onclick="javascript:location.href='/goe/main.do';">한국어</button>
+											<button type="button" class="item-link ico-go" onclick="window.open('https://www.goe.go.kr/eng/main.do')">English</button> -->
+										</ul>
+									</div>
+								</div>
+								<script>
+								  function googleTranslateElementInit() {
+								    new google.translate.TranslateElement({
+								      pageLanguage : 'en',
+								      includedLanguages : 'ko,en,zh-CN,vi,tl,ru,ja,mn,km,th,fr',
+								      layout : google.translate.TranslateElement.InlineLayout.SIMPLE,
+								      autoDisplay: false,
+								      multilanguagePage : true
+								    }, 'google_translate_element');
+								  }
+								</script>
+								<script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+								<script>
+								$(document).ready(function() {
+								    var broswerLang = navigator.language || navigator.userLanguage;
+								
+								    $(".drop-list > li > a").on("click", function(e) {
+								      var lang = $(this).data("lang");
+								      var name = (broswerLang === "ko-KR" || broswerLang === "ko")
+								        ? $(this).data("kname")   // 브라우저 언어가 한국어면 한글명 사용
+								        : $(this).data("name");   // 아니면 영어명 사용
+								
+								      if (lang) {
+								        getCookieValue("googtrans");
+								        var googtransFrame = $(".skiptranslate").contents();
+								        $("a span.text:contains(" + name + ")", googtransFrame).click();
+								        return false;
+								      } else {
+								        return true;
+								      }
+								    });
+								  });
+								  
+								  function getCookieValue(key) {
+									  let cookieKey = key + "=";
+									  let result = "";
+									  const cookieArr = document.cookie.split(";");
+									  for (let i = 0; i < cookieArr.length; i++) {
+									    if (cookieArr[i][0] === " ") {
+									      cookieArr[i] = cookieArr[i].substring(1);
+									    }
+									    if (cookieArr[i].indexOf(cookieKey) === 0) {
+									      result = cookieArr[i].slice(cookieKey.length, cookieArr[i].length);
+									      return result;
+									    }
+									  }
+									  return result;
+									}
+								</script>
+							</div>
+						</li>
+					</ul>
+				</div>
+				<div class="head-in">
+				 
+				 	<div class="logo">
+				 		<div>
+							<a href="/goe/main.do" class="logoBox mainLink">
+								
+									<em class="sr-only">경기도교육청 GYEONGGIDO OFFICE OF EDUCATION 경기교육 대전환 크게 제대로!</em>
+									
+								 
+								
+							</a> 
+						</div>
+					</div>
+					<div class="right">
+						<button type="button" class="btn-navi sch" title="통합검색" onclick="javascript:location.href='/goe/searchPage.do';">통합검색</button>
+						
+							<span id="showTime" style="display:none;"></span>
+							<button type="button" class="btn-navi login" onclick="javascript:location.href='/goe/lo/login/loginPage.do';">로그인</button>
+							<!-- <button type="button" class="btn-navi join" onclick="javascript:location.href='/goe/lo/login/goeMberStep1.do';">회원가입</button> -->
+						
+						
+						<button type="button" class="btn-navi all" id="m-gnb-open">전체메뉴</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<!-- //헤더 상단 기타메뉴 -->
+		
+		<!-- 웹 : 메뉴 영역 -->
+		<nav class="head-gnb" id="gnb">
+			<div class="inner">
+				<!--START-->
+				
+				
+				<ul class="gnb">
+					<li class="li">
+						<a href="#" title="민원/참여" class="mn">민원/참여</a>
+						<div class="w-gnb-wrap">
+							<div class="inner">
+								<div class="gnb-menu">
+									<div class="col01">
+										<h2>민원/참여</h2>
+										<p></p>
+									</div>
+									<div class="depth-child-menu">
+										<ul class="depth02-menu">
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10033&cntntsId=962" class="" title="민원안내">민원안내</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10033&cntntsId=962" class="" title="진정/질의/건의">진정/질의/건의</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10034&cntntsId=963" class="" title="인가/허가/승인">인가/허가/승인</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10036&cntntsId=1025" class="" title="경기교육신문고">경기교육신문고</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10036&cntntsId=1025" class="" title="신청하기">신청하기</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10037&cntntsId=1026" class="" title="자기민원찾기">자기민원찾기</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10038&cntntsId=1027" class="" title="유사민원 검색">유사민원 검색</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11055&cntntsId=1704" class="" title="청원">청원</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10040&cntntsId=964" class="" title="제증명발급">제증명발급</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10040&cntntsId=964" class="" title="민원사전예약안내">민원사전예약안내</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10041&cntntsId=965" class="" title="신청 안내">신청 안내</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10049&cntntsId=972" class="" title="정부24 이용안내">정부24 이용안내</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10051&cntntsId=973" class="" title="경기에듀콜센터">경기에듀콜센터</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10051&cntntsId=973" class="" title="이용안내">이용안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10052&bbsId=1894" class="" title="콜센터 공지사항">콜센터 공지사항</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10054&cntntsId=1501" class="" title="신고센터">신고센터</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10054&cntntsId=1501" class="" title="공익제보센터">공익제보센터</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10055&cntntsId=1502" class="" title="갑질 및 직장 내 괴롭힘 신고센터">갑질 및 직장 내 괴롭힘 신고센터</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10056&cntntsId=1544" class="" title="예산낭비신고">예산낭비신고</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10057&cntntsId=1503" class="" title="성희롱·성폭력전담신고">성희롱·성폭력전담신고</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10059&cntntsId=1505" class="" title="공직비리 익명제보시스템">공직비리 익명제보시스템</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11230&bbsId=2772" class="" title="수능부정행위신고센터">수능부정행위신고센터</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11331&bbsId=2775" class="" title="미인가 교육시설 신고센터">미인가 교육시설 신고센터</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11385&cntntsId=1797" class="" title="교권보호 요청해요">교권보호 요청해요</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11392&cntntsId=1802" class="" title="교복 입찰 담합·비리 신고 센터">교복 입찰 담합·비리 신고 센터</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10061&cntntsId=974" class="" title="경기교육행정서비스">경기교육행정서비스</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10061&cntntsId=974" class="" title="서비스헌장">서비스헌장</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10062&cntntsId=975" class="" title="공통이행기준">공통이행기준</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10063&cntntsId=976" class="" title="부서별 이행기준">부서별 이행기준</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10065&cntntsId=1433" class="" title="스승찾기">스승찾기</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10069&cntntsId=1408" class="" title="재해예방 및 안전보건 의견청취">재해예방 및 안전보건 의견청취</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10069&cntntsId=1408" class="" title="안전보건 목표 및 경영방침">안전보건 목표 및 경영방침</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10072&cntntsId=1691" class="" title="주민참여예산">주민참여예산</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10072&cntntsId=1691" class="" title="주민참여예산제도">주민참여예산제도</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10073&cntntsId=1450" class="" title="자문위원회 구성">자문위원회 구성</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10074&bbsId=1911" class="" title="주민참여예산 공지">주민참여예산 공지</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10075&amp;cntntsId=1739" class="" title="제안게시판">제안게시판</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10076&cntntsId=1453" class="" title="재정용어사전">재정용어사전</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10512&cntntsId=1455" class="" title="정책토론">정책토론</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10077&cntntsId=1541" class="" title="제안제도">제안제도</a>
+											</li>
+											<li><a href="https://www.safetyreport.go.kr/#main" class=" ico-go" target="_blank" title="안전신고 새창이동" >안전신고</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10080&cntntsId=1054" class="" title="적극행정">적극행정</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10080&cntntsId=1054" class="" title="적극행정이란">적극행정이란</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10081&bbsId=1913" class="" title="적극행정 자료실">적극행정 자료실</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10082&bbsId=1916" class="" title="적극행정 우수사례">적극행정 우수사례</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10996&cntntsId=1558" class="" title="소극행정신고">소극행정신고</a></li>
+												</ul>
+											</li>
+											<li><a href="https://public.tableau.com/app/profile/data.keris/vizzes" class=" ico-go" target="_blank" title="공문서불편신고제 새창이동" >공문서불편신고제</a>
+												<ul class="depth03-menu">
+													<li><a href="https://public.tableau.com/app/profile/data.keris/vizzes" class="" target="_blank" title="공문서 대시보드 게시판 새창이동" >공문서 대시보드 게시판</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10089&cntntsId=1743" class="" title="누리집 이용안내">누리집 이용안내</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10089&cntntsId=1800" class="" title="개인정보처리방침">개인정보처리방침</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10090&cntntsId=1044" class="" title="누리집 이용약관">누리집 이용약관</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10092&cntntsId=1046" class="" title="저작권정책">저작권정책</a></li>
+													<li><a href="/goe/ba/banner/selectBannerCollectList.do?mi=10093" class="" title="배너광장">배너광장</a></li>
+													<li><a href="/goe/sitemap.do?mi=10095" class="" title="누리집지도">누리집지도</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10096&cntntsId=1434" class="" title="화상키보드 사용법 안내">화상키보드 사용법 안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10097&bbsId=1919" class="" title="개인정보 제3자 및 목적외 이용/제공">개인정보 제3자 및 목적외 이용/제공</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10098&bbsId=1920" class="" title="개인정보 처리업무 위탁현황">개인정보 처리업무 위탁현황</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11166&bbsId=2679" class="" title="개인정보 영향평가 수행결과">개인정보 영향평가 수행결과</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10067&cntntsId=1586" class="" title="영상정보기기운영규정">영상정보기기운영규정</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11348&bbsId=2793" class="" title="가명정보 처리 현황">가명정보 처리 현황</a></li>
+												</ul>
+											</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</li>
+					<li class="li">
+						<a href="#" title="뉴스/소식" class="mn">뉴스/소식</a>
+						<div class="w-gnb-wrap">
+							<div class="inner">
+								<div class="gnb-menu">
+									<div class="col01">
+										<h2>뉴스/소식</h2>
+										<p></p>
+									</div>
+									<div class="depth-child-menu">
+										<ul class="depth02-menu">
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10100&bbsId=2012" class="" title="공지사항">공지사항</a>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10102&bbsId=1922" class="" title="보도자료">보도자료</a>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10961&amp;bbsId=2675&mi=10961" class="" title="통합자료실">통합자료실</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10961&bbsId=2675" class="" title="자료실">자료실</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10962&bbsId=2425" class="" title="고시등록부">고시등록부</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10963&bbsId=2430" class="" title="공고등록부">공고등록부</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" class="" title="인사정보">인사정보</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" class="" title="지방공무원인사">지방공무원인사</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11107&amp;bbsId=1949" class="" title="지방공무원인사 상담">지방공무원인사 상담</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10517&bbsId=1940" class="" title="중등특수교원인사">중등특수교원인사</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10518&bbsId=1941" class="" title="초등유아교원인사">초등유아교원인사</a></li>
+													<li><a href="/recruit/main.do" class="" target="_blank" title="구인구직홈페이지 새창이동" >구인구직홈페이지</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11038&bbsId=2583" class="" title="시험정보">시험정보</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11038&bbsId=2583" class="" title="교원">교원</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11039&bbsId=2584" class="" title="지방공무원">지방공무원</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11040&bbsId=2585" class="" title="교육공무직원">교육공무직원</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10522&cntntsId=1060" class="" title="검정고시">검정고시</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10520&bbsId=2080" class="" title="기타 시험안내">기타 시험안내</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10114&cntntsId=1412" class="" title="청렴한 경기교육">청렴한 경기교육</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10114&cntntsId=1412" class="" title="청렴 비전과 목표">청렴 비전과 목표</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10115&bbsId=1927" class="" title="청렴정책 안내">청렴정책 안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10116&bbsId=1928" class="" title="청렴실천 알리미">청렴실천 알리미</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10117&cntntsId=1761" class="" title="청량뉴스">청량뉴스</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11384&cntntsId=1794" class="" title="경기교육 청렴지도">경기교육 청렴지도</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11076&cntntsId=1700" class="" title="감염병 주간소식">감염병 주간소식</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11076&cntntsId=1700" class="" title="안내">안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11077&bbsId=1931" class="" title="소식지">소식지</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11078&cntntsId=1702" class="" title="예방접종안내">예방접종안내</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11078&cntntsId=1702" class="" title="안내">안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11079&bbsId=1932" class="" title="자료실">자료실</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11372&bbsId=2801" class="" title="공시송달 공고문">공시송달 공고문</a>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10132&bbsId=1937" class="" title="학습동아리방">학습동아리방</a>
+											</li>
+<!-- 											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10133&cntntsId=1048" class="" title="경기교육소식">경기교육소식</a> -->
+<!-- 											</li> -->
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</li>
+					<li class="li">
+						<a href="#" title="교육정보" class="mn">교육정보</a>
+						<div class="w-gnb-wrap">
+							<div class="inner">
+								<div class="gnb-menu">
+									<div class="col01">
+										<h2>교육정보</h2>
+										<p></p>
+									</div>
+									<div class="depth-child-menu">
+										<ul class="depth02-menu">
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11394&bbsId=2802" class="" title="폰프리 스쿨">폰프리 스쿨</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11394&bbsId=2802" class="" title="공지사항">공지사항</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11395&bbsId=2799" class="" title="실천학교">실천학교</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11396&bbsId=2803" class="" title="폰프리 100일의 기적">폰프리 100일의 기적</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10139&bbsId=1938" class="" title="학교안전">학교안전</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10139&bbsId=1938" class="" title="안전교육자료">안전교육자료</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10924&bbsId=2477" class="" title="나침반 5분 안전교육자료">나침반 5분 안전교육자료</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10140&bbsId=1939" class="" title="시설안전">시설안전</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10925&cntntsId=1549" class="" title="학교안전공제회 제도안내">학교안전공제회 제도안내</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10926&cntntsId=1550" class="" title="배상책임공제 제도안내">배상책임공제 제도안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10991&bbsId=2554" class="" title="공지사항">공지사항</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10151&bbsId=1943" class="" title="학교업무효율화">학교업무효율화</a>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11030&bbsId=2589" class="" title="국제교류협력">국제교류협력</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11030&bbsId=2589" class="" title="정책">정책</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11031&bbsId=2590" class="" title="국가별 교육동향">국가별 교육동향</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11032&bbsId=2591" class="" title="자료실">자료실</a></li>
+													<!-- <li><a href="/goe/na/ntt/selectNttList.do?mi=11342&bbsId=2784" class="" title="임시자료실">임시자료실</a></li> -->
+												</ul>
+											</li>
+											<li><a href="https://satp.goe.go.kr/" class=" ico-go" target="_blank" title="고등학교입학/전학포털 새창이동" >고등학교입학/전학포털</a>
+											</li>
+											<li><a href="https://more.goe.go.kr/jinhak/index.do" class=" ico-go" target="_blank" title="대학·진로진학지원 새창이동" >대학·진로진학지원</a>
+											</li>
+											<li><a href="https://more.goe.go.kr/gajago" class=" ico-go" target="_blank" title="특성화고/취업지원 새창이동" >특성화고/취업지원</a>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11110&bbsId=2638" class="" title="학부모교육참여">학부모교육참여</a>
+											</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</li>
+					<li class="li">
+						<a href="#" title="행정정보" class="mn">행정정보</a>
+						<div class="w-gnb-wrap">
+							<div class="inner">
+								<div class="gnb-menu">
+									<div class="col01">
+										<h2>행정정보</h2>
+										<p></p>
+									</div>
+									<div class="depth-child-menu">
+										<ul class="depth02-menu">
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10529&bbsId=2081" class="" title="자치법규">자치법규</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10529&bbsId=2081" class="" title="입법예고">입법예고</a></li>
+													<li><a href="/goe/ad/law/cur/selectList.do?mi=10530" class="" title="최근개정 자치법규">최근개정 자치법규</a></li>
+													<li><a href="/goe/ad/law/cur/selectList.do?mi=10531" class="" title="현행자치법규">현행자치법규</a></li>
+													<li><a href="/goe/ad/law/abl/selectList.do?mi=10532" class="" title="폐지자치법규">폐지자치법규</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10533&bbsId=2026" class="" title="자료실">자료실</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10863&cntntsId=1458" class="" title="소송업무">소송업무</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10863&cntntsId=1458" class="" title="소송업무안내">소송업무안내</a></li>
+													<li><a href="https://www.scourt.go.kr/portal/information/events/search/search.jsp" class="" target="_blank" title="나의사건검색 새창이동" >나의사건검색</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10865&bbsId=2085" class="" title="관련서식">관련서식</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10927&bbsId=2168" class="" title="자료실">자료실</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10535&cntntsId=1605" class="" title="행정심판">행정심판</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10535&cntntsId=1605" class="" title="행정심판 청구 및 안내">행정심판 청구 및 안내</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10536&cntntsId=1608" class="" title="행정심판 관련 신청">행정심판 관련 신청</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10537&cntntsId=1524" class="" title="행정심판 관련 용어 설명 및 서식 모음">행정심판 관련 용어 설명 및 서식 모음</a></li>
+													<li><a href="https://simpan.go.kr/eas/aa/ab/100/login.do?cmnMenuCd=E02000000&amp;acrValues=2&amp;endPoint=%2F&amp;tx=20250604110013851_5000000072_7e8b26a2-168d-49dc-bb1b-48da49e7243b#/" class="" target="_blank" title="나의 사건 검색 새창이동" >나의 사건 검색</a></li>
+													<li><a href="https://simpan.go.kr/eas/aa/ah/100/unitySearch.do?cmnMenuCd=E10010000" class="" target="_blank" title="FAQ 새창이동" >FAQ</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10540&bbsId=2169" class="" title="자료실">자료실</a></li>
+												</ul>
+											</li>
+											<li><a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class=" ico-go" target="_blank" title="소청심사 새창이동" >소청심사</a>
+												<ul class="depth03-menu">
+													<li><a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class="" target="_blank" title="소청심사 청구 및 안내 새창이동" >소청심사 청구 및 안내</a></li>
+													<li><a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class="" target="_blank" title="소청심사 관련 용어 설명 및 서식 모음 새창이동" >소청심사 관련 용어 설명 및 서식 모음</a></li>
+													<li><a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class="" target="_blank" title="나의 사건 검색 새창이동" >나의 사건 검색</a></li>
+													<li><a href="https://www.simpan.go.kr/nsph/sph410.do" class="" target="_blank" title="FAQ 새창이동" >FAQ</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10546&bbsId=2170" class="" title="자료실">자료실</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10548&cntntsId=1525" class="" title="교육규제">교육규제</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10548&cntntsId=1525" class="" title="교육규제안내">교육규제안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10549&bbsId=2435" class="" title="교육규제 사무현황">교육규제 사무현황</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10550&bbsId=2436" class="" title="교육규제 사무등록서">교육규제 사무등록서</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10551&cntntsId=1526" class="" title="교육규제 의견제출안내">교육규제 의견제출안내</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10153&cntntsId=1559" class="" title="교육복지지원">교육복지지원</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10554&cntntsId=1465" class="" title="학교업무매뉴얼">학교업무매뉴얼</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10554&cntntsId=1465" class="" title="행정">행정</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10555&cntntsId=1466" class="" title="유치원">유치원</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10556&cntntsId=1467" class="" title="초등">초등</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10557&cntntsId=1468" class="" title="중등">중등</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10929&cntntsId=1696" class="" title="학교안전">학교안전</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10561&bbsId=1935" class="" title="폐교재산활용안내">폐교재산활용안내</a>
+											</li>
+											<li><a href="https://more.goe.go.kr/exp8/index.do" class=" ico-go" target="_blank" title="사전사후정보방 새창이동" >사전사후정보방</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10867&cntntsId=1470" class="" title="학교법인">학교법인</a>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11138&amp;bbsId=2646" class="" title="경기교육e-book">경기교육e-book</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11138&amp;bbsId=2646" class="" title="교육시선, 오늘">교육시선, 오늘</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11139&amp;bbsId=2647" class="" title="교육데이터 인사이트">교육데이터 인사이트</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11140&amp;bbsId=2648" class="" title="경기교육e음">경기교육e음</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11141&amp;bbsId=2649" class="" title="사서와 함께 행복한 책읽기">사서와 함께 행복한 책읽기</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11142&amp;bbsId=2650" class="" title="경기 솔솔~ 독서바람">경기 솔솔~ 독서바람</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11143&amp;bbsId=2651" class="" title="정기간행물">정기간행물</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11144&amp;bbsId=2652" class="" title="장학자료">장학자료</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11145&amp;bbsId=2653" class="" title="행정자료">행정자료</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11146&amp;bbsId=2654" class="" title="동호회 및 연구회">동호회 및 연구회</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11147&amp;bbsId=2655" class="" title="각종자료">각종자료</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11148&amp;bbsId=2656" class="" title="업무매뉴얼">업무매뉴얼</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11149&amp;bbsId=2657" class="" title="기증자료">기증자료</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11150&amp;bbsId=2658" class="" title="초등교육자료">초등교육자료</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11151&amp;bbsId=2659" class="" title="중등교육자료">중등교육자료</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11123&amp;bbsId=1950" class="" title="학교주도형 종합감사">학교주도형 종합감사</a>
+											</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</li>
+					<li class="li">
+						<a href="#" title="정보공개" class="mn">정보공개</a>
+						<div class="w-gnb-wrap">
+							<div class="inner">
+								<div class="gnb-menu">
+									<div class="col01">
+										<h2>정보공개</h2>
+										<p></p>
+									</div>
+									<div class="depth-child-menu">
+										<ul class="depth02-menu">
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10219&cntntsId=1049" class="" title="정보공개제도">정보공개제도</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10219&cntntsId=1049" class="" title="정보공개 제도안내">정보공개 제도안내</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10220&cntntsId=1050" class="" title="법령 및 서식">법령 및 서식</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10221&cntntsId=1051" class="" title="청구/처리절차">청구/처리절차</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10222&cntntsId=1052" class="" title="수수료">수수료</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10223&cntntsId=1053" class="" title="불복구제절차">불복구제절차</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11366&bbsId=2797" class="" title="정보공개심의회">정보공개심의회</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10224&bbsId=1944" class="" title="정보공개자료실">정보공개자료실</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10225&bbsId=2172" class="" title="사전정보공표">사전정보공표</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10226&cntntsId=1118" class="" title="비공개 대상정보 세부기준">비공개 대상정보 세부기준</a>
+											</li>
+											<li><a href="/goe/pdoc/openApi/list2.do?mi=10227" class="" title="원문정보공개">원문정보공개</a>
+											</li>
+											<li><a href="/goe/pdoc/openApi/list.do?mi=10228" class="" title="정보목록">정보목록</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10567&cntntsId=1471" class="" title="정책실명제">정책실명제</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10567&cntntsId=1471" class="" title="정책실명제도 안내">정책실명제도 안내</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10568&bbsId=1996" class="" title="정책실명제 공개목록">정책실명제 공개목록</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10569&cntntsId=1472" class="" title="국민신청실명제">국민신청실명제</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10230&bbsId=1945" class="" title="지방교육재정공시">지방교육재정공시</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10230&bbsId=1945" class="" title="경기교육재정공시">경기교육재정공시</a></li>
+													<li><a href="https://www.eduinfo.go.kr/portal/main.do" class="" target="_blank" title="전국시도통합공시(지방교육재정알리미) 새창이동" >전국시도통합공시(지방교육재정알리미)</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10233&bbsId=1952" class="" title="예·결산내역">예·결산내역</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10233&bbsId=1952" class="" title="본예산">본예산</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10234&bbsId=1953" class="" title="추경예산">추경예산</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10236&bbsId=1954" class="" title="교육재정공개">교육재정공개</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10236&bbsId=1954" class="" title="결산">결산</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10237&cntntsId=1474" class="" title="세입 세출 운용 현황">세입 세출 운용 현황</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10243&bbsId=1958" class="" title="상품권구매 및 사용내역">상품권구매 및 사용내역</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10239&bbsId=1955" class="" title="업무추진비 사용내역">업무추진비 사용내역</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10239&bbsId=1955" class="" title="교육감">교육감</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10240&bbsId=1956" class="" title="실국장이상">실국장이상</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10241&bbsId=1957" class="" title="부서별">부서별</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10245&cntntsId=1475" class="" title="계약정보공개">계약정보공개</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10245&cntntsId=1475" class="" title="발주계획">발주계획</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10248&cntntsId=1476" class="" title="입찰공고">입찰공고</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10251&cntntsId=1477" class="" title="개찰결과">개찰결과</a></li>
+													<li><a href="/goe/ir/selectCntrInfoList.do?mi=10257" class="" title="계약체결">계약체결</a></li>
+													<li><a href="/goe/ir/selectConstList.do?mi=10259" class="" title="감리감독">감리감독</a></li>
+													<li><a href="/goe/ir/selectBillPmtList.do?mi=10260" class="" title="대가지급">대가지급</a></li>
+													<li><a href="/goe/ir/selectSubconCntrInfoList.do?mi=10261" class="" title="하도급계약현황">하도급계약현황</a></li>
+													<li><a href="/goe/ir/selectCntrChgList.do?mi=11023" class="" title="계약변경">계약변경</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10262&bbsId=1962" class="" title="지역제한 입찰대상 물품·용역 계약현황">지역제한 입찰대상 물품·용역 계약현황</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/ir/selectAnrvAebgtOvrlList.do?mi=10264" class="" title="학교재정운영 공개">학교재정운영 공개</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/ir/selectAnrvAebgtOvrlList.do?mi=10264" class="" title="학교회계">학교회계</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=11339&bbsId=2779" class="" title="업무협약 현황">업무협약 현황</a>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10273&bbsId=1963" class="" title="기타공고공개">기타공고공개</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10273&bbsId=1963" class="" title="공고현황">공고현황</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10274&bbsId=1964" class="" title="선정결과">선정결과</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/na/ntt/selectNttList.do?mi=10275&bbsId=1965" class="" title="감사결과공개">감사결과공개</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10276&cntntsId=1554" class="" title="교육통계">교육통계</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10278&cntntsId=1555" class="" title="공공데이터개방">공공데이터개방</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10278&cntntsId=1555" class="" title="공공데이터개방 제도안내">공공데이터개방 제도안내</a></li>
+													<li><a href="https://www.data.go.kr/tcs/dss/selectDataSetList.do?keyword=%EA%B2%BD%EA%B8%B0%EB%8F%84%EA%B5%90%EC%9C%A1%EC%B2%AD&conditionType=search&org=&orgFilter=&orgFullName=" class=" ico-go" target="_blank" title="공공데이터개방 제공목록 새창이동">공공데이터개방 제공목록</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=10280&bbsId=1966" class="" title="공공데이터개방 수요자 의견수렴">공공데이터개방 수요자 의견수렴</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10281&cntntsId=1553" class="" title="정보공시">정보공시</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10853&cntntsId=1744" class="" title="고문변호사 현황">고문변호사 현황</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10853&cntntsId=1744" class="" title="고문변호사 현황">고문변호사 현황</a></li>
+												</ul>
+											</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</li>
+					<li class="li">
+						<a href="#" title="교육청 소개" class="mn">교육청 소개</a>
+						<div class="w-gnb-wrap">
+							<div class="inner">
+								<div class="gnb-menu">
+									<div class="col01">
+										<h2>교육청 소개</h2>
+										<p></p>
+									</div>
+									<div class="depth-child-menu">
+										<ul class="depth02-menu">
+											<li><a href="/gyeonggiedu/main.do" class=" ico-go" target="_blank" title="열린교육감실 새창이동" >열린교육감실</a>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10303&cntntsId=1130" class="" title="경기교육정책">경기교육정책</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10303&cntntsId=1130" class="" title="경기교육 기본방향">경기교육 기본방향</a></li>
+													<li><a href="/goe/na/ntt/selectNttList.do?mi=11008&bbsId=1995" class="" title="교육정책">교육정책</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11231&cntntsId=1748" class="" title="정책평가">정책평가</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10284&cntntsId=1418" class="" title="경기교육브랜드">경기교육브랜드</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10284&cntntsId=1418" class="" title="상징물 형태와 의미">상징물 형태와 의미</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10285&cntntsId=1419" class="" title="시각상징물/서명">시각상징물/서명</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10286&cntntsId=1520" class="" title="전용서체/색상">전용서체/색상</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10287&cntntsId=1420" class="" title="상징표/활용">상징표/활용</a></li>
+<!-- 													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10288&cntntsId=1421" class="" title="상징(B.I)">상징(B.I)</a></li> -->
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11080&cntntsId=1119" class="" title="경기교육역사">경기교육역사</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11080&cntntsId=1119" class="" title="경기교육역사">경기교육역사</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10306&cntntsId=1131" class="" title="역대 교육감">역대 교육감</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/ad/ofcrk/ofcrkDeptInfo2.do?mi=10308" class="" title="조직안내">조직안내</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/ad/ofcrk/ofcrkDeptInfo2.do?mi=10308" class="" title="조직도">조직도</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10575&cntntsId=1124" class="" title="청사배치도">청사배치도</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11085&cntntsId=1451" class="" title="찾아오시는길">찾아오시는길</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10311&cntntsId=1132" class="" title="기관별현황">기관별현황</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10311&cntntsId=1132" class="" title="교육지원청">교육지원청</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10312&cntntsId=1133" class="" title="직속기관">직속기관</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10313&cntntsId=1134" class="" title="출연기관">출연기관</a></li>
+													<li><a href="https://www.schoolinfo.go.kr/Main.do" class="" target="_blank" title="학교찾기 새창이동" >학교찾기</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10297&cntntsId=1446" class="" title="시설 안내">시설 안내</a>
+												<ul class="depth03-menu">
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10297&cntntsId=1446" class="" title="남부청사/북부청사">남부청사/북부청사</a></li>
+													<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11347&cntntsId=1769" class="" title="조원청사">조원청사</a></li>
+												</ul>
+											</li>
+											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10298&cntntsId=1545" class="" title="홍보대사">홍보대사</a>
+											</li>
+<!-- 											<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10299&cntntsId=1538" class="" title="교육감에게 바란다,경기교육대전환을 위해 크게 제대로 듣겠습니다">교육감에게 바란다,경기교육대전환을 위해 크게 제대로 듣겠습니다</a> -->
+<!-- 											</li> -->
+										</ul>
+									</div>
+								</div>
+							</div>
+						</div>
+					</li>
+					
+				</ul>
+				<!--END-->
+				<button type="button" class="btn-all" onclick="location.href='/goe/sitemap.do?mi=10095'"><i class="ri-menu-3-line"></i><span class="sr-only">사이트맵 이동</span></button>
+			</div>
+		</nav>
+		<!-- //웹 : 메뉴 영역 -->
+	</div>
+	<!-- //헤더 컨텐츠 영역  -->
+	
+	<!-- 모바일 : 전체메뉴 -->
+	<div id="m-gnb" class="m-gnb-wrap">
+		<div class="m-gnb-in">
+			<div class="m-gnb-head">
+				<div class="m-gnb-top-etc">
+					<ul class="etc-ul">
+						<!-- <li><button type="button" class="btn btn-txt xsm">화면크기</button></li> -->
+						<!-- <li><button type="button" class="btn btn-txt xsm">Language</button></li> -->
+						<li>
+							<div id="google_translate_element_m" class="google_translate_element" style="visibility: hidden; position: absolute;top: 0px;"><div class="skiptranslate goog-te-gadget" dir="ltr" style=""><div  class="goog-te-gadget-simple" style="white-space: nowrap;"><img src="https://www.google.com/images/cleardot.gif" class="goog-te-gadget-icon" alt="" style="background-image: url(&quot;https://translate.googleapis.com/translate_static/img/te_ctrl3.gif&quot;); background-position: -65px 0px;"><span style="vertical-align: middle;"><a aria-haspopup="true" class="VIpgJd-ZVi9od-xl07Ob-lTBxed" href="#"><span>언어 선택</span><img src="https://www.google.com/images/cleardot.gif" alt="" width="1" height="1"><span style="border-left: 1px solid rgb(187, 187, 187);">​</span><img src="https://www.google.com/images/cleardot.gif" alt="" width="1" height="1"><span aria-hidden="true" style="color: rgb(118, 118, 118);">▼</span></a></span><img src="https://www.google.com/images/cleardot.gif" class="goog-te-gadget-icon" alt="" style="background-image: url(&quot;https://translate.googleapis.com/translate_static/img/te_ctrl3.gif&quot;); background-position: -65px 0px;"><span style="vertical-align: middle;"><a aria-haspopup="true" class="VIpgJd-ZVi9od-xl07Ob-lTBxed" href="#"><span>언어 선택</span><img src="https://www.google.com/images/cleardot.gif" alt="" width="1" height="1"><span style="border-left: 1px solid rgb(187, 187, 187);">​</span><img src="https://www.google.com/images/cleardot.gif" alt="" width="1" height="1"><span aria-hidden="true" style="color: rgb(118, 118, 118);">▼</span></a></span></div></div><div class="skiptranslate goog-te-gadget" dir="ltr" style=""></div></div>
+							<div class="krds-drop-wrap">
+								<button type="button" class="btn btn-txt ico-arr-down xsm drop-btn">Language<span class="sr-only">열기</span></button>
+								<div class="drop-menu">
+									<div class="drop-in">
+										<ul class="drop-list" style="font-size:15px;">
+											<li><a href="#n" data-lang="en" data-name="English" data-kname="영어"><span>English</span></a></li>
+											<li><a href="#n" data-lang="ja" data-name="Japanese" data-kname="일본어">日本語</a></li>
+											<li><a href="#n" data-lang="ru" data-name="Russian" data-kname="러시아어">Russian</a></li>
+											<li><a href="#n" data-lang="zh-CN" data-name="Chinese (Simplified)" data-kname="중국어">Chinese</a></li>
+											<li><a href="#n" data-lang="vi" data-name="Vietnamese" data-kname="베트남어">Vietnamese</a></li>
+											<li><a href="#n" data-lang="th" data-name="Thai" data-kname="태국어">Thai</a></li>
+											<li><a href="#n" data-lang="fr" data-name="French" data-kname="프랑스어">French</a></li>
+											<li><a href="#n" data-lang="ko" data-name="Korean" data-kname="한국어">Korean</a></li>
+											<li><a href="#n" data-lang="mn" data-name="Mongolian" data-kname="몽골어">Mongolian</a></li>
+											<li><a href="#n" data-lang="km" data-name="Khmer" data-kname="크메르어">ភាសាខ្មែរ</a></li>
+											<li><a href="#n" data-lang="tl" data-name="Tagalog" data-kname="타갈로그어">Tagalog</a></li>
+											<!-- <button type="button" class="item-link ico-go " onclick="javascript:location.href='/goe/main.do';">한국어</button>
+											<button type="button" class="item-link ico-go" onclick="window.open('https://dev.goe.go.kr/eng/main.do')">English</button> -->
+										</ul>
+									</div>
+								</div>
+								<script>
+								  function googleTranslateElementInit() {
+									new google.translate.TranslateElement({
+									  pageLanguage : 'en',
+									  includedLanguages : 'ko,en,zh-CN,vi,tl,ru,ja,mn,km,th,fr',
+									  layout : google.translate.TranslateElement.InlineLayout.SIMPLE,
+									  autoDisplay: false,
+									  multilanguagePage : true
+									}, 'google_translate_element_m');
+								  }
+								</script>
+								<script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+								<script>
+								$(document).ready(function() {
+									var broswerLang = navigator.language || navigator.userLanguage;
+								
+									$(".drop-list > li > a").on("click", function(e) {
+									  var lang = $(this).data("lang");
+									  var name = (broswerLang === "ko-KR" || broswerLang === "ko")
+										? $(this).data("kname")   // 브라우저 언어가 한국어면 한글명 사용
+										: $(this).data("name");   // 아니면 영어명 사용
+								
+									  if (lang) {
+										getCookieValue("googtrans");
+										var googtransFrame = $(".skiptranslate").contents();
+										$("a span.text:contains(" + name + ")", googtransFrame).click();
+										return false;
+									  } else {
+										return true;
+									  }
+									});
+								  });
+								  
+								  function getCookieValue(key) {
+									  let cookieKey = key + "=";
+									  let result = "";
+									  const cookieArr = document.cookie.split(";");
+									  for (let i = 0; i < cookieArr.length; i++) {
+										if (cookieArr[i][0] === " ") {
+										  cookieArr[i] = cookieArr[i].substring(1);
+										}
+										if (cookieArr[i].indexOf(cookieKey) === 0) {
+										  result = cookieArr[i].slice(cookieKey.length, cookieArr[i].length);
+										  return result;
+										}
+									  }
+									  return result;
+									}
+
+									function setCookie(key, value, expiry) {
+										var expires = new Date();
+										expires.setTime(expires.getTime() + (expiry * 24 * 60 * 60 * 1000));
+										document.cookie = key + '=' + value + ';expires=' + expires.toUTCString();
+									}
+									
+									function toggleLanguageList() {
+									  const languageList = document.querySelector('.list');
+									  const isVisible = languageList.style.display === 'block';
+									  languageList.style.display = isVisible ? 'none' : 'block';
+									}
+								</script>
+							</div>
+						</li>
+					</ul>
+					<button type="button" class="btn btn-ico ico-close">
+						<span class="sr-only">전체메뉴 닫기</span>
+					</button>
+				</div>
+				<div class="m-gnb-login">
+					
+						<a href="/goe/lo/login/loginPage.do" class="btn-navi navi-row login">로그인을 해주세요.</a>
+					
+					
+				</div>
+				<div class="etc-menu">
+					
+					
+					<!-- <a href="/goe/lo/login/goeMberStep1.do" class="link join">회원가입</a> -->
+					
+				</div>
+				<div class="etc-sch">
+					<form name="searchFormM" id="searchFormM" method="post">
+						<div class="sch-input">
+							<input type="text" id="keyword" name="keyword" class="form-control md" placeholder="검색어를 입력해 주세요." aria-label="검색어를 입력해 주세요.">
+							<button type="button" class="btn btn-ico ico-sch" onclick="javascript:doEduSearchM();">
+								<span class="sr-only">검색</span>
+							</button>
+						</div>
+					</form>
+				</div>
+			</div>
+			
+			<div class="m-gnb-body">
+			<!--M_START-->
+			
+				<div class="m-gnb-menu">
+					<div class="menu-wrap">
+						<ul class="ul">
+							<li><a href="#mGnb-anchor1" title="민원/참여" class="mn">민원/참여</a></li>
+							<li><a href="#mGnb-anchor2" title="뉴스/소식" class="mn">뉴스/소식</a></li>
+							<li><a href="#mGnb-anchor3" title="교육정보" class="mn">교육정보</a></li>
+							<li><a href="#mGnb-anchor4" title="행정정보" class="mn">행정정보</a></li>
+							<li><a href="#mGnb-anchor5" title="정보공개" class="mn">정보공개</a></li>
+							<li><a href="#mGnb-anchor6" title="교육청 소개" class="mn">교육청 소개</a></li>
+							
+						</ul>
+					</div>
+					<div class="submenu-wrap">
+						<div class="dl" id="mGnb-anchor1">
+							<dl>
+								<dt class="dt">민원/참여</dt>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10033&cntntsId=962" class="sm" title="민원안내">민원안내</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10033&cntntsId=962" class="subm" title="진정/질의/건의">진정/질의/건의</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10034&cntntsId=963" class="subm" title="인가/허가/승인">인가/허가/승인</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10036&cntntsId=1025" class="sm" title="경기교육신문고">경기교육신문고</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10036&cntntsId=1025" class="subm" title="신청하기">신청하기</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10037&cntntsId=1026" class="subm" title="자기민원찾기">자기민원찾기</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10038&cntntsId=1027" class="subm" title="유사민원 검색">유사민원 검색</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=11055&cntntsId=1704" class="sm" title="청원">청원</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10040&cntntsId=964" class="sm" title="제증명발급">제증명발급</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10040&cntntsId=964" class="subm" title="민원사전예약안내">민원사전예약안내</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10041&cntntsId=965" class="subm is-depth4"  title="신청 안내">신청 안내</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>신청안내</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11061&cntntsId=965" title="신청안내" class="">신청안내</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11062&cntntsId=966" title="학생" class="">학생</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11063&cntntsId=967" title="검정고시" class="">검정고시</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11064&cntntsId=968" title="인사" class="">인사</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11065&cntntsId=969" title="평생교육" class="">평생교육</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11066&cntntsId=970" title="폐교" class="">폐교</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11067&cntntsId=971" title="영문" class="">영문</a></li>
+															<li><a href="/goe/na/ntt/selectNttList.do?mi=11103&bbsId=1864" title="자료실" class="">자료실</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10049&cntntsId=972" class="subm" title="정부24 이용안내">정부24 이용안내</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10051&cntntsId=973" class="sm" title="경기에듀콜센터">경기에듀콜센터</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10051&cntntsId=973" class="subm" title="이용안내">이용안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10052&bbsId=1894" class="subm" title="콜센터 공지사항">콜센터 공지사항</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10054&cntntsId=1501" class="sm" title="신고센터">신고센터</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10054&cntntsId=1501" class="subm" title="공익제보센터">공익제보센터</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10055&cntntsId=1502" class="subm" title="갑질 및 직장 내 괴롭힘 신고센터">갑질 및 직장 내 괴롭힘 신고센터</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10056&cntntsId=1544" class="subm" title="예산낭비신고">예산낭비신고</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10057&cntntsId=1503" class="subm" title="성희롱·성폭력전담신고">성희롱·성폭력전담신고</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10059&cntntsId=1505" class="subm" title="공직비리 익명제보시스템">공직비리 익명제보시스템</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11230&bbsId=2772" class="subm" title="수능부정행위신고센터">수능부정행위신고센터</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11331&bbsId=2775" class="subm" title="미인가 교육시설 신고센터">미인가 교육시설 신고센터</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11385&cntntsId=1797" class="subm" title="교권보호 요청해요">교권보호 요청해요</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11392&cntntsId=1802" class="subm" title="교복 입찰 담합·비리 신고 센터">교복 입찰 담합·비리 신고 센터</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10061&cntntsId=974" class="sm" title="경기교육행정서비스">경기교육행정서비스</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10061&cntntsId=974" class="subm" title="서비스헌장">서비스헌장</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10062&cntntsId=975" class="subm" title="공통이행기준">공통이행기준</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10063&cntntsId=976" class="subm" title="부서별 이행기준">부서별 이행기준</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10065&cntntsId=1433" class="sm" title="스승찾기">스승찾기</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10069&cntntsId=1408" class="sm" title="재해예방 및 안전보건 의견청취">재해예방 및 안전보건 의견청취</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10069&cntntsId=1408" class="subm" title="안전보건 목표 및 경영방침">안전보건 목표 및 경영방침</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10072&cntntsId=1691" class="sm" title="주민참여예산">주민참여예산</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10072&cntntsId=1691" class="subm" title="주민참여예산제도">주민참여예산제도</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10073&cntntsId=1450" class="subm" title="자문위원회 구성">자문위원회 구성</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10074&bbsId=1911" class="subm" title="주민참여예산 공지">주민참여예산 공지</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10075&amp;cntntsId=1739" class="subm" title="제안게시판">제안게시판</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10076&cntntsId=1453" class="subm" title="재정용어사전">재정용어사전</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10512&cntntsId=1455" class="sm" title="정책토론">정책토론</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10077&cntntsId=1541" class="sm" title="제안제도">제안제도</a>
+								</dd>
+								<dd class="dd">
+									<a href="https://www.safetyreport.go.kr/#main" class="sm" target="_blank" title="안전신고(새창)" >안전신고</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10080&cntntsId=1054" class="sm" title="적극행정">적극행정</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10080&cntntsId=1054" class="subm" title="적극행정이란">적극행정이란</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10081&bbsId=1913" class="subm" title="적극행정 자료실">적극행정 자료실</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10082&bbsId=1916" class="subm" title="적극행정 우수사례">적극행정 우수사례</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10996&cntntsId=1558" class="subm" title="소극행정신고">소극행정신고</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="https://public.tableau.com/app/profile/data.keris/vizzes" class="sm" target="_blank" title="공문서불편신고제(새창)" >공문서불편신고제</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="https://public.tableau.com/app/profile/data.keris/vizzes" class="subm" target="_blank" title="공문서 대시보드 게시판(새창)" >공문서 대시보드 게시판</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10089&cntntsId=1743" class="sm" title="누리집 이용안내">누리집 이용안내</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10089&cntntsId=1800" class="subm" title="개인정보처리방침">개인정보처리방침</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10090&cntntsId=1044" class="subm" title="누리집 이용약관">누리집 이용약관</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10092&cntntsId=1046" class="subm" title="저작권정책">저작권정책</a>
+										</li>
+										<li>
+											<a href="/goe/ba/banner/selectBannerCollectList.do?mi=10093" class="subm" title="배너광장">배너광장</a>
+										</li>
+										<li>
+											<a href="/goe/sitemap.do?mi=10095" class="subm" title="누리집지도">누리집지도</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10096&cntntsId=1434" class="subm" title="화상키보드 사용법 안내">화상키보드 사용법 안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10097&bbsId=1919" class="subm" title="개인정보 제3자 및 목적외 이용/제공">개인정보 제3자 및 목적외 이용/제공</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10098&bbsId=1920" class="subm" title="개인정보 처리업무 위탁현황">개인정보 처리업무 위탁현황</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11166&bbsId=2679" class="subm" title="개인정보 영향평가 수행결과">개인정보 영향평가 수행결과</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10067&cntntsId=1586" class="subm" title="영상정보기기운영규정">영상정보기기운영규정</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11348&bbsId=2793" class="subm" title="가명정보 처리 현황">가명정보 처리 현황</a>
+										</li>
+									</ul>
+								</dd>
+							</dl>
+						</div>
+						<div class="dl" id="mGnb-anchor2">
+							<dl>
+								<dt class="dt">뉴스/소식</dt>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10100&bbsId=2012" class="sm" title="공지사항">공지사항</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10102&bbsId=1922" class="sm" title="보도자료">보도자료</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10961&amp;bbsId=2675&mi=10961" class="sm" title="통합자료실">통합자료실</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10961&bbsId=2675" class="subm" title="자료실">자료실</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10962&bbsId=2425" class="subm" title="고시등록부">고시등록부</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10963&bbsId=2430" class="subm" title="공고등록부">공고등록부</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" class="sm" title="인사정보">인사정보</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" class="subm is-depth4"  title="지방공무원인사">지방공무원인사</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>임용사항</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" title="임용사항" class="">임용사항</a></li>
+															<li><a href="/goe/na/ntt/selectNttList.do?mi=11052&bbsId=2608" title="인사정보" class="">인사정보</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11107&amp;bbsId=1949" class="subm" title="지방공무원인사 상담">지방공무원인사 상담</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10517&bbsId=1940" class="subm" title="중등특수교원인사">중등특수교원인사</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10518&bbsId=1941" class="subm" title="초등유아교원인사">초등유아교원인사</a>
+										</li>
+										<li>
+											<a href="/recruit/main.do" class="subm" target="_blank" title="구인구직홈페이지(새창)" >구인구직홈페이지</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11038&bbsId=2583" class="sm" title="시험정보">시험정보</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11038&bbsId=2583" class="subm" title="교원">교원</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11039&bbsId=2584" class="subm" title="지방공무원">지방공무원</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11040&bbsId=2585" class="subm" title="교육공무직원">교육공무직원</a>
+										</li>
+										<li>
+											<a href="#" class="subm is-depth4"  title="검정고시">검정고시</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>초졸안내</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10522&cntntsId=1060" title="초졸안내" class="">초졸안내</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10523&cntntsId=1061" title="중졸안내" class="">중졸안내</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10524&cntntsId=1062" title="고졸안내" class="">고졸안내</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10525&cntntsId=1063" title="검정고시제증명" class="">검정고시제증명</a></li>
+															<li><a href="https://kged.go.kr/nxui/index.html" target="_blank" title="시험결과조회(새창)"  class="">시험결과조회</a></li>
+															<li><a href="/goe/na/ntt/selectNttList.do?mi=10527&bbsId=1942" title="검정고시공고" class="">검정고시공고</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10520&bbsId=2080" class="subm" title="기타 시험안내">기타 시험안내</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10114&cntntsId=1412" class="sm" title="청렴한 경기교육">청렴한 경기교육</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10114&cntntsId=1412" class="subm" title="청렴 비전과 목표">청렴 비전과 목표</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10115&bbsId=1927" class="subm" title="청렴정책 안내">청렴정책 안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10116&bbsId=1928" class="subm" title="청렴실천 알리미">청렴실천 알리미</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10117&cntntsId=1761" class="subm" title="청량뉴스">청량뉴스</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11384&cntntsId=1794" class="subm" title="경기교육 청렴지도">경기교육 청렴지도</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=11076&cntntsId=1700" class="sm" title="감염병 주간소식">감염병 주간소식</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11076&cntntsId=1700" class="subm" title="안내">안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11077&bbsId=1931" class="subm" title="소식지">소식지</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=11078&cntntsId=1702" class="sm" title="예방접종안내">예방접종안내</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11078&cntntsId=1702" class="subm" title="안내">안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11079&bbsId=1932" class="subm" title="자료실">자료실</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11372&bbsId=2801" class="sm" title="공시송달 공고문">공시송달 공고문</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10132&bbsId=1937" class="sm" title="학습동아리방">학습동아리방</a>
+								</dd>
+<!-- 								<dd class="dd"> -->
+<!-- 									<a href="/goe/cm/cntnts/cntntsView.do?mi=10133&cntntsId=1048" class="sm" title="경기교육소식">경기교육소식</a> -->
+<!-- 								</dd> -->
+							</dl>
+						</div>
+						<div class="dl" id="mGnb-anchor3">
+							<dl>
+								<dt class="dt">교육정보</dt>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11394&bbsId=2802" class="sm" title="폰프리 스쿨">폰프리 스쿨</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11394&bbsId=2802" class="subm" title="공지사항">공지사항</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11395&bbsId=2799" class="subm" title="실천학교">실천학교</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11396&bbsId=2803" class="subm" title="폰프리 100일의 기적">폰프리 100일의 기적</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10139&bbsId=1938" class="sm" title="학교안전">학교안전</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10139&bbsId=1938" class="subm" title="안전교육자료">안전교육자료</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10924&bbsId=2477" class="subm" title="나침반 5분 안전교육자료">나침반 5분 안전교육자료</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10140&bbsId=1939" class="subm" title="시설안전">시설안전</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10925&cntntsId=1549" class="subm" title="학교안전공제회 제도안내">학교안전공제회 제도안내</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10926&cntntsId=1550" class="subm" title="배상책임공제 제도안내">배상책임공제 제도안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10991&bbsId=2554" class="subm" title="공지사항">공지사항</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10151&bbsId=1943" class="sm" title="학교업무효율화">학교업무효율화</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11030&bbsId=2589" class="sm" onclick="menuAccessCheck('10835', 'goe')" title="국제교류협력">국제교류협력</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11030&bbsId=2589" class="subm" title="정책">정책</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11031&bbsId=2590" class="subm" title="국가별 교육동향">국가별 교육동향</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11032&bbsId=2591" class="subm"  title="자료실">자료실</a>
+										</li>
+										<!-- <li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11342&bbsId=2784" class="subm"  title="임시자료실">임시자료실</a>
+										</li> -->
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="https://satp.goe.go.kr/" class="sm" target="_blank" title="고등학교입학/전학포털(새창)" >고등학교입학/전학포털</a>
+								</dd>
+								<dd class="dd">
+									<a href="https://more.goe.go.kr/jinhak/index.do" class="sm" target="_blank" title="대학·진로진학지원(새창)" >대학·진로진학지원</a>
+								</dd>
+								<dd class="dd">
+									<a href="https://more.goe.go.kr/gajago" class="sm" target="_blank" title="특성화고/취업지원(새창)" >특성화고/취업지원</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11110&bbsId=2638" class="sm" title="학부모교육참여">학부모교육참여</a>
+								</dd>
+							</dl>
+						</div>
+						<div class="dl" id="mGnb-anchor4">
+							<dl>
+								<dt class="dt">행정정보</dt>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10529&bbsId=2081" class="sm" title="자치법규">자치법규</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10529&bbsId=2081" class="subm" title="입법예고">입법예고</a>
+										</li>
+										<li>
+											<a href="/goe/ad/law/cur/selectList.do?mi=10530" class="subm" title="최근개정 자치법규">최근개정 자치법규</a>
+										</li>
+										<li>
+											<a href="/goe/ad/law/cur/selectList.do?mi=10531" class="subm" title="현행자치법규">현행자치법규</a>
+										</li>
+										<li>
+											<a href="/goe/ad/law/abl/selectList.do?mi=10532" class="subm" title="폐지자치법규">폐지자치법규</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10533&bbsId=2026" class="subm" title="자료실">자료실</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10863&cntntsId=1458" class="sm" title="소송업무">소송업무</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10863&cntntsId=1458" class="subm" title="소송업무안내">소송업무안내</a>
+										</li>
+										<li>
+											<a href="https://www.scourt.go.kr/portal/information/events/search/search.jsp" class="subm" target="_blank" title="나의사건검색(새창)" >나의사건검색</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10865&bbsId=2085" class="subm" title="관련서식">관련서식</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10927&bbsId=2168" class="subm" title="자료실">자료실</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10535&cntntsId=1605" class="sm" title="행정심판">행정심판</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10535&cntntsId=1605" class="subm" title="행정심판 청구 및 안내">행정심판 청구 및 안내</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10536&cntntsId=1608" class="subm" title="행정심판 관련 신청">행정심판 관련 신청</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10537&cntntsId=1524" class="subm" title="행정심판 관련 용어 설명 및 서식 모음">행정심판 관련 용어 설명 및 서식 모음</a>
+										</li>
+										<li>
+											<a href="https://simpan.go.kr/eas/aa/ab/100/login.do?cmnMenuCd=E02000000&amp;acrValues=2&amp;endPoint=%2F&amp;tx=20250604110013851_5000000072_7e8b26a2-168d-49dc-bb1b-48da49e7243b#/" class="subm" target="_blank" title="나의 사건 검색(새창)" >나의 사건 검색</a>
+										</li>
+										<li>
+											<a href="https://simpan.go.kr/eas/aa/ah/100/unitySearch.do?cmnMenuCd=E10010000" class="subm" target="_blank" title="FAQ(새창)" >FAQ</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10540&bbsId=2169" class="subm" title="자료실">자료실</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class="sm" target="_blank" title="소청심사(새창)" >소청심사</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class="subm" target="_blank" title="소청심사 청구 및 안내(새창)" >소청심사 청구 및 안내</a>
+										</li>
+										<li>
+											<a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class="subm" target="_blank" title="소청심사 관련 용어 설명 및 서식 모음(새창)" >소청심사 관련 용어 설명 및 서식 모음</a>
+										</li>
+										<li>
+											<a href="https://simpan.go.kr/com/zz/999/main.do?cmnMenuCd=main" class="subm" target="_blank" title="나의 사건 검색(새창)" >나의 사건 검색</a>
+										</li>
+										<li>
+											<a href="https://www.simpan.go.kr/nsph/sph410.do" class="subm" target="_blank" title="FAQ(새창)" >FAQ</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10546&bbsId=2170" class="subm" title="자료실">자료실</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10548&cntntsId=1525" class="sm" title="교육규제">교육규제</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10548&cntntsId=1525" class="subm" title="교육규제안내">교육규제안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10549&bbsId=2435" class="subm" title="교육규제 사무현황">교육규제 사무현황</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10550&bbsId=2436" class="subm" title="교육규제 사무등록서">교육규제 사무등록서</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10551&cntntsId=1526" class="subm" title="교육규제 의견제출안내">교육규제 의견제출안내</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10153&cntntsId=1559" class="sm" title="교육복지지원">교육복지지원</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10554&cntntsId=1465" class="sm" title="학교업무매뉴얼">학교업무매뉴얼</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10554&cntntsId=1465" class="subm" title="행정">행정</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10555&cntntsId=1466" class="subm" title="유치원">유치원</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10556&cntntsId=1467" class="subm" title="초등">초등</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10557&cntntsId=1468" class="subm" title="중등">중등</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10929&cntntsId=1696" class="subm" title="학교안전">학교안전</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10561&bbsId=1935" class="sm" title="폐교재산활용안내">폐교재산활용안내</a>
+								</dd>
+								<dd class="dd">
+									<a href="https://more.goe.go.kr/exp8/index.do" class="sm" target="_blank" title="사전사후정보방(새창)" >사전사후정보방</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10867&cntntsId=1470" class="sm" title="학교법인">학교법인</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11138&amp;bbsId=2646" class="sm" title="경기교육e-book">경기교육e-book</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11138&amp;bbsId=2646" class="subm" title="교육시선, 오늘">교육시선, 오늘</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11139&amp;bbsId=2647" class="subm" title="교육데이터 인사이트">교육데이터 인사이트</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11140&amp;bbsId=2648" class="subm" title="경기교육e음">경기교육e음</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11141&amp;bbsId=2649" class="subm" title="사서와 함께 행복한 책읽기">사서와 함께 행복한 책읽기</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11142&amp;bbsId=2650" class="subm" title="경기 솔솔~ 독서바람">경기 솔솔~ 독서바람</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11143&amp;bbsId=2651" class="subm" title="정기간행물">정기간행물</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11144&amp;bbsId=2652" class="subm" title="장학자료">장학자료</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11145&amp;bbsId=2653" class="subm" title="행정자료">행정자료</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11146&amp;bbsId=2654" class="subm" title="동호회 및 연구회">동호회 및 연구회</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11147&amp;bbsId=2655" class="subm" title="각종자료">각종자료</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11148&amp;bbsId=2656" class="subm" title="업무매뉴얼">업무매뉴얼</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11149&amp;bbsId=2657" class="subm" title="기증자료">기증자료</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11150&amp;bbsId=2658" class="subm" title="초등교육자료">초등교육자료</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11151&amp;bbsId=2659" class="subm" title="중등교육자료">중등교육자료</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11123&amp;bbsId=1950" class="sm" title="학교주도형 종합감사">학교주도형 종합감사</a>
+								</dd>
+							</dl>
+						</div>
+						<div class="dl" id="mGnb-anchor5">
+							<dl>
+								<dt class="dt">정보공개</dt>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10219&cntntsId=1049" class="sm" title="정보공개제도">정보공개제도</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10219&cntntsId=1049" class="subm" title="정보공개 제도안내">정보공개 제도안내</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10220&cntntsId=1050" class="subm" title="법령 및 서식">법령 및 서식</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10221&cntntsId=1051" class="subm" title="청구/처리절차">청구/처리절차</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10222&cntntsId=1052" class="subm" title="수수료">수수료</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10223&cntntsId=1053" class="subm" title="불복구제절차">불복구제절차</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11366&bbsId=2797" class="subm" title="정보공개심의회">정보공개심의회</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10224&bbsId=1944" class="subm" title="정보공개자료실">정보공개자료실</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10225&bbsId=2172" class="sm" title="사전정보공표">사전정보공표</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10226&cntntsId=1118" class="sm" title="비공개 대상정보 세부기준">비공개 대상정보 세부기준</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/pdoc/openApi/list2.do?mi=10227" class="sm" title="원문정보공개">원문정보공개</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/pdoc/openApi/list.do?mi=10228" class="sm" title="정보목록">정보목록</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10567&cntntsId=1471" class="sm" title="정책실명제">정책실명제</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10567&cntntsId=1471" class="subm" title="정책실명제도 안내">정책실명제도 안내</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10568&bbsId=1996" class="subm" title="정책실명제 공개목록">정책실명제 공개목록</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10569&cntntsId=1472" class="subm" title="국민신청실명제">국민신청실명제</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10230&bbsId=1945" class="sm" title="지방교육재정공시">지방교육재정공시</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10230&bbsId=1945" class="subm" title="경기교육재정공시">경기교육재정공시</a>
+										</li>
+										<li>
+											<a href="https://www.eduinfo.go.kr/portal/main.do" class="subm" target="_blank" title="전국시도통합공시(지방교육재정알리미)(새창)" >전국시도통합공시(지방교육재정알리미)</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10233&bbsId=1952" class="sm" title="예·결산내역">예·결산내역</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10233&bbsId=1952" class="subm" title="본예산">본예산</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10234&bbsId=1953" class="subm" title="추경예산">추경예산</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10236&bbsId=1954" class="sm" title="교육재정공개">교육재정공개</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10236&bbsId=1954" class="subm" title="결산">결산</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10237&cntntsId=1474" class="subm" title="세입 세출 운용 현황">세입 세출 운용 현황</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10243&bbsId=1958" class="subm" title="상품권구매 및 사용내역">상품권구매 및 사용내역</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10239&bbsId=1955" class="sm" title="업무추진비 사용내역">업무추진비 사용내역</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10239&bbsId=1955" class="subm" title="교육감">교육감</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10240&bbsId=1956" class="subm" title="실국장이상">실국장이상</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10241&bbsId=1957" class="subm" title="부서별">부서별</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10245&cntntsId=1475" class="sm" title="계약정보공개">계약정보공개</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10245&cntntsId=1475" class="subm is-depth4"  title="발주계획">발주계획</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>G2B</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10245&cntntsId=1475" title="G2B" class="">G2B</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10246&cntntsId=1483" title="EAT" class="">EAT</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10247&cntntsId=1486" title="S2B" class="">S2B</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10248&cntntsId=1476" class="subm is-depth4"  title="입찰공고">입찰공고</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>G2B</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10248&cntntsId=1476" title="G2B" class="">G2B</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10249&cntntsId=1484" title="EAT" class="">EAT</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10250&cntntsId=1487" title="S2B" class="">S2B</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10251&cntntsId=1477" class="subm is-depth4"  title="개찰결과">개찰결과</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>G2B</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10251&cntntsId=1477" title="G2B" class="">G2B</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10252&cntntsId=1485" title="EAT" class="">EAT</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10253&cntntsId=1488" title="S2B" class="">S2B</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/ir/selectCntrInfoList.do?mi=10257" class="subm is-depth4"  title="계약체결">계약체결</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>전체계약</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/ir/selectCntrInfoList.do?mi=10257" title="전체계약" class="">전체계약</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10254&cntntsId=1489" title="G2B" class="">G2B</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10255&cntntsId=1490" title="EAT" class="">EAT</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10256&cntntsId=1491" title="S2B" class="">S2B</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/ir/selectConstList.do?mi=10259" class="subm" title="감리감독">감리감독</a>
+										</li>
+										<li>
+											<a href="/goe/ir/selectBillPmtList.do?mi=10260" class="subm" title="대가지급">대가지급</a>
+										</li>
+										<li>
+											<a href="/goe/ir/selectSubconCntrInfoList.do?mi=10261" class="subm" title="하도급계약현황">하도급계약현황</a>
+										</li>
+										<li>
+											<a href="/goe/ir/selectCntrChgList.do?mi=11023" class="subm" title="계약변경">계약변경</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10262&bbsId=1962" class="subm" title="지역제한 입찰대상 물품·용역 계약현황">지역제한 입찰대상 물품·용역 계약현황</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/ir/selectAnrvAebgtOvrlList.do?mi=10264" class="sm" title="학교재정운영 공개">학교재정운영 공개</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/ir/selectAnrvAebgtOvrlList.do?mi=10264" class="subm is-depth4"  title="학교회계">학교회계</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>예산</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/ir/selectAnrvAebgtOvrlList.do?mi=10264" title="예산" class="">예산</a></li>
+															<li><a href="/goe/ir/selectAnrvAebgtSoaOvrlList.do?mi=10265" title="결산" class="">결산</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=11339&bbsId=2779" class="sm" title="업무협약 현황">업무협약 현황</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10273&bbsId=1963" class="sm" title="기타공고공개">기타공고공개</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10273&bbsId=1963" class="subm" title="공고현황">공고현황</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10274&bbsId=1964" class="subm" title="선정결과">선정결과</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/na/ntt/selectNttList.do?mi=10275&bbsId=1965" class="sm" title="감사결과공개">감사결과공개</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10276&cntntsId=1554" class="sm" title="교육통계">교육통계</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10278&cntntsId=1555" class="sm" title="공공데이터개방">공공데이터개방</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10278&cntntsId=1555" class="subm" title="공공데이터개방 제도안내">공공데이터개방 제도안내</a>
+										</li>
+										<li>
+											<a href="https://www.data.go.kr/tcs/dss/selectDataSetList.do?keyword=%EA%B2%BD%EA%B8%B0%EB%8F%84%EA%B5%90%EC%9C%A1%EC%B2%AD&conditionType=search&org=&orgFilter=&orgFullName=" class="subm" target="_blank" title="공공데이터개방 제공목록(새창)">공공데이터개방 제공목록</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=10280&bbsId=1966" class="subm" title="공공데이터개방 수요자 의견수렴">공공데이터개방 수요자 의견수렴</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10281&cntntsId=1553" class="sm" title="정보공시">정보공시</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10853&cntntsId=1744" class="sm" title="고문변호사 현황">고문변호사 현황</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10853&cntntsId=1744" class="subm" title="고문변호사 현황">고문변호사 현황</a>
+										</li>
+									</ul>
+								</dd>
+							</dl>
+						</div>
+						<div class="dl" id="mGnb-anchor6">
+							<dl>
+								<dt class="dt">교육청 소개</dt>
+								<dd class="dd">
+									<a href="/gyeonggiedu/main.do" class="sm" target="_blank" title="열린교육감실(새창)" >열린교육감실</a>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10303&cntntsId=1130" class="sm" title="경기교육정책">경기교육정책</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10303&cntntsId=1130" class="subm" title="경기교육 기본방향">경기교육 기본방향</a>
+										</li>
+										<li>
+											<a href="/goe/na/ntt/selectNttList.do?mi=11008&bbsId=1995" class="subm" title="교육정책">교육정책</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11231&cntntsId=1748" class="subm" title="정책평가">정책평가</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10284&cntntsId=1418" class="sm" title="경기교육브랜드">경기교육브랜드</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10284&cntntsId=1418" class="subm" title="상징물 형태와 의미">상징물 형태와 의미</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10285&cntntsId=1419" class="subm" title="시각상징물/서명">시각상징물/서명</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10286&cntntsId=1520" class="subm" title="전용서체/색상">전용서체/색상</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10287&cntntsId=1420" class="subm" title="상징표/활용">상징표/활용</a>
+										</li>
+<!-- 										<li> -->
+<!-- 											<a href="/goe/cm/cntnts/cntntsView.do?mi=10288&cntntsId=1421" class="subm" title="상징(B.I)">상징(B.I)</a> -->
+<!-- 										</li> -->
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=11080&cntntsId=1119" class="sm" title="경기교육역사">경기교육역사</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11080&cntntsId=1119" class="subm is-depth4"  title="경기교육역사">경기교육역사</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>2020년대</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11080&cntntsId=1119" title="2020년대" class="">2020년대</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11081&cntntsId=1120" title="2010년대" class="">2010년대</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11082&cntntsId=1121" title="2000년대" class="">2000년대</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11083&cntntsId=1122" title="1990년대" class="">1990년대</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11084&cntntsId=1123" title="1980년대 이전" class="">1980년대 이전</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10306&cntntsId=1131" class="subm" title="역대 교육감">역대 교육감</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/ad/ofcrk/ofcrkDeptInfo2.do?mi=10308" class="sm" title="조직안내">조직안내</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/ad/ofcrk/ofcrkDeptInfo2.do?mi=10308" class="subm" title="조직도">조직도</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10575&cntntsId=1124" class="subm is-depth4"  title="청사배치도">청사배치도</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>남부청사</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10575&cntntsId=1124" title="남부청사" class="">남부청사</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11343&cntntsId=1768" title="조원청사" class="">조원청사</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10576&cntntsId=1125" title="북부청사" class="">북부청사</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11085&cntntsId=1451" class="subm is-depth4"  title="찾아오시는길">찾아오시는길</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>남부청사</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11085&cntntsId=1451" title="남부청사" class="">남부청사</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11086&cntntsId=1452" title="북부청사" class="">북부청사</a></li>
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11087&cntntsId=1454" title="조원청사" class="">조원청사</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10311&cntntsId=1132" class="sm" title="기관별현황">기관별현황</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10311&cntntsId=1132" class="subm" title="교육지원청">교육지원청</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10312&cntntsId=1133" class="subm" title="직속기관">직속기관</a>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10313&cntntsId=1134" class="subm" title="출연기관">출연기관</a>
+										</li>
+										<li>
+											<a href="https://www.schoolinfo.go.kr/Main.do" class="subm" target="_blank" title="학교찾기(새창)" >학교찾기</a>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10297&cntntsId=1446" class="sm" title="시설 안내">시설 안내</a>
+									<ul class="sub-ul">
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=10297&cntntsId=1446" class="subm is-depth4"  title="남부청사/북부청사">남부청사/북부청사</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>다목적시설 안내</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=10297&cntntsId=1446" title="다목적시설 안내" class="">다목적시설 안내</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+										<li>
+											<a href="/goe/cm/cntnts/cntntsView.do?mi=11347&cntntsId=1769" class="subm is-depth4"  title="조원청사">조원청사</a>
+											<div class="depth4-wrap">
+												<div class="depth4-head">
+													<button type="button" class="btn btn-ico ico-prev"><span class="sr-only">이전화면</span></button>
+													<button type="button" class="btn btn-ico ico-close"><span class="sr-only">전체메뉴 닫기</span></button>
+												</div>
+												<dl class="depth4-body">
+													<dt>회의실 안내</dt>
+													<dd>
+														<ul class="depth4-ul">
+															<li><a href="/goe/cm/cntnts/cntntsView.do?mi=11347&cntntsId=1769" title="회의실 안내" class="">회의실 안내</a></li>
+														</ul>
+													</dd>
+												</dl>
+											</div>
+										</li>
+									</ul>
+								</dd>
+								<dd class="dd">
+									<a href="/goe/cm/cntnts/cntntsView.do?mi=10298&cntntsId=1545" class="sm" title="홍보대사">홍보대사</a>
+								</dd>
+<!-- 								<dd class="dd"> -->
+<!-- 									<a href="/goe/cm/cntnts/cntntsView.do?mi=10299&cntntsId=1538" class="sm" title="교육감에게 바란다,경기교육대전환을 위해 크게 제대로 듣겠습니다">교육감에게 바란다,경기교육대전환을 위해 크게 제대로 듣겠습니다</a> -->
+<!-- 								</dd> -->
+							</dl>
+						</div>
+						
+					</div>
+				</div>
+				<!--M_END-->
+				<div class="m-gnb-body-btm">
+					<a href="/goe/sitemap.do?mi=11002" class="btn btn-txt sm">누리집지도</a>
+					<a href="/child/main.do" target="_blank" class="btn btn-txt sm ico-go">어린이홈페이지</a>
+				</div>
+			</div>
+		</div>
+	</div>
+	<!-- //모바일 : 전체메뉴 -->
+	
+	<!-- 레이어 : 통합 검색 -->
+	<div class="popup-wrap" data-type="full" id="popTotalSch">
+		<div class="popup-in">
+			<div class="popup">
+				<div class="popup-head sr-only">
+					<h1 class="pop-tit">통합검색</h1>
+				</div>
+				<div class="popup-body">
+					<!-- 통합검색 -->
+					<div class="pop-total-serch-wrap">
+						<!-- 통합검색 정보입력 영역 -->
+						<div class="search-total-top">
+							<!-- 검색어 타이틀 -->
+							<div class="search-tit">
+								<label for="search-total-input-id">검색어를 입력해주세요</label>
+								<a href="#" class="btn btn-txt ico-arr sm">검색에 어려움이 있으신가요?</a>
+							</div>
+							<!-- //검색어 타이틀 -->
+							
+							<!-- 검색어 입력 폼 -->
+							<div class="sch-form-wrap vert">
+								<div class="sch-input">
+									<input type="text" class="form-control xlg" id="search-total-input-id" placeholder="">
+									<button type="button" class="btn btn-ico ico-sch"><span class="sr-only">검색</span></button>
+								</div>
+								<button type="button" class="btn btn-txt ico-sch1 sm ico-before">고급검색</button>
+							</div>
+							<!-- //검색어 입력 폼 -->
+						</div>
+						<!-- //통합검색 정보입력 영역 -->
+						
+						<!-- 검색어 리스트 -->
+						<div class="search-text">
+							<!-- 검색어 입력 전 -->
+							<ul class="sch-info-list">
+								<li class="li li1">
+									<h3 class="tit">인기검색어</h3>
+									<ol class="list">
+										<li><span class="ranking-txt">안전보건교육</span><span class="ranking-state up"><em class="sr-only">상승</em>1</span></li>
+										<li><span class="ranking-txt">산업재해조사표</span><span class="ranking-state same"><em class="sr-only">동일</em></span></li>
+										<li><span class="ranking-txt">퇴직금계산기</span><span class="ranking-state up"><em class="sr-only">상승</em>3</span></li>
+										<li><span class="ranking-txt">육아휴직급여</span><span class="ranking-state same"><em class="sr-only">동일</em></span></li>
+										<li><span class="ranking-txt">실업인정신청</span><span class="ranking-state same"><em class="sr-only">동일</em></span></li>
+										<li><span class="ranking-txt">국민내일배움</span><span class="ranking-state down"><em class="sr-only">하락</em>1</span></li>
+										<li><span class="ranking-txt">노사협의회</span><span class="ranking-state down"><em class="sr-only">하락</em>1</span></li>
+										<li><span class="ranking-txt">산업안전보건</span><span class="ranking-state same"><em class="sr-only">동일</em></span></li>
+										<li><span class="ranking-txt">국민내일배움카드신청</span><span class="ranking-state up"><em class="sr-only">상승</em>11</span></li>
+										<li><span class="ranking-txt">안전보건교육</span><span class="ranking-state same"><em class="sr-only">동일</em></span></li>
+									</ol>
+								</li>
+								<li class="li li2">
+									<h3 class="tit">최근검색어</h3>
+									<ul class="list">
+										<li>
+											<span class="word-txt">안전보건교육</span>
+											<button class="btn btn-ico ico-del sm"><span class="sr-only">삭제</span></button>
+										</li>
+										<li>
+											<span class="word-txt">안전보건교육</span>
+											<button class="btn btn-ico ico-del sm"><span class="sr-only">삭제</span></button>
+										</li>
+										<li>
+											<span class="word-txt">안전보건교육</span>
+											<button class="btn btn-ico ico-del sm"><span class="sr-only">삭제</span></button>
+										</li>
+									</ul>
+									<button type="button" class="btn btn-txt ico-del sm">최근검색어 전체 삭제</button>
+								</li>
+							</ul>
+							<!-- //검색어 입력 전 -->
+						</div>
+						<!-- //검색어 리스트 -->
+					</div>
+					<!-- //통합검색 -->
+				</div>
+				<button type="button" class="popup-close"><span class="sr-only">레이어 닫기</span></button>
+			</div>
+		</div>
+	</div>
+	<!-- //레이어 : 통합 검색 -->
+	
+	<!-- 레이어 : 소속기관 링크 -->
+	<div class="popup-wrap" data-type="full" id="popFootLink">
+		<div class="popup-in">
+			<div class="popup">
+				<div class="popup-head">
+					<h1 class="pop-tit">소속기관(지청 및 위원회)</h1>
+				</div>
+				<div class="popup-body">
+					<!-- 관련기관 링크 -->
+					<ul class="pop-foot-links">
+						<li><a href="#" target="_blank">서울지방고용노동청</a></li>
+						<li><a href="#" target="_blank">서울강남지청</a></li>
+						<li><a href="#" target="_blank">서울동부지청</a></li>
+						<li><a href="#" target="_blank">서울서부지청</a></li>
+						<li><a href="#" target="_blank">서울남부지청</a></li>
+						<li><a href="#" target="_blank">서울북부지청</a></li>
+						<li><a href="#" target="_blank">서울관악지청</a></li>
+						<li><a href="#" target="_blank">중부지방고용노동청</a></li>
+						<li><a href="#" target="_blank">인천북부지청</a></li>
+						<li><a href="#" target="_blank">부천지청</a></li>
+						<li><a href="#" target="_blank">의정부지청</a></li>
+						<li><a href="#" target="_blank">고양지청</a></li>
+						<li><a href="#" target="_blank">경기지청</a></li>
+						<li><a href="#" target="_blank">성남지청</a></li>
+						<li><a href="#" target="_blank">안양지청</a></li>
+						<li><a href="#" target="_blank">안산지청</a></li>
+						<li><a href="#" target="_blank">평택지청</a></li>
+						<li><a href="#" target="_blank">강원지청･강릉지청</a></li>
+						<li><a href="#" target="_blank">원주지청</a></li>
+						<li><a href="#" target="_blank">태백지청</a></li>
+						<li><a href="#" target="_blank">영월출장소</a></li>
+						<li><a href="#" target="_blank">부산지방고용노동청 </a></li>
+						<li><a href="#" target="_blank">부산동부지청</a></li>
+						<li><a href="#" target="_blank">부산북부지청</a></li>
+						<li><a href="#" target="_blank">창원지청</a></li>
+						<li><a href="#" target="_blank">울산지청</a></li>
+						<li><a href="#" target="_blank">양산지청</a></li>
+						<li><a href="#" target="_blank">진주지청</a></li>
+						<li><a href="#" target="_blank">통영지청</a></li>
+						<li><a href="#" target="_blank">대구지방고용노동청</a></li>
+						<li><a href="#" target="_blank">대구서부지청</a></li>
+						<li><a href="#" target="_blank">포항지청</a></li>
+						<li><a href="#" target="_blank">구미지청</a></li>
+						<li><a href="#" target="_blank">영주지청</a></li>
+						<li><a href="#" target="_blank">안동지청</a></li>
+						<li><a href="#" target="_blank">광주지방고용노동청</a></li>
+						<li><a href="#" target="_blank">전주지청</a></li>
+						<li><a href="#" target="_blank">전주지청익산지청</a></li>
+						<li><a href="#" target="_blank">군산지청</a></li>
+						<li><a href="#" target="_blank">목포지청</a></li>
+						<li><a href="#" target="_blank">여수지청</a></li>
+						<li><a href="#" target="_blank">대전지방고용노동청</a></li>
+						<li><a href="#" target="_blank">청주지청</a></li>
+						<li><a href="#" target="_blank">천안지청</a></li>
+						<li><a href="#" target="_blank">충주지청</a></li>
+						<li><a href="#" target="_blank">보령지청</a></li>
+						<li><a href="#" target="_blank">서산출장소</a></li>
+						<li><a href="#" target="_blank">중앙노동위원회</a></li>
+						<li><a href="#" target="_blank">최저임금위원회</a></li>
+						<li><a href="#" target="_blank">산업재해보상보험재심사위원회</a></li>
+						<li><a href="#" target="_blank">고용보험심사위원회</a></li>
+					</ul>
+					<!-- //관련기관 링크 -->
+				</div>
+				<button type="button" class="popup-close"><span class="sr-only">레이어 닫기</span></button>
+			</div>
+		</div>
+	</div>
+	<!-- //레이어 : 소속기관 링크 -->
+</header>
+<!-- //헤더 영역 -->
+
+<script>
+function menuScrap() {
+    if (document.location.href.indexOf("mi") == -1) {
+        alert("현재 페이지는 메뉴스크랩이 불가한 페이지입니다.");
+        return false;
+    } else {
+        var para = document.location.href.split("?");
+        var str = para[1].split("&");
+        var mi = "";
+
+        for (var i = 0; i < str.length; i++) {
+            if (str[i].indexOf('mi=') == 0) {
+                mi = str[i].substring(3);
+
+                $.ajax({
+                    type: "POST",
+                    data: {
+                        mi: mi
+                    },
+                    url: "/goe/ad/func/myPage/menuScrapInsert.do",
+                    dataType: "json",
+                    success: function(result) {
+                        if (result.loginYn == 'N') {
+                            alert("로그인이 필요한 서비스입니다. 로그인 후 이용해주세요.");
+                        } else {
+                            if (result.resultAt == 'Y') {
+                                alert("메뉴스크랩이 완료되었습니다.\n마이페이지에서 확인해주세요.");
+                                location.reload();
+                            } else if (result.resultAt == 'N') {
+                                alert("메뉴스크랩 중 오류가 발생했습니다.\n관리자에게 문의해주세요.");
+                            } else if (result.resultAt == 'DUPLICATE') {
+                                alert(result.message); // "이미 등록된 메뉴입니다" 메시지 출력
+                            }
+                        }
+                    },
+                    error: function(data) {
+                        alert("오류가 발생했습니다.\n관리자에게 문의해주세요.");
+                    }
+                });
+            }
+        }
+    }
+}
+
+function doEduSearchM() {
+	var searchForm = document.searchFormM;
+
+	if (document.searchFormM.keyword.value == "") {
+		alert("검색어를 입력하세요.");
+		document.searchFormM.keyword.focus();
+		return false;
+	}
+	var qt = document.searchFormM.keyword.value;
+	
+	//통합검색주소
+	document.searchFormM.action = "/search/front/Search.jsp?qt="+qt;
+	document.searchFormM.submit();
+}
+
+// 로그인 세션 연장
+function extendLogin(){
+	$.ajax({
+        url: "/goe/lo/login/extendloginInfo.do",
+        method: 'POST',
+        success: function (result) {
+        	alert("로그인 시간 연장이 정상적으로 처리되었습니다.");
+        },
+        error: function () {
+            console.log("Redis session extension false");
+        }
+    });
+}
+</script>
+
+		
+				<!-- 컨테이너 -->
+				<div id="container">
+					<!-- 컨텐츠 영역 -->
+					<div class="inner in-between">
+		
+						<!-- 왼쪽메뉴 -->
+
+						
+
+
+
+
+
+<!--START-->
+<nav id="lnb">
+	
+	<input type="hidden" id="leftCurrMi" value="10102">
+	<input type="hidden" id="tabBaseMi" value="10102">
+	<input type="hidden" id="tabUpperMi" value="">
+	<input type="hidden" id="tabUpperMenu" value="">
+
+	
+
+	
+		<h2>뉴스/소식</h2>
+		<ul class="dep01">
+			<li>
+				<a href="/goe/na/ntt/selectNttList.do?mi=10100&bbsId=2012" title="공지사항 이동"><span>공지사항</span></a>
+			</li>
+			<li class="active">
+				<a href="/goe/na/ntt/selectNttList.do?mi=10102&bbsId=1922" title="보도자료 이동"><span>보도자료</span></a>
+			</li>
+			<li class="dep">
+				<a href="/goe/na/ntt/selectNttList.do?mi=10961&amp;bbsId=2675" title="하위메뉴 열기"><span>통합자료실</span></a>
+				<ul class="dep02">
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10961&amp;bbsId=2675" title="자료실 이동"><span>자료실</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10962&bbsId=2425" title="고시등록부 이동"><span>고시등록부</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10963&bbsId=2430" title="공고등록부 이동"><span>공고등록부</span></a>
+					</li>
+				</ul>
+			</li>
+			<li class="dep">
+				<a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" title="하위메뉴 열기"><span>인사정보</span></a>
+				<ul class="dep02">
+					<li class="dep">
+						<a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" title="하위메뉴 열기"><span>지방공무원인사</span></a>
+						<ul class="dep03">
+							<li>
+								<a href="/goe/na/ntt/selectNttList.do?mi=11028&bbsId=1947" title="임용사항 이동"><span>임용사항</span></a>
+							</li>
+							<li>
+								<a href="/goe/na/ntt/selectNttList.do?mi=11052&bbsId=2608" title="인사정보 이동"><span>인사정보</span></a>
+							</li>
+						</ul>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=11107&amp;bbsId=1949" title="지방공무원인사 상담 이동"><span>지방공무원인사 상담</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10517&bbsId=1940" title="중등특수교원인사 이동"><span>중등특수교원인사</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10518&bbsId=1941" title="초등유아교원인사 이동"><span>초등유아교원인사</span></a>
+					</li>
+					<li>
+						<a href="/recruit/main.do" rel="noopener noreferrer" target="_blank" title="구인구직홈페이지(새창으로 이동됩니다.)"><span>구인구직홈페이지</span></a>
+					</li>
+				</ul>
+			</li>
+			<li class="dep">
+				<a href="/goe/na/ntt/selectNttList.do?mi=11038&bbsId=2583" title="하위메뉴 열기"><span>시험정보</span></a>
+				<ul class="dep02">
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=11038&bbsId=2583" title="교원 이동"><span>교원</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=11039&bbsId=2584" title="지방공무원 이동"><span>지방공무원</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=11040&bbsId=2585" title="교육공무직원 이동"><span>교육공무직원</span></a>
+					</li>
+					<li class="dep">
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=10522&cntntsId=1060" title="하위메뉴 열기"><span>검정고시</span></a>
+						<ul class="dep03">
+							<li>
+								<a href="/goe/cm/cntnts/cntntsView.do?mi=10522&cntntsId=1060" title="초졸안내 이동"><span>초졸안내</span></a>
+							</li>
+							<li>
+								<a href="/goe/cm/cntnts/cntntsView.do?mi=10523&cntntsId=1061" title="중졸안내 이동"><span>중졸안내</span></a>
+							</li>
+							<li>
+								<a href="/goe/cm/cntnts/cntntsView.do?mi=10524&cntntsId=1062" title="고졸안내 이동"><span>고졸안내</span></a>
+							</li>
+							<li>
+								<a href="/goe/cm/cntnts/cntntsView.do?mi=10525&cntntsId=1063" title="검정고시제증명 이동"><span>검정고시제증명</span></a>
+							</li>
+							<li>
+								<a href="https://kged.go.kr/nxui/index.html" rel="noopener noreferrer" target="_blank" title="시험결과조회(새창으로 이동됩니다.)"><span>시험결과조회</span></a>
+							</li>
+							<li>
+								<a href="/goe/na/ntt/selectNttList.do?mi=10527&bbsId=1942" title="검정고시공고 이동"><span>검정고시공고</span></a>
+							</li>
+						</ul>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10520&bbsId=2080" title="기타 시험안내 이동"><span>기타 시험안내</span></a>
+					</li>
+				</ul>
+			</li>
+			<li class="dep">
+				<a href="/goe/cm/cntnts/cntntsView.do?mi=10114&cntntsId=1412" title="하위메뉴 열기"><span>청렴한 경기교육</span></a>
+				<ul class="dep02">
+					<li>
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=10114&cntntsId=1412" title="청렴 비전과 목표 이동"><span>청렴 비전과 목표</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10115&bbsId=1927" title="청렴정책 안내 이동"><span>청렴정책 안내</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=10116&bbsId=1928" title="청렴실천 알리미 이동"><span>청렴실천 알리미</span></a>
+					</li>
+					<li>
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=10117&cntntsId=1761" title="청량뉴스 이동"><span>청량뉴스</span></a>
+					</li>
+					<li>
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=11384&cntntsId=1794" title="경기교육 청렴지도 이동"><span>경기교육 청렴지도</span></a>
+					</li>
+				</ul>
+			</li>
+			<li class="dep">
+				<a href="/goe/cm/cntnts/cntntsView.do?mi=11076&cntntsId=1700" title="하위메뉴 열기"><span>감염병 주간소식</span></a>
+				<ul class="dep02">
+					<li>
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=11076&cntntsId=1700" title="안내 이동"><span>안내</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=11077&bbsId=1931" title="소식지 이동"><span>소식지</span></a>
+					</li>
+				</ul>
+			</li>
+			<li class="dep">
+				<a href="/goe/cm/cntnts/cntntsView.do?mi=11078&cntntsId=1702" title="하위메뉴 열기"><span>예방접종안내</span></a>
+				<ul class="dep02">
+					<li>
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=11078&cntntsId=1702" title="안내 이동"><span>안내</span></a>
+					</li>
+					<li>
+						<a href="/goe/na/ntt/selectNttList.do?mi=11079&bbsId=1932" title="자료실 이동"><span>자료실</span></a>
+					</li>
+				</ul>
+			</li>
+			<li>
+				<a href="/goe/na/ntt/selectNttList.do?mi=11372&bbsId=2801" title="공시송달 공고문 이동"><span>공시송달 공고문</span></a>
+			</li>
+			<li>
+				<a href="/goe/na/ntt/selectNttList.do?mi=10132&bbsId=1937" title="학습동아리방 이동"><span>학습동아리방</span></a>
+			</li>
+
+<!-- 				<a href="/goe/cm/cntnts/cntntsView.do?mi=10133&cntntsId=1048" title="경기교육소식 이동"><span>경기교육소식</span></a> -->
+<!-- 			</li> -->
+		</ul>
+	
+
+	
+
+	
+
+	
+
+	
+
+	
+
+	
+
+	
+</nav>
+<!--END-->
+
+						<!-- 왼쪽메뉴 -->
+		
+						<!--  -->
+						<div class="contents goeMain" id="subContent"><!-- 대표일 경우 'goeMain' 클래스 추가 -->
+							<!-- 네비게이션 -->
+							
+
+<script src="/goe/na/ntt/js/snsCnrs.js"></script>
+
+
+
+<script>
+//Url Copy
+function goCopyUrl(){
+	var url = '';
+	var textarea = document.createElement("textarea");
+	document.body.appendChild(textarea);
+	url = window.document.location.href;
+	var params = '?bbsId=1922&nttSn=&mi=10102';
+	var params2 = '?bbsId=1922&mi=10102&searchType=&searchValue=';
+	var RQbbsIds = '1922';
+	var nttSns = '';
+	var searchTypes = '';
+	var searchValues = '';
+	//게시물 복사
+	if (RQbbsIds && nttSns) {
+		fullurl = url + params;
+	//검색어가 존재하는 리스트 복사
+	}else if(RQbbsIds && searchValues) {
+		fullurl = url + params2;
+	//리스트 복사
+	}else { 
+		fullurl = url;
+	}
+	textarea.value = fullurl;
+	textarea.select();
+	document.execCommand("copy");
+	document.body.removeChild(textarea);
+	alert("URL이 복사되었습니다.");
+}
+</script>
+
+<!-- breadcrumb -->
+<nav class="breadcrumb-wrap" aria-label="브레드크럼">
+	<ol class="breadcrumb">
+		<li class="home"><a href="/goe/main.do"><i class="xi-home" aria-hidden="true"></i>홈</a></li>
+		<li><a href='/goe/na/ntt/selectNttList.do?mi=10100&bbsId=2012'>뉴스/소식</a></li><li><a href='/goe/na/ntt/selectNttList.do?mi=10102&bbsId=1922'>보도자료</a></li>
+	</ol>
+</nav>
+
+<!-- breadcrumb -->
+<!-- 페이지 타이틀 영역 -->
+<div class="page-title-wrap" data-type="responsive">
+	<h2 class="h-tit">보도자료</h2>
+	
+	<div class="krds-drop-wrap h-tit-drop">
+		<button type="button" class="h-tit drop-btn">보도자료
+		<span class="sr-only">열기</span></button>
+		<div class="drop-menu">
+			<div class="drop-in">
+				<ul class="drop-list">
+					<li><a href='/goe/na/ntt/selectNttList.do?mi=10100&bbsId=2012'>뉴스/소식</a></li><li><a href='/goe/na/ntt/selectNttList.do?mi=10102&bbsId=1922'>보도자료</a></li>
+				</ul>
+			</div>
+		</div>
+	</div>
+	<div class="snsBox">
+	
+		
+	 <button type="button" class="btnUrlCopy" onclick="goCopyUrl();"><span>URL 복사</span><span class="hid">현재 URL 복사 버튼</span></button>
+		<button type="button" class="btnPrint" onclick="print();" title="새 창"><i class="xi-print" aria-hidden="true"></i><span class="sr-only">프린트</span></button>
+	</div>
+</div>
+<!-- //페이지 타이틀 영역 -->
+
+							<!-- 네비게이션 -->
+		
+							<div>
+								<!-- contents -->
+								<!-- 게시판 js -->
+<script src="/goe/na/ntt/js/board.js"></script>
+<!-- 게시판 css -->
+<link rel="stylesheet" href="/goe/na/ntt/css/board.css" media="all">
+	<script type="text/javascript" src="/goe/na/ntt/js/calendar.js"></script>
+
+<!-- 게시판 상단 -->
+<script>
+	function goSearch(searchTy, searchkey){
+		$("#searchAt2").val(searchTy);
+		$("#searchValue2").val(searchkey);
+		$("#searchForm").attr("action","/goe/na/ntt/selectNttList.do?mi=10102&bbsId=1922").submit();
+	}
+</script> 
+<div class="box_st2">
+    <div class="wrap">
+        <div class="txt">
+        	경기도교육청 관련 보도자료를 알려드립니다.<br>
+			"학교, 교육지원청, 직속기관, 도교육청 각각의 보도자료방에서도 볼 수 있습니다"
+        </div>
+    </div>
+</div>
+<form method="post" name="searchForm" id="searchForm">
+	<input type="hidden" name="searchAt1" id="searchAt2"  value="" >
+	<input type="hidden" name="searchValue1" id="searchValue2"  value="" >
+	<div class="tab_st2 Tab_w30">
+		<ul>
+			<li  class="on"><a href="/goe/na/ntt/selectNttList.do?mi=10102&bbsId=1922"><span>전체</span></a></li>
+			<li ><a href="javascript:goSearch('ADIT1_COLUMN','도교육청');"><span>도교육청</span></a></li>
+			<li ><a href="javascript:goSearch('ADIT1_COLUMN','교육지원청');"><span>교육지원청</span></a></li>
+			<li ><a href="javascript:goSearch('ADIT1_COLUMN','학교');"><span>학교</span></a></li>
+			<li ><a href="javascript:goSearch('ADIT1_COLUMN','직속기관');"><span>직속기관</span></a></li>
+			<li ><a href="javascript:goSearch('ADIT1_COLUMN','보충설명 보도자료');"><span>보충설명 보도자료</span></a></li>
+		</ul>
+	</div>
+
+</form>
+
+<!-- 단어 설정 -->
+<!-- 게시판 검색 -->
+<div class="mBtnWrap">
+     <a href="" class="mBtnOpen">검색 더보기</a>
+     <div class="mBtnWrapInner">
+		<div class="BD_Top">
+			<form name="srchForm" id="srchForm" method="post">
+				<input type="hidden" name="bbsId"  value="1922" id="bbsId"/>
+				<input type="hidden" name="nttSn" id="nttSn" />
+				<input type="hidden" name="mi" id="mi" value="10102" />
+				<input type="hidden" name="paramtrStrtpnt" value="" />
+				<input type="hidden" name="noLayout" value="" />
+				<input type="hidden" name="bbsRequstNo" value="" />
+				<input type="hidden" name="bbsTypeChk" id="bbsTypeChk" value="gal"/>
+				<input type="hidden" name="currPage" id="currPage" value="1"/>
+				<input type="hidden" name="sysNm" value="goe" />
+				<input type="hidden" name="searchAt1" id="searchAt1"  value="" >
+				<input type="hidden" name="searchValue1" id="searchValue1" value="">
+		
+				<!-- 페이지 안내 -->
+				<p class="BD_total">
+					<span>전체<strong class="pc_blue">12,849</strong>건</span>
+					<span class="mgl10"><strong class="pc_blue">1</strong>/1285페이지</span>
+				</p>
+				<!-- //페이지 안내 -->
+				
+				<!-- 게시판 검색 -->
+				<div class="BD_top_right">
+					<fieldset class="BD_srch BD_srch2">
+						<div>
+							<!-- 셀렉트박스 -->
+							<label class="blind" for="listCo">페이징옵션</label>
+							<select class="form-select" name="listCo" id="listCo" title="한페이지당 게시물 갯수" >
+								<option value="10" selected >10 건</option>
+								<option value="20"  >20 건</option>
+								<option value="30"  >30 건</option>
+								<option value="40"  >40 건</option>
+								<option value="50"  >50 건</option>
+							</select>
+							<label class="blind" for="searchType">검색 옵션</label>
+							<select class="form-select" name="searchType" id="searchType" title="검색 옵션">
+								<option value="all"  >제목+내용</option>
+										<option value="sj"    >제목</option>
+										<option value="cn"    >내용</option>
+										<option value="nm"    >작성자</option>
+									</select>
+							<div class="BD_keyword">
+								<div class="form-group">
+		                        	<div class="form-conts">
+										<label class="blind" for="searchValue">검색어</label>
+										<input name="searchValue" id="searchValue"  placeholder="검색어를 입력하세요" aria-label="검색어를 입력하세요" class="form-control" type="text" value=''>
+									</div>
+								</div>
+								<button type="button" title="검색" class="btn secondary sm" onClick="javascript:searchEvent()">검색</button>
+							</div>
+						</div>
+						
+					</fieldset>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+
+<!-- 게시판 리스트 -->
+<div class="photo_list2">
+	<ul>
+		<!-- 게시글 없을때 -->
+		<!-- //게시글 없을때 -->
+
+		<!-- 게시글 있을때 -->
+		<li>
+					<a href="javascript:" data-id="2383478" title="학부모의 마음을 듣고, 경기교육의 미래를 함께 그리다" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/ec65ca07-5333-4968-a8d6-e308ef599099.jpg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="학부모의 마음을 듣고, 경기교육의 미래를 함께 그리다"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								학부모의 마음을 듣고, 경기교육의 미래를 함께 그리다</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 6</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383476" title="경기도교육청특수교육원, 교육과 행정의 벽을 깨고 장애학생 지원의 길을 넓히다" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/17392d55-cfa8-4117-94df-2b8623388a32.jpg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="경기도교육청특수교육원, 교육과 행정의 벽을 깨고 장애학생 지원의 길을 넓히다"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								경기도교육청특수교육원, 교육과 행정의 벽을 깨고 장애학생 지원의 길을 넓히다</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 3</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383455" title="의정부교육지원청, 중3 학생·학부모 대상 고교학점제 설명회 및 진로·진학 컨설팅 개최" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/1ceb2ba3-6bd7-447c-83d6-1bf930316b8d.png"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="의정부교육지원청, 중3 학생·학부모 대상 고교학점제 설명회 및 진로·진학 컨설팅 개최"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								의정부교육지원청, 중3 학생·학부모 대상 고교학점제 설명회 및 진로·진학 컨설팅 개최</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 9</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383452" title="동두천양주교육지원청, 학교·지역 돌봄기관과 손잡고 토요 돌봄 지원" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/e941c676-177d-4cef-b9a4-a43746ed27af.jpg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="동두천양주교육지원청, 학교·지역 돌봄기관과 손잡고 토요 돌봄 지원"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								동두천양주교육지원청, 학교·지역 돌봄기관과 손잡고 토요 돌봄 지원</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 11</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383450" title="의정부교육지원청, ‘의기투합’ 학습상담지원단 맞춤형 지도 역량 강화" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/18045b43-20fd-40f2-b57e-7ee885fcf414.jpg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="의정부교육지원청, ‘의기투합’ 학습상담지원단 맞춤형 지도 역량 강화"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								의정부교육지원청, ‘의기투합’ 학습상담지원단 맞춤형 지도 역량 강화</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 7</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383447" title="한 권의 책, 두 나라의 질문, 도농중, 한-일 독서기반 국제교류협력 수업 운영  RAS연계,‘읽고" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/574beefc-4d99-41e1-8aec-03d85d8cb192.jpg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="한 권의 책, 두 나라의 질문, 도농중, 한-일 독서기반 국제교류협력 수업 운영  RAS연계,‘읽고"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								한 권의 책, 두 나라의 질문, 도농중, 한-일 독서기반 국제교류협력 수업 운영  RAS연계,‘읽고</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 11</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383445" title="“함께 뛰고 소통하며 화합하는 RAS 교직원 스포츠축제” 2026 동두천양주 RAS 교직원 학교스포" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/74104044-b9b4-4a2d-afce-46a5e967e5ce.jpg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="“함께 뛰고 소통하며 화합하는 RAS 교직원 스포츠축제” 2026 동두천양주 RAS 교직원 학교스포"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								“함께 뛰고 소통하며 화합하는 RAS 교직원 스포츠축제” 2026 동두천양주 RAS 교직원 학교스포</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 11</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383343" title="경기도교육청, 2027학년도 초·중학교 학생배치 대전환 추진" class="nttInfoBtn new">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/e69f6986-1fbb-4d07-94c7-d3f3992ee133.png"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="경기도교육청, 2027학년도 초·중학교 학생배치 대전환 추진"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								경기도교육청, 2027학년도 초·중학교 학생배치 대전환 추진</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.30
+								&emsp;<strong>조회수: </strong> 89</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383329" title="경기도교육청특수교육원, ‘행동중재 교사 치유·회복 프로그램’ 운영" class="nttInfoBtn ">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/afdb4424-ff86-4836-b584-2b9b31bfc8f9.jpeg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="경기도교육청특수교육원, ‘행동중재 교사 치유·회복 프로그램’ 운영"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								경기도교육청특수교육원, ‘행동중재 교사 치유·회복 프로그램’ 운영</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.29
+								&emsp;<strong>조회수: </strong> 133</dd>
+							</dl>
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" data-id="2383327" title="경기도교육청미래과학교육원, ‘영재교육원 산출물 발표회 및 종강식’ 개최" class="nttInfoBtn ">
+						<input type="hidden" name="sysNm2" value="goe" />
+						<div class="img">
+							<img src="/resource/goe/na/bbs_1922/2026/11/7fcd8612-e4b8-4735-b7c6-769bad0aa37b.jpg"  onerror="this.src='/goe/na/ntt/images/board/noImg.png'"   alt="경기도교육청미래과학교육원, ‘영재교육원 산출물 발표회 및 종강식’ 개최"/>
+							</div>
+						<dl>
+							<!-- 제목 -->
+							<dt class="lst_tit">
+								경기도교육청미래과학교육원, ‘영재교육원 산출물 발표회 및 종강식’ 개최</dt>
+							<!-- 날짜 -->
+							<dd class="txt">
+								<strong>등록일: </strong> 2026.11.29
+								&emsp;<strong>조회수: </strong> 90</dd>
+							</dl>
+					</a>
+				</li>
+				</ul>
+</div>
+<!-- //게시판 리스트 -->
+
+<!-- 페이징 -->
+<form name="pagingForm" action="/goe/na/ntt/selectNttList.do" method="post">
+<input type="hidden" name="currPage" value="1" />
+<input type="hidden" name="listUseAt" value="Y" />
+<input type="hidden" name="manageAt" value="N" />
+<input type="hidden" name="confmUseAt" value="N" />
+<input type="hidden" name="sysId" value="goe" />
+<input type="hidden" name="recentDt" value="recentDt" />
+<input type="hidden" name="isWebTv" value="true" />
+<input type="hidden" name="resveDtmAt" value="Y" />
+<input type="hidden" name="bbsTy" value="true" />
+<input type="hidden" name="bbsTypeChk" value="gal" />
+<input type="hidden" name="newHour" value="24" />
+<input type="hidden" name="maxSn" value="10" />
+<input type="hidden" name="pblancAt" value="N" />
+<input type="hidden" name="authorAt" value="N" />
+<input type="hidden" name="mi" value="10102" />
+<input type="hidden" name="useAt" value="Y" />
+<input type="hidden" name="minSn" value="0" />
+<input type="hidden" name="bbsId" value="1922" />
+<input type="hidden" name="bbsIdChk" value="1922" />
+<div class="pagination w-page">
+<div class="page-links">
+<a href="#wrap" class="page-link active" title="현재 페이지 입니다.">1</a>
+<a href="#wrap" class="page-link" onclick="goPaging(2)" title='2 페이지로 이동됩니다.'>2</a><a href="#wrap" class="page-link" onclick="goPaging(3)" title='3 페이지로 이동됩니다.'>3</a><a href="#wrap" class="page-link" onclick="goPaging(4)" title='4 페이지로 이동됩니다.'>4</a><a href="#wrap" class="page-link" onclick="goPaging(5)" title='5 페이지로 이동됩니다.'>5</a><a href="#wrap" class="page-link" onclick="goPaging(6)" title='6 페이지로 이동됩니다.'>6</a><a href="#wrap" class="page-link" onclick="goPaging(7)" title='7 페이지로 이동됩니다.'>7</a><span class="page-link link-dot"></span>
+<a href="#wrap"  class="page-link" onclick="goPaging(1285)" title="마지막 페이지로 이동됩니다.">1285</a>
+</div>
+<a href="#wrap" onclick="goPaging(2)" class="page-navi next pgeR1" title="다음(2)페이지로 이동됩니다.">다음</a>
+</div>
+</form>
+<script>function goPaging(pageSn){document.pagingForm.currPage.value=pageSn;document.pagingForm.submit();}</script>
+<!-- //페이징 -->
+
+<!-- //버튼 -->
+
+
+<script>
+
+
+
+// WebTv 상세보기
+function mvpDetailInfo(mvpSn, bbsId){
+	var nttSn = mvpSn;
+	var bbsId = bbsId;
+	$('#nttSn').val(nttSn);
+	/* $('#srchForm2').attr("action", "/goe/na/ntt/selectNttList.do?bbsId="+bbsId+"").submit(); */
+	$('#srchForm').attr("action", "/goe/na/ntt/selectNttList.do?bbsId="+bbsId+"").submit();
+}
+
+
+
+//에러이미지 처리
+function imgError(obj){
+	$(obj).closest('div').html('<span class=\"bbs_NoImg\" id=\"errImg\"></span>');
+	$('#errImg').toggleClass('changed')
+}
+
+//검색
+function searchEvent() {
+	var frm = document.getElementById('srchForm');
+	frm.currPage.value = '';
+	frm.action = '/goe/na/ntt/selectNttList.do';
+	frm.submit();
+}
+
+$(function(){
+	//검색 ( 엔터 )
+	$('#searchValue').keypress(function(event){
+		if ( event.which == 13 ) {
+			searchEvent();
+			return false;
+		}
+	});
+});
+
+//게시판 타입 변경
+$(".goBssTypeUp").click(function() {
+	var bbsType = $(this).attr('data-id');
+	$("#bbsTypeChk").val(bbsType);
+	$("#srchForm").attr('action', "/goe/na/ntt/selectNttList.do").submit();
+});
+
+//게시물 보기
+$(".nttInfoBtn").click(function() {
+	var nttSn = $(this).attr('data-id');
+	$("#nttSn").val(nttSn);
+	$.ajax({
+		type : "post",
+		url : "/goe/na/ntt/bbsAuthCheck.do",
+		data : $("#srchForm").serialize(),
+		async: true,
+		dataType : "json",
+		success : function(data) {
+			if(data.resultAt == "Y"){
+				$("#srchForm").attr('action', "/goe/na/ntt/selectNttInfo.do").submit();
+			}else if(data.resultAt == "N"){
+				alert(data.resultMsg);
+			}
+		},
+		error : function(data) {
+			alert("오류가 발생하였습니다.\n관리자에게 문의하세요.");
+		}
+	});
+});
+
+
+
+function clip(mi, bbsId, nttSn){
+	var url = '';
+    var textarea = document.createElement("textarea");  //url 변수 생성 후, textarea라는 변수에 textarea의 요소를 생성
+    document.body.appendChild(textarea); //</body> 바로 위에 textarea를 추가(임시 공간이라 위치는 상관 없음)
+  	//접속 도메인을 동적으로 가져옴.
+	var origin = document.location.origin;
+    url = origin + "/goe/na/ntt/selectNttInfo.do?mi="+mi+"&bbsId="+bbsId+"&nttSn="+nttSn;  //url에는 현재 주소값을 넣어줌
+    textarea.value = url;  // textarea 값에 url를 넣어줌
+    textarea.select();  //textarea를 설정
+    document.execCommand("copy");   // 복사
+    document.body.removeChild(textarea); //extarea 요소를 없애줌
+    alert("URL이 복사되었습니다.")  // 알림창
+}
+
+</script>
+
+<form name="srchForm2" id="srchForm2" method="post">
+<input type="hidden" name="currPg" value="1" id="currPg" />
+<input type="hidden" name="mi" value="10102" />
+<input type="hidden" name="paramtrStrtpnt" value="" />
+<input type="hidden" name="noLayout" value="" />
+<input type="hidden" name="sysNm" value="goe" />
+</form>
+
+								
+								<!-- 좋아요, 만족도조사 -->
+								
+								
+
+
+
+<script>
+	//만족도 조사 ( 엔터 )
+	$(function(){
+		$('#etcOpinion').keypress(function(event){
+			if ( event.which == 13 ) {
+				$('.csnstSubmit').click();
+			}	
+		});
+			
+	});
+	
+	$(document).on('click','.insertBtn',function(){
+		
+		
+		if ($("input[name='stsfdgEvlScore']:checked").val() == null) {
+			alert("만족도 항목을 선택해주세요.");
+			return false;
+		} 
+		var data = $("#csnstForm").serialize();
+		$.ajax({
+			type: "POST",
+			datatype:"json",
+			data: data,
+			url: "/goe/cs/csnst/insertCsnstInfo.do",
+			success:function(result){
+				var retValue = result;
+			
+				if(retValue == 1){
+					alert("만족도 참여를 완료하였습니다.");
+				} else if(retValue == 2){
+					alert("하루에 1회만 참여할 수 있습니다.");
+				} else {
+					alert("만족도 참여에 실패하였습니다.");
+				}
+			},
+			error    : function(result){
+				alert("오류가 발생했습니다\n관리자에게 문의해주세요");
+		 	}
+			 
+		});
+	});
+	// 자료관리자 수정 팝업
+	$(document).on('click','.dtaUpdateBtn',function(){
+			var dtaSn = $(this).data("sn");	
+
+			$("#dtaSn").val(dtaSn);
+			
+			window.open('about:blank', 'popup','menubar=no,scrollbars=yes,width=800,height=600');
+			$("#csnstForm").attr("target", "popup").attr("action", "/goe/dt/dta/dtaUpdatePop.do").submit().attr("target", "_self");
+			
+			return;
+	});
+</script>
+
+<form name="csnstForm" id="csnstForm" method="post" >
+<input type="hidden" id="dtaSn" name="dtaSn" value="">
+	<div id="satisfaction">
+		<div class="surveyWrap">
+			<div class="surveyBox">
+				<input type="hidden" name="sysIdVal" id="sysIdVal" value='goe'>
+        		<input type="hidden" name="menuId" id="menuId" value='10102' />
+				<span class="question">이 페이지의 내용과 편의성에 만족하십니까?</span>
+				<div class="answerBox">
+					<div class="chk-area">
+						<div class="form-check">
+							<input type="radio" name="stsfdgEvlScore" value="5" id="stsfdgEvlScore1" checked="">
+							<label for="stsfdgEvlScore1">매우만족</label>
+						</div>
+						<div class="form-check">
+							<input type="radio" name="stsfdgEvlScore" value="4" id="stsfdgEvlScore2">
+							<label for="stsfdgEvlScore2">만족</label>
+						</div>
+						<div class="form-check">
+							<input type="radio" name="stsfdgEvlScore" value="3" id="stsfdgEvlScore3">
+							<label for="stsfdgEvlScore3">보통</label>
+						</div>
+						<div class="form-check">
+							<input type="radio" name="stsfdgEvlScore" value="2" id="stsfdgEvlScore4">
+							<label for="stsfdgEvlScore4">불만족</label>
+						</div>
+						<div class="form-check">
+							<input type="radio" name="stsfdgEvlScore" value="1" id="stsfdgEvlScore5">
+							<label for="stsfdgEvlScore5">매우불만족</label>
+						</div>
+					</div>
+					<button type="button" class="btn fourth sm insertBtn">등록하기</button>
+				</div>
+			</div>
+			
+				
+				
+					<div class="contactBox">
+						<ul>
+							
+							<li>
+								<dl>
+									<dt>담당부서</dt>
+									<dd>홍보기획관 언론담당</dd>
+								</dl>
+							</li>
+							<li>
+								<dl>
+									<dt>전화번호</dt>
+									<dd><a href="tel:031-249-0814">031-249-0814</a></dd>
+								</dl>
+							</li>
+						</ul>
+						<dl>
+							<dt>최종수정일</dt>
+							<dd>2025-04-01</dd>
+							
+						</dl>
+					</div>
+				
+			
+		</div>
+	</div>
+</form>
+
+								
+								<!-- contents -->
+							</div>
+						</div>
+					</div>
+					<!-- //컨텐츠 영역 -->
+				</div>
+		
+
+				
+					
+					
+					
+				
+
+
+<script>
+function cntntsRecomend(){
+	$.ajax({
+		type	:	"POST",
+		datatype	:	"json",
+		data	:	$("#cntntsRecomendForm").serialize(),			
+		url	:	"/goe/cm/cntnts/cntntsRecomend.do",
+		success:function(result){
+			if(JSON.parse(result).resultAt == 'Y') {
+				$(".customContentLst").append(JSON.parse(result).html);
+				$(".btnCustomContent").removeAttr("onclick");
+				
+			}
+		},
+		error:function(data){
+			alert("오류가 발생하였습니다.\n관리자에게 문의하세요.");
+		}
+	});
+}
+</script>
+
+	<!-- 푸터 영역 -->
+	<footer id="footer">
+		
+		<!-- 배너존 -->
+		<div class="banner_zone">
+			<div class="container">
+				<h2><a href="/goe/ba/banner/selectBannerCollectList.do?mi=10093" target="_blank" title="새창열림">배너모음</a></h2>
+				<p class="btn arwShow">
+					<a href="#bannerPrev" class="prev" title="배너 이전"><i class="xi-angle-left-min" aria-hidden="true"></i></a>
+					<a href="#bannerStop" class="stop" title="배너 정지"><i class="xi-pause" aria-hidden="true"></i></a>
+					<a href="#bannerStop" class="play" title="배너 재생"><i class="xi-play" aria-hidden="true"></i></a>
+					<a href="#bannerNext" class="next" title="배너 다음"><i class="xi-angle-right-min" aria-hidden="true"></i></a>
+				</p>
+				<div class="bnWrap" id="bnSlider">
+					
+						
+							<p class="item"><a href="https://goe.go.kr/goe/na/ntt/selectNttList.do?mi=10561&amp;amp;bbsId=1935" target="_blank" title="폐교재산활용안내 새창열림">폐교재산활용안내</a></p>
+						
+							<p class="item"><a href="https://eval-open.goe.go.kr" target="_blank" title="기관평가 정보시스템 새창열림">기관평가 정보시스템</a></p>
+						
+							<p class="item"><a href="https://www.geps.or.kr/bizInformation_accidentCompensation_mind" target="_blank" title="마음건강 자가진단 새창열림">마음건강 자가진단</a></p>
+						
+							<p class="item"><a href="https://www.geps.or.kr/bizInformation_accidentCompensation_mind" target="_blank" title="마음건강 자가진단 새창열림">마음건강 자가진단</a></p>
+						
+							<p class="item"><a href="https://www.gov.kr/" target="_blank" title="정부24 새창열림">정부24</a></p>
+						
+							<p class="item"><a href="https://www.epeople.go.kr/" target="_blank" title="국민신문고 새창열림">국민신문고</a></p>
+						
+							<p class="item"><a href="https://www.sanghun.go.kr/pt/participation/corruption/corruptionRegister.do" target="_blank" title="정부포상비리신고 새창열림">정부포상비리신고</a></p>
+						
+							<p class="item"><a href="https://www.safetyreport.go.kr/" target="_blank" title="안전신문고 새창열림">안전신문고</a></p>
+						
+							<p class="item"><a href="https://www.simpan.go.kr/" target="_blank" title="온라인행정심판 새창열림">온라인행정심판</a></p>
+						
+							<p class="item"><a href="https://www.gom.or.kr/" target="_blank" title="경기도장애인생산품판매시설 새창열림">경기도장애인생산품판매시설</a></p>
+						
+							<p class="item"><a href="http://www.parents.go.kr" target="_blank" title="학부모On누리 새창열림">학부모On누리</a></p>
+						
+							<p class="item"><a href="https://www.easylaw.go.kr/" target="_blank" title="찾기쉬운 생활법령정보 새창열림">찾기쉬운 생활법령정보</a></p>
+						
+							<p class="item"><a href="https://www.clean.go.kr/index.do" target="_blank" title="청렴포털 부패공익신고 새창열림">청렴포털 부패공익신고</a></p>
+						
+							<p class="item"><a href="https://www.sanghun.go.kr/" target="_blank" title="대한민국상훈 새창열림">대한민국상훈</a></p>
+						
+							<p class="item"><a href="https://www.gosims.go.kr/" target="_blank" title="국고보조금통합관리시스템 새창열림">국고보조금통합관리시스템</a></p>
+						
+							<p class="item"><a href="http://1398.acrc.go.kr/case/ISGAcase" target="_blank" title="청탁금지법 통합검색 새창열림">청탁금지법 통합검색</a></p>
+						
+							<p class="item"><a href="https://www.kgfta.or.kr/" target="_blank" title="경기도교원단체총연합회 새창열림">경기도교원단체총연합회</a></p>
+						
+							<p class="item"><a href="https://chamkk.eduhope.net/" target="_blank" title="전국교직원노동조합 경기지부 새창열림">전국교직원노동조합 경기지부</a></p>
+						
+							<p class="item"><a href="http://ggedu.gnch.or.kr" target="_blank" title="경기도교육청공무원노동조합 새창열림">경기도교육청공무원노동조합</a></p>
+						
+							<p class="item"><a href="https://www.kugeu.kr" target="_blank" title="경기도교육청통합공무원노동조합 새창열림">경기도교육청통합공무원노동조합</a></p>
+						
+							<p class="item"><a href="https://www.kgeu.org/branch/ken" target="_blank" title="전국공무원노동조합 새창열림">전국공무원노동조합</a></p>
+						
+							<p class="item"><a href="https://policy.nl.go.kr/" target="_blank" title="정책정보포탈 새창열림">정책정보포탈</a></p>
+						
+							<p class="item"><a href="https://www.safekorea.go.kr" target="_blank" title="국민재난안전포털 새창열림">국민재난안전포털</a></p>
+						
+							<p class="item"><a href="https://kasem.safekorea.go.kr" target="_blank" title="국민안전교육포털 새창열림">국민안전교육포털</a></p>
+						
+							<p class="item"><a href="https://www.ggtu.kr" target="_blank" title="경기교사노동조합 새창열림">경기교사노동조합</a></p>
+						
+							<p class="item"><a href="https://www.safemap.go.kr" target="_blank" title="생활안전정보 새창열림">생활안전정보</a></p>
+						
+							<p class="item"><a href="https://www.kopico.go.kr" target="_blank" title="개인정보분쟁조정위원회 새창열림">개인정보분쟁조정위원회</a></p>
+						
+							<p class="item"><a href="https://keep.go.kr/" target="_blank" title="어린이 환경과 건강포털 새창열림">어린이 환경과 건강포털</a></p>
+						
+							<p class="item"><a href="https://www.boho.or.kr" target="_blank" title="KISA 보호나라 새창열림">KISA 보호나라</a></p>
+						
+							<p class="item"><a href="http://www.youthlabor.co.kr/" target="_blank" title="청소년근로권익센터 새창열림">청소년근로권익센터</a></p>
+						
+							<p class="item"><a href="https://more.goe.go.kr/eapc/index.do" target="_blank" title="경기교권보호지원센터 새창열림">경기교권보호지원센터</a></p>
+						
+							<p class="item"><a href="https://okep.moe.go.kr/" target="_blank" title="재외교육기관포털 새창열림">재외교육기관포털</a></p>
+						
+							<p class="item"><a href="http://www.schoolsafe24.or.kr/" target="_blank" title="학교안전지원시스템 새창열림">학교안전지원시스템</a></p>
+						
+							<p class="item"><a href="https://www.youth.go.kr/" target="_blank" title="청소년활동정보서비스 새창열림">청소년활동정보서비스</a></p>
+						
+							<p class="item"><a href="https://www.nise.go.kr/hright/" target="_blank" title="장애학생 인권침해 신고센터 새창열림">장애학생 인권침해 신고센터</a></p>
+						
+							<p class="item"><a href="https://www.schoolhealth.kr" target="_blank" title="교육부 학생건강정보센터 새창열림">교육부 학생건강정보센터</a></p>
+						
+							<p class="item"><a href="https://www.privacy.go.kr" target="_blank" title="개인정보 포털 새창열림">개인정보 포털</a></p>
+						
+							<p class="item"><a href="https://fair-edu.moe.go.kr" target="_blank" title="사교육 카르텔·부조리 신고센터 새창열림">사교육 카르텔·부조리 신고센터</a></p>
+						
+							<p class="item"><a href="https://privacy.moe.go.kr" target="_blank" title="교육부 개인정보보호포털 새창열림">교육부 개인정보보호포털</a></p>
+						
+							<p class="item"><a href="https://www.career.go.kr/" target="_blank" title="진로정보망 커리어넷 새창열림">진로정보망 커리어넷</a></p>
+						
+							<p class="item"><a href="https://www.1388.go.kr/ind/YTOSP_SC_IND_01" target="_blank" title="청소년지원센터 꿈드림 새창열림">청소년지원센터 꿈드림</a></p>
+						
+							<p class="item"><a href="https://www.ebsi.co.kr" target="_blank" title="EBS교육방송 새창열림">EBS교육방송</a></p>
+						
+							<p class="item"><a href="http://eduinfo.go.kr/" target="_blank" title="지방교육재정 알리미 새창열림">지방교육재정 알리미</a></p>
+						
+							<p class="item"><a href="https://www.gesf.or.kr" target="_blank" title="경기교육장학재단 새창열림">경기교육장학재단</a></p>
+						
+							<p class="item"><a href="https://more.goe.go.kr/ssm25" target="_blank" title="학교용지컨설팅포털 새창열림">학교용지컨설팅포털</a></p>
+						
+							<p class="item"><a href="https://www.consumer.go.kr" target="_blank" title="소비자24 새창열림">소비자24</a></p>
+						
+							<p class="item"><a href="https://www.gessia.or.kr" target="_blank" title="경기도학교안전공제회 새창열림">경기도학교안전공제회</a></p>
+						
+					
+					
+				</div>
+			</div>
+		</div>
+		<!--// 배너존 -->
+
+		<div class="foot-quick">
+			<div class="inner">
+				<div class="footBtn">
+					<button type="button" class="link" title="상태 : 축소">관련기관</button>
+					<div>
+						<ul>
+						
+							<li><a href="https://www.gov.kr/portal/orgInfo?Mcode=11180" target="_blank" title="정부/지자체 조직도 새창이동">정부/지차제 조직도</a></li>
+							<li><a href="http://www.moe.go.kr" target="_blank" title="교육부 새창이동">교육부</a></li>
+							<li><a href="https://www.ggc.go.kr/site/cmt/home?divisionCommittee=standing&amp;cmtCd=01&amp;cmtNmCd=C908" target="_blank" title="경기도의회 교육기획위원회 새창이동">경기도의회 교육기획위원회</a></li>
+							<li><a href="https://www.ggc.go.kr/site/cmt/home?divisionCommittee=standing&amp;cmtCd=01&amp;cmtNmCd=C909" target="_blank" title="경기도의회 교육행정위원회 새창이동">경기도의회 교육행정위원회</a></li>
+							<li><a href="http://www.ggc.go.kr" target="_blank" title="경기도의회 새창이동">경기도의회</a></li>
+							<li><a href="http://www.ggssia.or.kr" target="_blank" title="경기도학교안전공제회 새창이동">경기도학교안전공제회</a></li>
+							<li><a href="http://www.sen.go.kr" target="_blank" title="서울특별시교육청 새창이동">서울특별시교육청</a></li>
+							<li><a href="http://www.pen.go.kr" target="_blank" title="부산광역시교육청 새창이동">부산광역시교육청</a></li>
+							<li><a href="http://www.dge.go.kr" target="_blank" title="대구광역시교육청 새창이동">대구광역시교육청</a></li>
+							<li><a href="http://www.ice.go.kr" target="_blank" title="인천광역시교육청 새창이동">인천광역시교육청</a></li>
+							<li><a href="http://www.dje.go.kr" target="_blank" title="대전광역시교육청 새창이동">대전광역시교육청</a></li>
+							<li><a href="http://www.use.go.kr" target="_blank" title="울산광역시교육청 새창이동">울산광역시교육청</a></li>
+							<li><a href="https://www.gwe.go.kr" target="_blank" title="강원도교육청 새창이동">강원특별자치도교육청</a></li>
+							<li><a href="http://www.cbe.go.kr" target="_blank" title="충청북도교육청 새창이동">충청북도교육청</a></li>
+							<li><a href="http://www.cne.go.kr" target="_blank" title="충청남도교육청 새창이동">충청남도교육청</a></li>
+							<li><a href="http://www.jbe.go.kr" target="_blank" title="전라북도교육청 새창이동">전북특별자치도교육청</a></li>
+							<li><a href="https://www.jge.go.kr/jgemain/main.do" target="_blank" title="전남광주통합특별시교육청 새창이동">전남광주통합특별시교육청</a></li>
+							<li><a href="http://www.gbe.kr" target="_blank" title="경상북도교육청 새창이동">경상북도교육청</a></li>
+							<li><a href="http://www.gne.go.kr" target="_blank" title="경상남도교육청 새창이동">경상남도교육청</a></li>
+							<li><a href="http://www.jje.go.kr" target="_blank" title="제주특별자치도교육청 새창이동">제주특별자치도교육청</a></li>
+							<li><a href="http://www.sje.go.kr/sje" target="_blank" title="세종특별자치시교육청 새창이동">세종특별자치시교육청</a></li>
+							<li><a href="https://niied.go.kr/web/main/main" target="_blank" title="국립국제교육원 새창이동">국립국제교육원</a></li>
+							<!-- <li><a href="http://www.gesf.or.kr" target="_blank" title="경기교육장학재단 새창이동">경기교육장학재단</a></li> -->
+							<li><a href="http://kedi.re.kr" target="_blank" title="한국교육개발원 새창이동">한국교육개발원</a></li>
+							<li><a href="http://www.keris.or.kr" target="_blank" title="한국교육학술정보원 새창이동">한국교육학술정보원</a></li>
+							<li><a href="http://www.krivet.re.kr" target="_blank" title="한국직업능력개발원 새창이동">한국직업능력개발원</a></li>
+							<li><a href="http://www.gie.re.kr" target="_blank" title="재단법인 경기도교육연구원 새창이동">재단법인 경기도교육연구원</a></li>
+							<li><a href="https://www.gesf.or.kr" target="_blank" title="재단법인 경기교육장학재단 새창이동">재단법인 경기교육장학재단</a></li>
+						</ul>
+					</div>
+				</div>
+				<div class="footBtn">
+					<button type="button" class="link" title="상태 : 축소">교육지원청</button>
+					<div>
+						<ul>
+							<li><a href="https://www.goegp.kr/goegp/main.do" target="_blank" title="가평교육지원청 새창이동">가평교육지원청</a></li>
+							<li><a href="http://www.goegy.kr" target="_blank" title="고양교육지원청 새창이동">고양교육지원청</a></li>
+							<li><a href="https://www.goegm.kr/goegm/main.do" target="_blank" title="광명교육지원청 새창이동">광명교육지원청</a></li>
+							<li><a href="http://www.goegh.kr" target="_blank" title="광주하남교육지원청 새창이동">광주하남교육지원청</a></li>
+							<li><a href="http://www.goegn.kr" target="_blank" title="구리남양주교육지원청 새창이동">구리남양주교육지원청</a></li>
+							<li><a href="http://www.goegu.kr" target="_blank" title="군포의왕교육지원청 새창이동">군포의왕교육지원청</a></li>
+							<li><a href="http://www.gpoe.kr" target="_blank" title="김포교육지원청 새창이동">김포교육지원청</a></li>
+							<li><a href="http://www.goedy.kr" target="_blank" title="동두천양주교육지원청 새창이동">동두천양주교육지원청</a></li>
+							<li><a href="http://www.goebc.kr" target="_blank" title="부천교육지원청 새창이동">부천교육지원청</a></li>
+							<li><a href="http://www.goesn.kr" target="_blank" title="성남교육지원청 새창이동">성남교육지원청</a></li>
+							<li><a href="http://www.goesw.kr" target="_blank" title="수원교육지원청 새창이동">수원교육지원청</a></li>
+							<li><a href="http://www.goesh.kr" target="_blank" title="시흥교육지원청 새창이동">시흥교육지원청</a></li>
+							<li><a href="http://www.goeas.kr" target="_blank" title="안산교육지원청 새창이동">안산교육지원청</a></li>
+							<li><a href="http://www.goean.kr" target="_blank" title="안성교육지원청 새창이동">안성교육지원청</a></li>
+							<li><a href="http://www.goeay.kr" target="_blank" title="안양과천교육지원청 새창이동">안양과천교육지원청</a></li>
+							<li><a href="http://www.goeyp.kr" target="_blank" title="양평교육지원청 새창이동">양평교육지원청</a></li>
+							<li><a href="http://www.goeyj.kr" target="_blank" title="여주교육지원청 새창이동">여주교육지원청</a></li>
+							<li><a href="https://www.goeyc.kr/goeyc/main.do" target="_blank" title="연천교육지원청 새창이동">연천교육지원청</a></li>
+							<li><a href="http://www.goeyi.kr" target="_blank" title="용인교육지원청 새창이동">용인교육지원청</a></li>
+							<li><a href="http://www.goeujb.kr" target="_blank" title="의정부교육지원청새창이동">의정부교육지원청</a></li>
+							<li><a href="http://www.goeic.kr" target="_blank" title="이천교육지원청 새창이동">이천교육지원청</a></li>
+							<li><a href="http://www.goepj.kr" target="_blank" title="파주교육지원청 새창이동">파주교육지원청</a></li>
+							<li><a href="http://www.goept.kr" target="_blank" title="평택교육지원청 새창이동">평택교육지원청</a></li>
+							<li><a href="https://www.goepc.kr/goepc/main.do" target="_blank" title="포천교육지원청 새창이동">포천교육지원청</a></li>
+							<li><a href="https://www.goehs.kr/goehs/main.do" target="_blank" title="화성오산교육지원청 새창이동">화성오산교육지원청</a></li>
+						</ul>
+					</div>
+				</div>
+				<div class="footBtn">
+					<button type="button" class="link" title="상태 : 축소">직속기관</button>
+					<div>
+						<ul>
+							<li><a href="https://www.goese.kr" target="_blank" title="경기도교육청안전교육관 새창이동">경기도교육청안전교육관</a></li>
+							<li><a href="http://www.gtie.go.kr" target="_blank" title="경기도교육청남부연수원 새창이동">경기도교육청남부연수원</a></li>
+							<li><a href="http://www.gew.kr" target="_blank" title="경기도교육청교직원복지센터 새창이동">경기도교육청교직원복지센터</a></li>
+							<li><a href="http://www.goeia.go.kr" target="_blank" title="경기도교육정보기록원 새창이동">경기도교육정보기록원</a></li>
+							<li><a href="http://www.gew.kr/gapyeong" target="_blank" title="경기도교직원가평수덕원 새창이동">경기도교직원가평수덕원</a></li>
+							<li><a href="http://www.gew.kr/anseong" target="_blank" title="경기도교직원안성수덕원 새창이동">경기도교직원안성수덕원</a></li>
+							<li><a href="http://www.gew.kr/yonchon" target="_blank" title="경기도교직원연천수덕원 새창이동">경기도교직원연천수덕원</a></li>
+							<li><a href="http://www.gise.kr" target="_blank" title="경기도교육청미래과학교육원 새창이동">경기도교육청미래과학교육원</a></li>
+							<li><a href="https://lib.goe.go.kr/kwa" target="_blank" title="경기도교육청과천도서관 새창이동">경기도교육청과천도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/ujb" target="_blank" title="경기도교육청의정부도서관 새창이동">경기도교육청의정부도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/gn" target="_blank" title="경기도교육청여주가남도서관 새창이동">경기도교육청여주가남도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/hs" target="_blank" title="경기도교육청화성도서관 새창이동">경기도교육청화성도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/sn" target="_blank" title="경기도교육청성남도서관 새창이동">경기도교육청성남도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/gg" target="_blank" title="경기도교육청중앙도서관 새창이동">경기도교육청중앙도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/pt" target="_blank" title="경기도교육청평택도서관 새창이동">경기도교육청평택도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/gj" target="_blank" title="경기도교육청광주도서관 새창이동">경기도교육청광주도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/pc" target="_blank" title="경기도교육청포천도서관 새창이동">경기도교육청포천도서관</a></li>
+							<li><a href="https://lib.goe.go.kr/gimpo" target="_blank" title="경기도교육청김포도서관 새창이동">경기도교육청김포도서관</a></li>
+							<li><a href="https://www.goenti.kr/" target="_blank" title="경기도교육청북부연수원 새창이동">경기도교육청북부연수원</a></li>
+							<li><a href="http://www.kench.kr" target="_blank" title="경기도교육청남부유아체험교육원 새창이동">경기도교육청남부유아체험교육원</a></li>
+							<li><a href="http://www.yulgog.org" target="_blank" title="경기도교육청율곡연수원 새창이동">경기도교육청율곡연수원</a></li>
+							<li><a href="http://www.gige.go.kr" target="_blank" title="경기도교육청국제교육원 새창이동">경기도교육청국제교육원</a></li>
+							<li><a href="http://www.kpsg.or.kr" target="_blank" title="경기도평촌학생체육관 새창이동">경기도평촌학생체육관</a></li>
+							<!-- <li><a href="http://www.goesei.or.kr/sys/bbs/board.php?bo_table=c060100" target="_blank" title="김포학생야영장 새창이동">김포학생야영장</a></li>
+							<li><a href="http://www.goesei.or.kr/sys/bbs/board.php?bo_table=c030100" target="_blank" title="양평학생야영장 새창이동">양평학생야영장</a></li>
+							<li><a href="http://www.goesei.or.kr/sys/bbs/board.php?bo_table=c040100" target="_blank" title="여주학생야영장 새창이동">여주학생야영장</a></li>
+							<li><a href="http://www.goesei.or.kr/sys/bbs/board.php?bo_table=c050100" target="_blank" title="연천학생야영장 새창이동">연천학생야영장</a></li>
+							<li><a href="http://www.goesei.or.kr/sys/bbs/board.php?bo_table=c010100" target="_blank" title="용인학생야영장 새창이동">용인학생야영장</a></li>
+							<li><a href="http://www.goesei.or.kr/sys/bbs/board.php?bo_table=c020100" target="_blank" title="포천학생야영장 새창이동">포천학생야영장</a></li> -->
+							<li><a href="http://www.goesei.or.kr" target="_blank" title="경기도교육청학생교육원 새창이동">경기도교육청학생교육원</a></li>
+							<li><a href="https://lib.goe.go.kr/gglec/index.do" target="_blank" title="경기도교육청평생학습관 새창이동">경기도교육청평생학습관</a></li>
+							<li><a href="https://2000hs.goeic.kr" target="_blank" title="경기도공업계고등학교공동실습소 새창이동">경기도공업계고등학교공동실습소</a></li>
+							<li><a href="https://farms-h.goeyj.kr/farms-h/main.do" target="_blank" title="경기도농업계고등학교공동실습소 새창이동">경기도농업계고등학교공동실습소</a></li>
+							<li><a href="http://www.goe416.go.kr" target="_blank" title="경기도교육청4.16생명안전교육원 새창이동">경기도교육청4.16생명안전교육원</a></li>
+							<li><a href="https://www.goe-aha.kr" target="_blank" title="경기도교육청북부유아체험교육원 새창이동">경기도교육청북부유아체험교육원</a></li>
+							<li><a href="https://www.goemec.kr/hmpg/main.do" target="_blank" title="경기도교육청미디어교육센터 새창이동">경기도교육청미디어교육센터</a></li>
+							<li><a href="https://more.goe.go.kr/sei/index.do" target="_blank" title="경기도교육청특수교육원 새창이동">경기도교육청특수교육원</a></li>
+						</ul>
+					</div>
+				</div>
+				<!-- <button type="button" class="link" title="관련기관 레이어">관련기관 바로가기</button>
+				<button type="button" class="link" title="교육지원청 레이어">교육지원청 바로가기</button>
+				<button type="button" class="link" title="직속기관 레이어">직속기관 바로가기</button>
+				<button type="button" class="link" title="정부기관 레이어">정부기관</button> -->
+			</div>
+		</div>
+		<div class="inner">
+			<div class="f-logo">
+
+				<div class="logoBox"><em class="sr-only">경기도교육청 GYEONGGIDO OFFICE OF EDUCATION 경기교육 대전환 크게 제대로!</em></div>
+			</div>
+			<div class="f-cnt">
+				<div class="f-info">
+						<div class="info-addr">
+							<p>
+								<strong class="strong">경기도교육청 남부청사</strong> 
+								<span class="info-detail"><i class="ri-map-pin-line"></i>(16508) 경기도 수원시 영통구 도청로 28 <br/><i class="ri-phone-fill"></i>031-1396, 031-249-0114 <br/><i class="ri-time-line"></i>평일(09:00~18:00) <br/><i class="ri-moon-line"></i>당직실(야간) 031-249-0341, 031-249-0342</span>
+							</p>
+							<p>
+								<strong class="strong">경기도교육청 조원청사</strong> 
+								<span class="info-detail"><i class="ri-map-pin-line"></i>(16279) 경기도 수원시 장안구 조원로 18 <br/><i class="ri-phone-fill"></i>031-1396, 031-249-0114 <br/><i class="ri-time-line"></i>평일(09:00~18:00) <br/><i class="ri-moon-line"></i>당직실(야간) 031-248-9662</span>
+							</p>
+							<p><strong class="strong">경기도교육청 북부청사</strong> 
+								<span class="info-detail"><i class="ri-map-pin-line"></i>(11759) 경기도 의정부시 동일로 700 <br/><i class="ri-phone-fill"></i>031-1396, 031-820-0522 <br/><i class="ri-time-line"></i>평일(09:00~18:00) <br/><i class="ri-moon-line"></i>당직실(야간) 031-820-0514, 031-820-0524</span>
+							</p>
+						</div>
+					<!-- 
+			<ul class="info-cs">
+				<li><strong class="strong">대표전화 1577-1000</strong><span class="span">(유료, 평일 09시~18시)</span></li>
+				<li><strong class="strong">해외이용 82-33-811-2001</strong><span class="span">(유료, 평일 09시~18시)</span>
+				</li>
+			</ul>
+			-->
+				</div>
+
+				<div class="f-link">
+					<div class="link-go">
+						<a href="/goe/sitemap.do?mi=10095" class="btn btn-txt sm ico-arr">누리집지도</a>
+						<!-- 
+				<a href="#" class="btn btn-txt sm ico-arr">이용안내</a>
+				<a href="#" class="btn btn-txt sm ico-arr">직원검색</a>
+				-->
+					</div>
+					<div class="link-webmark">
+						<a class="webMark" href="https://webwatch.or.kr/" title="새 창 열림" target="_blank">
+ 						    <img src="/goe/images/goeMain/layout/web_mark_2025.png" alt="과학기술정보통신부 WA(WEB접근성) 품질인증 마크, 2025.11.25 ~ 2026.11.24" title="WA 품질인증 마크, 웹와치(WebWatch) 2025.11.25 ~ 2026.11.24"> 
+ 						</a>
+					</div>
+					<div class="link-sns">
+						<a href="https://www.facebook.com/kgedu1" class="facebook" target="_blank" title="페이스북 새창이동"><span class="sr-only">페이스북</span></a>
+						<a href="https://www.instagram.com/gyeonggiedu_official/" class="instagram" target="_blank" title="인스타그램 새창이동"><span class="sr-only">인스타그램</span></a>
+						<a href="https://blog.naver.com/go_edu" class="blog" target="_blank" title="블로그 새창이동"><span class="sr-only">블로그</span></a>
+						<!-- 
+				<a href="#" class="youtube" target="_blank"><span class="sr-only">유튜브</span></a>
+				<a href="#" class="twitter" target="_blank"><span class="sr-only">트위터</span></a>
+				-->
+					</div>
+				</div>
+			</div>
+
+			<div class="f-btm">
+				<div class="f-btm-text">
+					<div class="f-menu">
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=10089&cntntsId=1800" class="point">개인정보처리방침</a>
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=10067&cntntsId=1586">영상정보기기운영규정</a>
+						<a href="/goe/cm/cntnts/cntntsView.do?mi=10092&cntntsId=1046">저작권정책</a>
+						<!-- <a href="#">웹 접근성 품질인증 마크 획득</a> -->
+					</div>
+					<p class="f-copy">&copy; Gyeonggido Office of Education, All Right Reserved.</p>
+				</div>
+				<!-- 
+		<div class="f-btm-ban">
+			<span class="sr-only">보건복지부</span>
+			<span class="ban-txt">이 누리집은 보건복지부 산하기관 누리집입니다.</span>
+		</div>
+		-->
+			</div>
+			<div class="fixBtnWrap">
+				<button class="top"><i class="xi-angle-up" aria-hidden="true"></i>TOP</button>
+				<button href="" class="mode">라이트 모드</button>
+			</div>
+		</div>
+	</footer>
+	<!-- //푸터 영역 -->
+	
+	
+		<!-- 공통 : 서브페이지 일때만 -->
+			
+			<!-- modal : 호출버튼 -->
+			<!-- <div class="btnCustomContentOutbox cntntsRecomend" id="btnCustomContentOutbox" style="display:none;">
+				<button type="button" class="open-modal btnCustomContent" data-target="modal_sample_03" onclick="javascript:cntntsRecomend();">
+					<span class="bubbleBox">맞춤형 콘텐츠를<br>확인해보세요!</span>
+					<span class="btnBox">맞춤형 콘텐츠</span>
+				</button>
+				<a href="#btnCustomContentOutbox" class="btnCustomClose hashClose"><span class="sr-only">맞춤형 콘텐츠 버튼</span>닫기<i class="ri-close-line" aria-hidden="true"></i></a>
+			</div> -->
+			<!-- modal -->
+			<section id="modal_sample_03" class="modal fade" aria-hidden="true" role="dialog" aria-labelledby="tit_modal_sample_03">
+				<div class="modal-dialog modal-customContent">
+					<div class="modal-content">
+						<!-- modal title -->
+						<div class="modal-header">
+							<h2 id="tit_modal_sample_03" class="modal-title">경기도교육청<strong>맞춤형콘텐츠</strong></h2>
+						</div>
+						<!-- //modal title -->
+						<!-- modal contents -->
+						<div class="modal-conts">
+							<ul class="customContentLst">
+								<!-- <li><a href="">
+									<strong class="title">대학수학능력시험 부정행위신고센터</strong>
+									<p class="like">1200</p>
+									<span class="go">바로가기</span>
+								</a></li> -->
+							</ul>
+						</div>
+						<!-- //modal contents -->
+						<!-- close button -->
+						<button type="button" class="btn-close close-modal"><span class="sr-only">닫기</span></button>
+						<!-- //close button -->
+					</div>
+				</div>
+				<div class="modal-back"></div>
+			</section>
+			<!-- //modal -->
+		
+	
+		
+				<!-- 스크립트 : 패턴 페이지 -->
+				<script src="/goe/na/ntt/js/ui-pattern-script.js"></script>
+				<!-- 스크립트 : 컴포넌트 -->
+				<!-- <script src="/goe/na/ntt/js/ui-script.js"></script> -->
+		
+			</div>
+		
+		
+		<!-- 자료관리자 수정화면 layout 예외처리 -->
+		
+		
+		<!-- menuForm -->
+		<!--공통 메뉴 Form -->
+<form name="mainMenuForm" id="mainMenuForm" method="post">
+	<input type="hidden" name="mi" id="nowMenuId" value="10102" />
+	<input type="hidden" name="paramNm" id="paramNm" value=""/>
+	<input type="hidden" name="paramVal" id="paramVal" value=""/>
+</form>
+<!--/공통 메뉴 Form -->
+	
+<script>
+$(function() {
+	
+	//공통 submit
+	$(".menuFormBtn").click(function(){
+		var paramVal = $(this).attr('data-param'); 
+		var paramNm = $(this).attr('data-nm');
+		var paramUrl = $(this).attr('data-url');
+		$("#paramVal").val(paramVal);
+		$("#paramNm").val(paramNm);
+		setTrimMenuId();
+		$("#mainMenuForm").attr('action', paramUrl).submit();
+	});
+	
+});
+
+//파라미터 페이지 이동 
+function goParamPage( setVal, setNm, setUrl ) {
+	$("#paramNm").val(setNm);
+	$("#paramVal").val(setVal);
+	setTrimMenuId();
+	$("#mainMenuForm").attr('action', setUrl).submit();
+};
+
+//메뉴 아이디 공백제거
+function setTrimMenuId(){
+	var nowMenuId = $.trim($("#nowMenuId").val());
+	$("nowMenuId").val(nowMenuId);
+};
+
+</script>
+	
+	 
+	
+	
+
+	
+		<!-- /menuForm -->
+	</body>
+</html>

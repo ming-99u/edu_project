@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# pre-push: 변경된 컴포넌트만 lint·타입 검사. 실패하면 push 차단.
+#   설치: make install-hooks
+#   급할 때 건너뛰기: git push --no-verify
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+# ── 푸시 범위의 변경 파일 목록 수집 ─────────────────────────────────────────
+NULL_SHA="0000000000000000000000000000000000000000"
+CHANGED_FILES=""
+had_stdin=0
+processed=0
+
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+  had_stdin=1
+  [ "$local_sha" = "$NULL_SHA" ] && continue   # 브랜치 삭제 push
+  processed=1
+  if [ "$remote_sha" = "$NULL_SHA" ]; then
+    # 새 브랜치: main 과의 공통 조상부터. 못 구하면 전체 검사
+    base=$(git merge-base origin/main "$local_sha" 2>/dev/null || true)
+    if [ -z "$base" ]; then CHANGED_FILES="ALL"; break; fi
+    FILES=$(git diff --name-only "$base" "$local_sha" 2>/dev/null || echo "")
+  else
+    FILES=$(git diff --name-only "$remote_sha" "$local_sha" 2>/dev/null || echo "")
+  fi
+  CHANGED_FILES="$CHANGED_FILES
+$FILES"
+done
+
+[ "$had_stdin" = "0" ] && CHANGED_FILES="ALL"
+[ "$had_stdin" = "1" ] && [ "$processed" = "0" ] && { echo "✓ 삭제 push — 검사 생략"; exit 0; }
+[ -z "$(echo "$CHANGED_FILES" | tr -d '[:space:]')" ] && CHANGED_FILES="ALL"
+
+touches() {
+  [ "$CHANGED_FILES" = "ALL" ] && return 0
+  echo "$CHANGED_FILES" | grep -q "^$1"
+}
+
+ran=0
+if touches "web/"; then
+  echo "▶ web: ESLint + tsc"
+  make --no-print-directory web-lint web-tsc
+  ran=1
+fi
+if touches "mcp/"; then
+  echo "▶ mcp: ruff + pyright"
+  make --no-print-directory mcp-lint mcp-typecheck
+  ran=1
+fi
+
+if [ "$ran" = "0" ]; then
+  echo "✓ 코드 변경 없음 (문서·설정만) — 검사 생략"
+else
+  echo "✓ pre-push 검사 통과"
+fi
