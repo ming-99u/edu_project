@@ -1,8 +1,8 @@
 /**
- * 회원 게시판(후기·꿀팁 / 건의·제보) — DB 접근은 이 파일 하나로 모은다.
+ * 회원 게시판(실무 팁·공유 / 건의·제보) — DB 접근은 이 파일 하나로 모은다.
  *
  * 지키는 것
- *  1) **후기·꿀팁 글과 댓글은 누구나 읽는다**(2026-11-30). 본문·꿀팁을 가리거나 비우지 않고 그대로 내보낸다.
+ *  1) **실무 팁 글과 댓글은 누구나 읽는다**(2026-11-30). 본문·팁을 가리거나 비우지 않고 그대로 내보낸다.
  *     **건의·제보는 작성한 본인과 운영자만** 본다 — 목록·집계·상세·댓글 어디에도 남에게 내려가지 않는다
  *     (판단은 community-rules 의 canReadPost·visibleFilter 하나). 쓰기·수정·삭제는 로그인 회원(수정·삭제는 작성자 본인)이다.
  *  2) 025 마이그레이션 전 DB(테이블 없음)에서도 500 이 나지 않는다 — 빈 목록 + ready:false.
@@ -197,13 +197,13 @@ export async function listProgramPosts(programId: string, viewer: Viewer): Promi
   }
   const rows = (data ?? []) as unknown as PostRow[];
   const items = rows.map((r) => toPost(r, viewer));
-  // 상단 메타의 "회원 후기 N" — 건의·제보는 빼고 후기·꿀팁만 센다(실패하면 0, 화면은 그대로)
+  // 상단 메타의 "실무 팁 N" — 건의·제보는 빼고 실무 팁만 센다(실패하면 0, 화면은 그대로)
   const reviewTotal = await countReviewsByProgram([programId]).then((m) => m[programId] ?? 0).catch(() => 0);
   return { items, lockedCount: 0, total: count ?? rows.length, reviewTotal, ready: true };
 }
 
 /**
- * 자료 id 목록 → **공개된 회원 후기·꿀팁 수** (없으면 0). 카드의 `후기 N` 배지가 쓴다.
+ * 자료 id 목록 → **공개된 회원 실무 팁 수** (없으면 0). 카드의 `실무 팁 N` 배지가 쓴다.
  *
  * PostgREST 는 group by 를 주지 않으므로 해당 사업들의 후기 행(program_id 만)을 한 번에 받아 여기서 센다.
  * 목록 한 페이지(수십 건) 분량이라 한 번의 조회로 충분하다. 테이블이 없거나(025 전) 실패하면 빈 객체 —

@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * 자료 상세의 "후기·사례" 칸.
+ * 자료 상세의 "실무 팁" 칸 — 결재·서류·시스템에서 막힌 점과 해결법을 회원이 남긴다.
  *
  * 제목에 건수를 붙이던 자리는 `질문1` 처럼 숫자가 라벨에 붙어 보였다 — 이제 구분자와 단위를 붙인다.
- * 또 이 칸에는 회원이 쓴 글과 공개 후기를 정리한 글(source_type=web_summary)이 함께 있어서
- * "회원이 직접 신청해 본" 이라고 단정하지 않는다 (자동 요약만 있는 사업도 있다).
+ * 이 칸에는 회원이 직접 쓴 글만 온다 — 결과(승인/탈락)가 아니라 절차에서 막힌 점을 묻는다.
  *
  * 규칙 (lib/community-rules.ts · lib/community.ts 와 같은 규칙)
- *  - 읽기: 후기·꿀팁은 **누구나 전문**(블러·잠금 없음, 2026-11-30 부터). 건의·제보는 작성자·관리자만 본다.
+ *  - 읽기: 실무 팁은 **누구나 전문**(블러·잠금 없음, 2026-11-30 부터). 건의·제보는 작성자·관리자만 본다.
  *  - 쓰기: 로그인 회원만. 비로그인은 "로그인하고 쓰기" 버튼으로 로그인 화면에 보낸다.
  *
  * 상세 페이지는 5분 캐시(ISR)라 회원별 화면을 서버에서 그릴 수 없다. 그래서 처음 그림(초기 HTML)은
@@ -82,8 +81,8 @@ export default function CommunityProgramReviews({ programId, programName, initia
       <section id="community" aria-labelledby="community-heading" className="scroll-mt-20">
         <Card variant="muted" padding={6}>
           <VStack gap={3}>
-            <Heading level={2} id="community-heading">후기·사례</Heading>
-            <Text as="p" display="block" size="sm" color="secondary">후기를 불러오고 있어요…</Text>
+            <Heading level={2} id="community-heading">실무 팁</Heading>
+            <Text as="p" display="block" size="sm" color="secondary">실무 팁을 불러오고 있어요…</Text>
           </VStack>
         </Card>
       </section>
@@ -98,7 +97,7 @@ export default function CommunityProgramReviews({ programId, programName, initia
         <div className="flex flex-wrap items-start justify-between gap-3">
           <VStack gap={1}>
             <Heading level={2} id="community-heading">
-              후기·사례
+              실무 팁
               {total > 0 && (
                 <span className="ml-2 align-middle text-[15px] font-semibold tracking-normal text-[var(--accent-dark)]">
                   · {total}건
@@ -106,12 +105,12 @@ export default function CommunityProgramReviews({ programId, programName, initia
               )}
             </Heading>
             <Text as="p" display="block" size="sm" color="secondary">
-              이 자료의 이용 경험을 모아 둔 칸이에요. 공개된 후기를 정리한 글과 회원이 직접 쓴 글이 함께 있고,
-              결과·소요기간·막혔던 점을 적었어요.
+              이 자료를 처리하며 막혔던 지점과 해결법을 회원이 남긴 칸이에요.
+              결재선·서류·시스템에서 헤맨 부분을 적어 주세요.
             </Text>
           </VStack>
           {loggedIn ? (
-            <Button label={writing ? "닫기" : "후기 쓰기"} variant="secondary" onClick={() => { setEditing(null); setWriting((v) => !v); }} />
+            <Button label={writing ? "닫기" : "팁 남기기"} variant="secondary" onClick={() => { setEditing(null); setWriting((v) => !v); }} />
           ) : (
             <Button label="로그인하고 쓰기" variant="secondary" href={loginHref} />
           )}
@@ -130,7 +129,7 @@ export default function CommunityProgramReviews({ programId, programName, initia
               programId={programId}
               programName={programName}
               editing={editing}
-              onSaved={async () => { setWriting(false); setEditing(null); setNotice(editing ? "글을 고쳤어요." : "후기를 남겼어요. 고마워요!"); await load(); }}
+              onSaved={async () => { setWriting(false); setEditing(null); setNotice(editing ? "글을 고쳤어요." : "팁을 남겼어요. 고마워요!"); await load(); }}
               onCancel={() => { setWriting(false); setEditing(null); }}
             />
           </div>
@@ -153,20 +152,20 @@ export default function CommunityProgramReviews({ programId, programName, initia
         {!data.ready ? (
           <Card padding={6} className="mt-4">
             <Text as="p" display="block" justify="center" size="sm" color="secondary">
-              회원 후기 게시판을 준비하고 있어요. 곧 이 자리에서 실제 후기를 볼 수 있어요.
+              회원 게시판을 준비하고 있어요. 곧 이 자리에서 실무 팁을 볼 수 있어요.
             </Text>
           </Card>
         ) : data.items.length === 0 ? (
           <Card className="mt-4">
             <EmptyState
               isCompact
-              title="아직 등록된 후기가 없어요"
-              description="첫 후기를 남기면 다음 사람에게 가장 큰 도움이 돼요."
+              title="아직 등록된 실무 팁이 없어요"
+              description="첫 팁을 남기면 같은 일을 하는 다음 사람에게 가장 큰 도움이 돼요."
               actions={
                 loggedIn ? (
-                  <Button label="첫 후기 남기기" variant="secondary" onClick={() => setWriting(true)} />
+                  <Button label="첫 팁 남기기" variant="secondary" onClick={() => setWriting(true)} />
                 ) : (
-                  <Button label="로그인하고 첫 후기 남기기" variant="secondary" href={loginHref} />
+                  <Button label="로그인하고 첫 팁 남기기" variant="secondary" href={loginHref} />
                 )
               }
             />

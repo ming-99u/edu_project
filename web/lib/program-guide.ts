@@ -1,10 +1,11 @@
 /**
- * 지원사업 상세 해설(programs.guide) — 2차 가공 때 채우는 선택 필드.
+ * 자료 상세 해설(programs.guide) — 2차 가공 때 채우는 선택 필드.
  *
- * 규격은 docs/refine-rules.md 6항과 같다. DB 값은 사람이 아닌 가공 파이프라인이 넣으므로
- * 화면에 쓰기 전에 모양·길이를 한 번 거른다 (이상한 값은 버리고, 비면 해당 칸을 숨긴다).
+ * 값은 사람이 아닌 가공 파이프라인(`pipeline/src/edu_data/refine.py`)이 넣으므로 화면에 쓰기 전에
+ * 모양·길이를 한 번 거른다 (이상한 값은 버리고, 비면 해당 칸을 숨긴다).
  */
 import { plainText } from "./site";
+import { parsePractice, type ProgramPractice } from "./practice";
 
 export interface ProgramGuide {
   /** 상단 4문장 — 누가 · 얼마 · 언제 · 어디서 */
@@ -29,25 +30,14 @@ export interface ProgramGuide {
   /** 원문 밖 사실을 보강할 때 단 공식 출처 */
   sources?: { label: string; url: string }[];
   /**
-   * 직접 신청해 본 사람들의 후기 요약 — 경험 정보(걸린 기간·절차 팁·막힌 점)만.
-   * 금액·자격 같은 사실은 공식 원문 칸에만 둔다. 최대 3개 (docs/refine-rules.md 9항)
+   * 실무 체크포인트 — 결재선·단계·서류·시기·NEIS 경로. 원문 첨부에서 뽑은 것만 담는다.
+   * 파이프라인 guide.practice(버전 1). 모양은 lib/practice.ts 가 한 번 더 거른다.
    */
-  reviews?: ProgramReview[];
-  /**
-   * 후기에서 확인한 실무 정보 — 본문에 "신청해 본 분들이 알려 준 점" 으로 나온다.
-   * 근거가 된 후기(reviews 에 실린 글)의 주소를 단다 (docs/refine-rules.md 12항)
-   */
-  tips?: { text: string; url: string }[];
-  /**
-   * 사이트 회원 후기·꿀팁에서 확인한 점 — 화면에 "회원 후기에서 확인한 점" 으로 나오고,
-   * 바로 아래 회원 후기 칸(#community)으로 이어진다. 네이버 후기(tips)와 달리 원문 주소가 없다.
-   * 파이프라인이 회원 후기를 반영할 때 채운다(guide.site_tips, 최대 4개)
-   */
-  siteTips?: string[];
+  practice?: ProgramPractice;
   /**
    * 관련 서식·공고문 다운로드 — 원문(복지로 basfrmList 등)이 준 링크. 상세 페이지 오른쪽 카드·본문 하단에
    * "관련 서식 · 공고문" 으로 나온다. 파일을 복사해 두지 않고 출처 사이트 주소로 바로 보낸다.
-   * (파이프라인 guide.forms, 최대 8개 — docs/refine-rules.md 6항-2)
+   * (파이프라인 guide.forms, 최대 8개)
    */
   forms?: ProgramForm[];
 }
@@ -57,30 +47,6 @@ export interface ProgramForm {
   name: string;
   /** 다운로드할 주소 — https 만 */
   url: string;
-}
-
-export interface ProgramReview {
-  /** 우리 말로 쓴 1~2문장 요약 (인용 아님) */
-  summary: string;
-  /** 블로그·사이트 이름 (예: 네이버 블로그) */
-  site: string;
-  /** 원문 글 제목 (선택) */
-  title?: string;
-  url: string;
-  /** 후기 작성 연월 YYYY-MM */
-  date: string;
-}
-
-/** 후기 링크 — https 만, 주소 단축·광고 추적 링크는 받지 않는다 */
-const BLOCKED_REVIEW_HOST = /(^|\.)(bit\.ly|han\.gl|me2\.kr|url\.kr|t\.co|link\.coupang\.com|coupa\.ng)$/;
-
-export function isReviewUrl(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" && !BLOCKED_REVIEW_HOST.test(u.hostname);
-  } catch {
-    return false;
-  }
 }
 
 /** 서식 다운로드 주소 — https 만. 자격증명·IP·로컬 주소는 받지 않는다 (파이프라인과 같은 기준) */
@@ -146,17 +112,6 @@ export function isOfficialUrl(url: string): boolean {
   }
 }
 
-/** 작성 연월이 24개월보다 오래된 후기 — 제도가 바뀌었을 수 있어 화면에 내지 않는다 (규칙 9항 '최근 2년') */
-const MAX_AGE_MONTHS = 24;
-
-export function recentReviews(reviews: ProgramReview[], now: Date = new Date()): ProgramReview[] {
-  return reviews.filter((r) => {
-    const [y, m] = r.date.split("-").map(Number);
-    if (!y || !m) return false;
-    return (now.getFullYear() - y) * 12 + (now.getMonth() + 1 - m) <= MAX_AGE_MONTHS;
-  });
-}
-
 const str = (v: unknown, max: number): string | undefined => {
   if (typeof v !== "string") return undefined;
   const t = plainText(v);
@@ -168,20 +123,6 @@ const list = (v: unknown, max: number, each: number): string[] | undefined => {
   const out = v.map((x) => str(x, each)).filter((x): x is string => !!x).slice(0, max);
   return out.length ? out : undefined;
 };
-
-/**
- * 같은 경험을 두 칸에 또 쓰지 않았는지 — 문장을 그대로 옮겼거나 앞머리만 같은 경우.
- * 상세에서 "장려금은 달마다 다시 행정복지센터에 가서…" 같은 문장이 해설(tips)·후기 카드·후기 칸에
- * 세 번 보이던 문제를 막는다. 두 칸을 모두 남기면 새 정보가 없고 자동 생성 티만 난다.
- */
-function sameGist(a: string, b: string): boolean {
-  const norm = (s: string) => s.replace(/[\s.,\u00b7\u2026!?"'()[\]~-]/g, "");
-  const na = norm(a);
-  const nb = norm(b);
-  if (!na || !nb) return false;
-  if (na.includes(nb) || nb.includes(na)) return Math.min(na.length, nb.length) >= 20;
-  return na.length >= 25 && nb.length >= 25 && na.slice(0, 25) === nb.slice(0, 25);
-}
 
 /** DB jsonb → 화면용. 쓸 만한 내용이 하나도 없으면 null */
 export function parseGuide(raw: unknown): ProgramGuide | null {
@@ -240,46 +181,8 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
         .slice(0, 6)
     : [];
 
-  const reviews = Array.isArray(g.reviews)
-    ? g.reviews
-        .map((x) => {
-          const o = (x ?? {}) as Record<string, unknown>;
-          const summary = str(o.summary, 400); // 규칙 9항: 1~4문장(400자)까지
-          const site = str(o.site, 30);
-          const title = str(o.title, 80);
-          const url = typeof o.url === "string" ? o.url.trim() : "";
-          const date = typeof o.date === "string" && /^20\d{2}-(0[1-9]|1[0-2])/.test(o.date) ? o.date.slice(0, 7) : "";
-          return summary && site && date && isReviewUrl(url) ? { summary, site, url, date, ...(title ? { title } : {}) } : null;
-        })
-        .filter((x): x is NonNullable<typeof x> => !!x)
-        .slice(0, 3)
-    : [];
-
-  // 팁은 화면에 보이는 후기를 근거로 한 것만 (2년 넘어 숨겨질 후기는 화면에서 따로 거른다)
-  // 후기 카드에 이미 같은 문장이 있으면 팁에서 뺀다 — 바로 아래 후기 칸과 같은 말이 두 번 보인다
-  const reviewUrls = new Set(reviews.map((r) => r.url));
-  const visibleReviews = recentReviews(reviews); // 화면에 실제로 보이는 후기(2년 이내)만 견준다
-  const tips = Array.isArray(g.tips)
-    ? g.tips
-        .map((x) => {
-          const o = (x ?? {}) as Record<string, unknown>;
-          const text = str(o.text, 200);
-          const url = typeof o.url === "string" ? o.url.trim() : "";
-          if (!text || !reviewUrls.has(url)) return null;
-          if (visibleReviews.some((r) => sameGist(text, r.summary))) return null;
-          return { text, url };
-        })
-        .filter((x): x is NonNullable<typeof x> => !!x)
-        .slice(0, 5)
-    : [];
-
-  // 사이트 회원 후기에서 확인한 점 — 네이버 후기(tips)와 따로 둔다(근거가 사이트 안에 있다)
-  const siteTips = Array.isArray(g.site_tips)
-    ? g.site_tips
-        .map((x) => str(typeof x === "string" ? x : ((x ?? {}) as Record<string, unknown>).text, 200))
-        .filter((x): x is string => !!x)
-        .slice(0, 4)
-    : [];
+  // 실무 체크포인트 — 원문 첨부에서 뽑은 결재선·단계·서류·시기·시스템(lib/practice.ts)
+  const practice = parsePractice(g.practice);
 
   // 관련 서식·공고문 — 이름과 주소가 다 있는 항목만, 같은 주소는 한 번만. https 가 아니거나
   // 이름이 자리표시(첨부파일없음.hwp 등)면 버린다
@@ -311,9 +214,7 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
     ...(faq.length ? { faq } : {}),
     ...(examples.length ? { examples } : {}),
     ...(sources.length ? { sources } : {}),
-    ...(reviews.length ? { reviews } : {}),
-    ...(tips.length ? { tips } : {}),
-    ...(siteTips.length ? { siteTips } : {}),
+    ...(practice ? { practice } : {}),
     ...(forms.length ? { forms } : {}),
   };
   const filled = Object.values(guide).some((v) => v !== undefined);

@@ -1,7 +1,7 @@
 /**
  * 회원 게시판 글 API
  *   GET  ?program_id=&category=&limit=&offset=   → { items, lockedCount, total, ready }
- *        후기·꿀팁은 누구나 읽는다. 건의·제보는 **작성자 본인과 운영자에게만** 내려간다
+ *        실무 팁은 누구나 읽는다. 건의·제보는 **작성자 본인과 운영자에게만** 내려간다
  *        (목록·검색·total 어디에도 남의 건의는 들어가지 않는다 — 2026-11-30)
  *   POST { category, title, content, tip*, program_id? }  → { id }   로그인 회원만
  */

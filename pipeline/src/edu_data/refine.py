@@ -9,6 +9,7 @@
   mistakes       놓치기 쉬운 점(마감·이월·환수·중복)
   faq            기간·문의처럼 반복해서 묻는 것 — **본문에 있는 값만**
   forms          첨부 서식 다운로드 링크 (guide.forms)
+  practice       실무 체크포인트 — 결재선·단계·서류·시기·NEIS 경로 (guide.practice)
 
 규칙 기반이라 키 없이 CI 에서 돈다. 못 뽑은 칸은 비워 두고 화면에서 숨긴다 — 추측값을 만들지 않는다.
 """
@@ -16,10 +17,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
+from pathlib import Path
 from typing import Any
 
 GUIDE_VERSION = 1
+PRACTICE_VERSION = 1
 
 _SPACES = re.compile(r"[ \t\u00a0]+")
 _PAGE_NO = re.compile(r"^(?:-\s*\d+\s*-|\d+\s*/\s*\d+|page\s*\d+|\d{1,3})$", re.I)
@@ -221,6 +225,7 @@ def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = N
     documents = _documents(text)
     mistakes = _mistakes(text)
     forms = _forms(list(program.get("attachments") or []))
+    practice = build_practice(program)
 
     quick: dict[str, str] = {}
     if targets:
@@ -264,6 +269,8 @@ def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = N
         "contact": contact,
         "target_raw": targets,
     }
+    if practice:
+        guide["practice"] = practice
     # 빈 칸은 싣지 않는다 — 화면이 "없음"을 그리지 않게
     for key in ("checklist", "documents", "mistakes", "faq", "forms", "sources"):
         if not guide.get(key):
@@ -284,4 +291,320 @@ def columns_from_guide(guide: dict[str, Any]) -> dict[str, Any]:
         "documents": list(guide.get("documents") or []),
         "pitfalls": list(guide.get("mistakes") or []),
         "guide": guide,
+    }
+
+
+# ── 실무 체크포인트(guide.practice) ─────────────────────────
+# 교직원이 막히는 지점은 내용이 아니라 절차다. 원문 첨부에 적힌 것만 뽑는다 — 없는 절차·메뉴 경로를 만들지 않는다.
+# 재료는 enrich.practice_slice 가 만든 practice_text(절차 표시 주변)이고, 없으면 attachment_text 로 내려간다.
+
+_PRACTICE_LABELS = ("추진절차", "처리절차", "신청절차", "업무절차", "처리흐름")
+_FORM_NO = re.compile(r"(붙임\s*\d+(?:-\d+)?|서식\s*\d+|별지\s*제?\s*\d+\s*호?\s*서식)")
+_SYSTEM_IN_LINE = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)")
+_SYSTEM_PATH = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)\s*[>＞›]\s*([^|]{2,60})")
+_NUMBERED = re.compile(r"[\u2460-\u2473]")
+_SEED_PATH = Path(__file__).resolve().parents[2] / "data" / "practice_seed.json"
+_seed_cache: dict[str, Any] | None = None
+
+
+def load_practice_seed(path: str | Path | None = None) -> dict[str, Any]:
+    """사람이 확인한 실무 절차 시드(pipeline/data/practice_seed.json).
+
+    파일이 없거나 깨져도 파이프라인은 규칙 추출로 계속 돈다 — 시드는 덮어쓰기일 뿐 필수가 아니다.
+    """
+    global _seed_cache
+    if path is None and _seed_cache is not None:
+        return _seed_cache
+    target = Path(path) if path else _SEED_PATH
+    if not target.exists():
+        data: dict[str, Any] = {"version": 1, "items": []}
+    else:
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {"version": 1, "items": []}
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        data = {"version": 1, "items": []}
+    if path is None:
+        _seed_cache = data
+    return data
+
+
+def _seed_for(program: dict[str, Any], seed: dict[str, Any] | None) -> dict[str, Any] | None:
+    """`source:source_id` 가 맞거나 제목 정규식이 맞는 시드 하나. 값이 있으면 규칙 결과를 덮어쓴다."""
+    items = (seed or {}).get("items") or []
+    ident = f"{program.get('source') or ''}:{program.get('source_id') or ''}"
+    title = _clean(program.get("name"))
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        match = item.get("match") or {}
+        if isinstance(match, dict) and match.get("id") and match.get("id") == ident:
+            return _normalize_practice(item.get("practice"))
+        pattern = match.get("title_regex") if isinstance(match, dict) else None
+        if isinstance(pattern, str) and pattern and title:
+            try:
+                if re.search(pattern, title):
+                    return _normalize_practice(item.get("practice"))
+            except re.error:
+                continue
+    return None
+
+
+def _normalize_practice(raw: object) -> dict[str, Any] | None:
+    """시드·규칙 결과를 guide.practice 모양으로 맞춘다 (웹 lib/practice.ts 와 같은 키)."""
+    if not isinstance(raw, dict):
+        return None
+    confidence = raw.get("confidence")
+    if confidence not in ("high", "low", "none"):
+        confidence = "low"
+    steps: list[dict[str, Any]] = []
+    for index, step in enumerate(raw.get("steps") or []):
+        if not isinstance(step, dict):
+            continue
+        action = _clean(step.get("action"))[:120]
+        if not action:
+            continue
+        number = step.get("n")
+        steps.append({
+            "n": number if isinstance(number, int) and number > 0 else index + 1,
+            "actor": _clean(step.get("actor"))[:20],
+            "action": action,
+            "system": _clean(step.get("system"))[:20],
+            "note": _clean(step.get("note"))[:200],
+        })
+    return {
+        "version": PRACTICE_VERSION,
+        "approvalPath": raw.get("approvalPath") if raw.get("approvalPath") in ("school", "office", "system", "mixed", "unknown") else "unknown",
+        "approvalNote": _clean(raw.get("approvalNote"))[:200],
+        "steps": steps[:8],
+        "docs": [
+            {
+                "name": _clean(doc.get("name"))[:80],
+                "form": _clean(doc.get("form"))[:20],
+                "when": _clean(doc.get("when"))[:12],
+            }
+            for doc in (raw.get("docs") or [])
+            if isinstance(doc, dict) and _clean(doc.get("name"))
+        ][:8],
+        "season": raw.get("season") if isinstance(raw.get("season"), dict) else None,
+        "neis": [
+            {"system": _clean(row.get("system"))[:20], "path": _clean(row.get("path"))[:80], "note": _clean(row.get("note"))[:200]}
+            for row in (raw.get("neis") or [])
+            if isinstance(row, dict) and _clean(row.get("system")) and (_clean(row.get("path")) or _clean(row.get("note")))
+        ][:3],
+        "basis": [
+            {"quote": _clean(b.get("quote"))[:200], "from": _clean(b.get("from"))[:80]}
+            for b in (raw.get("basis") or [])
+            if isinstance(b, dict) and _clean(b.get("quote"))
+        ][:3],
+        "confidence": confidence,
+    } if (steps or raw.get("approvalNote") or raw.get("docs") or raw.get("season") or raw.get("neis")) else None
+
+
+def _numbered_steps(text: str) -> list[str]:
+    """①~⑳ 으로 시작하는 절차 — 표 행이 `|` 로 붙어 와도 ① 기준으로 쪼갠다."""
+    marks = list(_NUMBERED.finditer(text or ""))
+    out: list[str] = []
+    for index, mark in enumerate(marks):
+        end = marks[index + 1].start() if index + 1 < len(marks) else min(len(text), mark.start() + 120)
+        chunk = text[mark.start():end].split("\n", 1)[0]
+        chunk = chunk.replace("|", " ").replace("⇨", " ").replace("→", " ")
+        chunk = _SPACES.sub(" ", chunk).strip()
+        chunk = _NUMBERED.sub("", chunk, count=1).strip(" :·-")
+        if 2 <= len(chunk) <= 100 and chunk not in out:
+            out.append(chunk)
+    return out
+
+
+def _label_steps(text: str) -> list[str]:
+    """`추진절차:` 같은 라벨 뒤 줄들 — 라벨이 없으면 빈 목록(추측하지 않는다)."""
+    lines = _lines(text)
+    for index, line in enumerate(lines):
+        plain = _strip_bullet(line)
+        label = next((lab for lab in _PRACTICE_LABELS if plain.startswith(lab) or f"{lab}:" in plain), "")
+        if not label:
+            continue
+        out: list[str] = []
+        head = plain.split(label, 1)[1].strip(" :：-·")
+        if 4 <= len(head) <= 100:
+            out.append(head)
+        for follower in lines[index + 1 : index + 7]:
+            item = _strip_bullet(follower).replace("|", " ").strip()
+            if not item or len(item) > 100:
+                continue
+            out.append(item)
+        return out[:6]
+    return []
+
+
+def _actor(action: str) -> str:
+    if "학교장" in action:
+        return "학교장"
+    if any(word in action for word in ("행정실", "담당부서", "담당자", "기관운영자", "인사담당")):
+        return "행정실"
+    if any(word in action for word in ("신청자", "교직원", "본인", "신청인")):
+        return "신청자"
+    return ""
+
+
+def _system(action: str) -> str:
+    found = _SYSTEM_IN_LINE.search(action)
+    if not found:
+        return ""
+    name = found.group(1)
+    return "NEIS" if name == "나이스" else ("K-에듀파인" if name == "에듀파인" else name)
+
+
+def _approval_path(text: str) -> str:
+    school = ("학교장" in text and "결재" in text) or "내부결재" in text
+    office = ("교육지원청" in text or "교육청" in text) and ("제출" in text or "공문" in text)
+    system = any(word in text for word in ("복지포털", "시스템에서 신청", "본인 직접 신청", "직접 신청"))
+    if school and office:
+        return "mixed"
+    if school:
+        return "school"
+    if office:
+        return "office"
+    if system:
+        return "system"
+    return "unknown"
+
+
+def _approval_note(text: str) -> str:
+    """결재선을 말한 문장 — '결재' 와 제출·상신·승인이 함께 있는 줄만."""
+    for line in _lines(text):
+        plain = _strip_bullet(line)
+        if not plain or len(plain) > 110 or "|" in plain:
+            continue
+        if "결재" in plain and any(word in plain for word in ("제출", "상신", "승인", "올려", "올린")):
+            return plain[:110]
+    return ""
+
+
+def _practice_docs(text: str) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    for item in _documents(text):
+        form_match = _FORM_NO.search(item)
+        form = _clean(form_match.group(1)) if form_match else ""
+        name = _clean(_FORM_NO.sub("", item)).strip(" (),·[]")
+        if not name or len(name) < 2:
+            continue
+        row = {"name": name[:80], "form": form[:20], "when": "항상"}
+        if row not in out:
+            out.append(row)
+        if len(out) >= 8:
+            break
+    return out
+
+
+def _practice_docs_from_steps(steps: list[str]) -> list[dict[str, str]]:
+    """서류 라벨이 없어도 절차 문장에 적힌 신청서·증명서는 챙길 서류다 (원문에 있는 것만)."""
+    out: list[dict[str, str]] = []
+    for action in steps:
+        form_match = _FORM_NO.search(action)
+        form = _clean(form_match.group(1)) if form_match else ""
+        for match in re.finditer(r"(신청서|신청\s*서식|동의서|확인서|재직증명서|경력증명서|통장\s*사본|진단서)", action):
+            name = _SPACES.sub(" ", match.group(1))
+            row = {"name": name[:80], "form": form[:20], "when": "항상"}
+            if row not in out:
+                out.append(row)
+    return out[:8]
+
+
+def _practice_season(text: str) -> dict[str, str] | None:
+    for line in _lines(text):
+        plain = _strip_bullet(line)
+        if not plain or len(plain) > 120 or "|" in plain:
+            continue
+        if "방학" in plain and any(word in plain for word in ("가능", "허용", "신청", "사용", "지급")):
+            return {"vacation": "가능", "semesterStart": "", "note": plain[:120]}
+        if any(word in plain for word in ("학기 초", "학기초", "개학")) and any(
+            word in plain for word in ("신청", "일괄", "지급", "처리")
+        ):
+            return {"vacation": "", "semesterStart": "", "note": plain[:120]}
+    return None
+
+
+def _practice_systems(text: str) -> list[dict[str, str]]:
+    """원문에 메뉴 경로(`NEIS > 복무 > 휴가신청`)가 적힌 줄만."""
+    out: list[dict[str, str]] = []
+    for line in _lines(text):
+        plain = _strip_bullet(line)
+        if not plain or "|" in plain:
+            continue
+        for match in _SYSTEM_PATH.finditer(plain):
+            name = match.group(1)
+            system = "NEIS" if name == "나이스" else ("K-에듀파인" if name == "에듀파인" else name)
+            path = re.split(r"\s*(?:에서|클릭|선택|메뉴|\.|。|,)\s*", _clean(match.group(2)))[0]
+            path = path.strip(" :·-")[:40]
+            row = {"system": system, "path": path[:80], "note": ""}
+            if path and row not in out:
+                out.append(row)
+        if len(out) >= 3:
+            break
+    return out
+
+
+def _practice_basis(text: str, from_label: str, steps: list[str], approval_note: str) -> list[dict[str, str]]:
+    quote = ""
+    for line in _lines(text):
+        plain = _strip_bullet(line).replace("|", " ")
+        plain = _SPACES.sub(" ", plain).strip()
+        if _NUMBERED.search(line) and 6 <= len(plain) <= 200:
+            quote = plain[:200]
+            break
+    if not quote:
+        quote = approval_note[:200]
+    return [{"quote": quote, "from": from_label[:80]}] if quote else []
+
+
+def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """글 하나(dict) → guide.practice. 원문에 없으면 None / confidence none.
+
+    practice_text(절차 표시 주변)를 먼저 보고, 없으면 attachment_text 로 내려간다.
+    시드(practice_seed.json)가 맞으면 규칙 결과를 덮어쓴다 — 사람이 확인한 값이 더 정확하다.
+    """
+    override = _seed_for(program, seed if seed is not None else load_practice_seed())
+    if override is not None:
+        return override
+
+    text = _clean(program.get("practice_text") or "") or ""
+    raw_text = (program.get("practice_text") or "").strip()
+    body = raw_text or (program.get("attachment_text") or "").strip()
+    if not body:
+        return None
+    del text
+
+    numbered = _numbered_steps(body)
+    if len(numbered) < 2:
+        numbered = _label_steps(body)
+    steps = [
+        {"n": index + 1, "actor": _actor(action), "action": action[:120], "system": _system(action), "note": ""}
+        for index, action in enumerate(numbered[:8])
+    ]
+    approval_path = _approval_path(body)
+    approval_note = _approval_note(body)
+    docs = _practice_docs(body) or _practice_docs_from_steps(numbered)
+    season = _practice_season(body)
+    systems = _practice_systems(body)
+    attachments = program.get("attachments") or []
+    from_label = _clean((attachments[0] or {}).get("name")) if attachments else ""
+    basis = _practice_basis(body, from_label or "원문 첨부", numbered, approval_note)
+
+    if not (steps or approval_note or docs or season or systems):
+        # 글자가 거의 없는 스캔 PDF 등 — 화면은 블록을 숨기고 첨부 파일을 직접 보게 한다
+        return {"version": PRACTICE_VERSION, "confidence": "none"}
+
+    high = len(steps) >= 2 and (approval_path != "unknown" or bool(docs) or bool(systems))
+    return {
+        "version": PRACTICE_VERSION,
+        "approvalPath": approval_path,
+        "approvalNote": approval_note,
+        "steps": steps,
+        "docs": docs,
+        "season": season,
+        "neis": systems,
+        "basis": basis,
+        "confidence": "high" if high else "low",
     }

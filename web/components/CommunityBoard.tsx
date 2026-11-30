@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 전체 회원 게시판(/community) — 후기 모아보기 · 건의·제보.
+ * 전체 회원 게시판(/community) — 실무 팁 모아보기 · 건의·제보.
  *
  * 글과 댓글은 비로그인 방문자도 끝까지 읽는다(2026-11-30 부터). 쓰기만 로그인 회원이다.
  * 목록 카드는 글이 길어 화면을 덮지 않도록 앞 3줄만 접어 보여 주고 "전체 보기" 로 상세에 보낸다.
@@ -38,16 +38,16 @@ export default function CommunityBoard({ initial }: Props) {
   const [writing, setWriting] = useState(false);
   const [editing, setEditing] = useState<CommunityPost | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  /** 카드에서 `후기 쓰기` 로 들어왔는지 — 비로그인이면 무엇을 하려던 참인지 알려 준다 */
+  /** 카드에서 `팁 남기기` 로 들어왔는지 — 비로그인이면 무엇을 하려던 참인지 알려 준다 */
   const [writeIntent, setWriteIntent] = useState(false);
   /** 카드에서 넘겨준 자료 — 작성 폼이 미리 그 자료를 물고 있다 */
   const [composerProgram, setComposerProgram] = useState<{ id: string; name: string } | null>(null);
-  /** 로그인 뒤에도 "이 사업 후기" 의도가 남도록 주소 조건을 붙인다 */
+  /** 로그인 뒤에도 "이 자료 실무 팁" 의도가 남도록 주소 조건을 붙인다 */
   const [loginHref, setLoginHref] = useState(`/auth/login?callbackUrl=${encodeURIComponent(pathname)}`);
 
   const loggedIn = status === "authenticated";
 
-  // 카드의 "후기 쓰기" 링크(?write=1&program_id=…)로 들어오면 작성 폼을 바로 열고 그 사업을 골라 둔다
+  // 카드의 "팁 남기기" 링크(?write=1&program_id=…)로 들어오면 작성 폼을 바로 열고 그 자료를 골라 둔다
   useEffect(() => {
     const search = window.location.search || "";
     setLoginHref(`/auth/login?callbackUrl=${encodeURIComponent(pathname + search)}`);
@@ -106,10 +106,10 @@ export default function CommunityBoard({ initial }: Props) {
       <Card elevation="low" padding={5}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <VStack gap={1.5}>
-            <Heading level={1}>회원 후기·꿀팁 &amp; 건의</Heading>
+            <Heading level={1}>실무 팁·공유 &amp; 건의</Heading>
             <Text as="p" display="block" size="sm" color="secondary">
-              자료를 보며 겪은 결과·소요기간·막혔던 점을 모은 후기·꿀팁과, 잘못된 정보 제보·바라는 점을 받는
-              건의·제보가 있어요. 후기·꿀팁은 누구나 끝까지 읽을 수 있고, 건의·제보는 작성한 본인과 관리자만 봐요.
+              결재·서류·시스템에서 막힌 점과 해결법을 나누는 실무 팁·공유와, 잘못된 정보 제보·바라는 점을 받는
+              건의·제보가 있어요. 실무 팁은 누구나 끝까지 읽을 수 있고, 건의·제보는 작성한 본인과 관리자만 봐요.
               글쓰기는 로그인하면 됩니다.
             </Text>
           </VStack>
@@ -149,20 +149,20 @@ export default function CommunityBoard({ initial }: Props) {
 
       {notice && <Banner status="info" title={notice} role="status" />}
 
-      {/* 카드의 `후기 쓰기` 로 들어왔는데 로그인이 안 돼 있으면, 예전에는 화면이 평범한 목록 그대로라
+      {/* 카드의 `팁 남기기` 로 들어왔는데 로그인이 안 돼 있으면, 예전에는 화면이 평범한 목록 그대로라
           링크를 눌러도 아무 일이 없는 것처럼 보였다. 무엇을 쓰려던 참인지와 로그인 버튼을 맨 위에 띄운다.
           로그인 뒤에는 callbackUrl 로 원래 `?write=1&program_id=…` 으로 돌아와 작성 폼이 그 사업을 물고 열린다.
           버튼은 endContent 가 아니라 설명글 아래에 둔다 — 휴대폰에서 오른쪽 버튼이 글자 칸을 짜부라뜨렸다. */}
       {writeIntent && status === "unauthenticated" && (
         <Banner
           status="info"
-          title={`‘${programLabel}’ 후기를 쓰려면 로그인해 주세요`}
+          title={`‘${programLabel}’ 실무 팁을 쓰려면 로그인해 주세요`}
           description={
             <>
               <span className="block">
-                로그인하면 방금 누른 사업이 그대로 선택된 후기 작성 화면으로 이어져요. 글·댓글 읽기는 로그인하지 않아도 됩니다.
+                로그인하면 방금 누른 자료가 그대로 선택된 작성 화면으로 이어져요. 글·댓글 읽기는 로그인하지 않아도 됩니다.
               </span>
-              <Button className="mt-3" label="로그인하고 후기 쓰기" variant="primary" href={loginHref} />
+              <Button className="mt-3" label="로그인하고 팁 남기기" variant="primary" href={loginHref} />
             </>
           }
         />
@@ -194,7 +194,7 @@ export default function CommunityBoard({ initial }: Props) {
       {!data.ready ? (
         <Card padding={8}>
           <Text as="p" display="block" justify="center" size="sm" color="secondary">
-            회원 게시판을 준비하고 있어요. 곧 이 자리에서 후기와 건의를 볼 수 있어요.
+            회원 게시판을 준비하고 있어요. 곧 이 자리에서 실무 팁과 건의를 볼 수 있어요.
           </Text>
         </Card>
       ) : data.items.length === 0 ? (

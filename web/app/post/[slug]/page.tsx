@@ -21,8 +21,8 @@ import { agencyLabel, contactText, sourceLabel } from "@/lib/program-contact";
 import { programDescription, programTitle } from "@/lib/seo";
 import { parseGuide, type ProgramGuide } from "@/lib/program-guide";
 import ProgramGuideSections, { GuideQuick } from "@/components/ProgramGuideSections";
+import PracticeCheckpoint from "@/components/PracticeCheckpoint";
 import TrackedLink from "@/components/TrackedLink";
-import ProgramReviews, { ReviewTeaser } from "@/components/ProgramReviews";
 import CommunityProgramReviews from "@/components/CommunityProgramReviews";
 import BookmarkButton from "@/components/BookmarkButton";
 import ShareButtons from "@/components/ShareButtons";
@@ -305,11 +305,11 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
 
   const { data: post, source } = result;
   const color = CATEGORY_COLORS[post.카테고리] || "#64748b";
-  // 하단의 "같은 지역"·"이런 지원사업도" 카드와 원문 변경 이력, 회원 후기 글 목록은
+  // 하단의 "같은 지역"·"이런 지원사업도" 카드와 원문 변경 이력, 실무 팁 글 목록은
   // 브라우저가 /api/post/related · /api/community/posts 로 받아 그린다 (DetailPrograms · DetailChanges).
-  // 서버는 제목 위 "회원 후기 N" 배지에 쓸 개수만 가볍게 센다 — 조회 수를 10번대에서 3번으로 줄였다.
-  // 이 개수는 후기 글이라 기본이 5분 캐시(REVIEW_REVALIDATE)지만, 여기서 그 값을 쓰면 아래 revalidate=1800
-  // 페이지 캐시가 fetch TTL 쪽(5분)으로 깎인다(PR #74 에서 고친 문제). 상세 본문은 PUBLIC_REVALIDATE 로 센다 —
+  // 서버는 제목 위 "실무 팁 N" 배지에 쓸 개수만 가볍게 센다 — 조회 수를 10번대에서 3번으로 줄였다.
+  // 이 개수는 게시판 글이라 기본이 5분 캐시(REVIEW_REVALIDATE)지만, 여기서 그 값을 쓰면 아래 revalidate=1800
+  // 페이지 캐시가 fetch TTL 쪽(5분)으로 깎인다. 상세 본문은 PUBLIC_REVALIDATE 로 센다 —
   // 배지 숫자가 최대 30분 낡는 것보다 상세 30분 캐시가 풀리는 쪽이 훨씬 비싸다.
   const programId = post.id;
   const reviewTotal = programId
@@ -349,20 +349,19 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   // 제목 카드·옆 칸은 밖으로 내보내지 않고 본문의 신청 안내로 내린다 — 외부 신청 버튼은 본문 끝과 휴대폰 하단 바뿐
   const applyAnchor = bodyB ? "#apply" : "#apply-cta";
 
-  // 이 글에 실제로 있는 섹션만 (ProgramReviews 는 2년 넘은 후기를 숨기므로 후기는 개수만 본다)
+  // 이 글에 실제로 있는 섹션만 — 실무 체크포인트는 목차 두 번째(한눈에 보기 다음)에 둔다
   const g = post.해설;
   const toc = [
     post.가공본문 && /이런 분이/.test(bodyA) && { id: "who", label: "대상" },
     post.가공본문 && /이만큼/.test(bodyA) && { id: "amount", label: "금액" },
+    g?.practice && { id: "practice", label: "실무 절차" },
     bodyB && { id: "apply", label: "신청 방법" },
     g?.checklist && g.checklist.length >= 2 && { id: "check", label: "자격 확인" },
     detail.docs.length > 0 && { id: "doccheck", label: "서류" },
     detail.pitfalls.length > 0 && { id: "pitfalls", label: "함정" },
     detail.yearChanges.length > 0 && { id: "year-changes", label: "바뀐 기준" },
-    g?.tips && { id: "tips", label: "신청 팁" },
     g?.faq && { id: "faq", label: "자주 묻는 질문" },
-    reviewTotal > 0 && { id: "community", label: "회원 후기" },
-    g?.reviews?.length && { id: "reviews", label: "신청 후기" },
+    reviewTotal > 0 && { id: "community", label: "실무 팁" },
   ].filter(Boolean) as { id: string; label: string }[];
 
   const facts: { label: string; value: string; strong?: boolean }[] = [
@@ -421,10 +420,10 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 {post.카테고리 && (
                   <Badge label={categoryLabel(post.카테고리)} style={{ backgroundColor: `${color}15`, color, border: `1px solid ${color}30` }} />
                 )}
-                {/* 회원 후기가 쌓였으면 제목 바로 위에서 보여 준다 — 눌러서 아래 후기 칸으로 내려간다 */}
+                {/* 회원이 남긴 실무 팁이 쌓였으면 제목 바로 위에서 보여 준다 — 눌러서 아래 칸으로 내려간다 */}
                 {reviewTotal > 0 && (
-                  <a href="#community" className="hover:brightness-95" aria-label={`회원 후기·꿀팁 ${reviewTotal}건 — 후기 칸으로 이동`}>
-                    <Badge variant="info" label={`회원 후기 ${reviewTotal}`} />
+                  <a href="#community" className="hover:brightness-95" aria-label={`실무 팁 ${reviewTotal}건 — 실무 팁 칸으로 이동`}>
+                    <Badge variant="info" label={`실무 팁 ${reviewTotal}`} />
                   </a>
                 )}
                 {region && (regionHref ? (
@@ -479,7 +478,12 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
 
             {post.해설?.quick && <GuideQuick quick={post.해설.quick} color={color} />}
 
-            {/* 바로가기 — 휴대폰에서 9,000px 넘는 글이라 후기·FAQ 까지 한 번에 내려갈 길을 준다 */}
+            {/* 실무 체크포인트 — 결재선·단계·서류·시기. 한눈에 보기 바로 아래(첫 화면 안)에 둔다 */}
+            {post.해설?.practice && (
+              <PracticeCheckpoint practice={post.해설.practice} color={color} source={post.출처} />
+            )}
+
+            {/* 바로가기 — 휴대폰에서 9,000px 넘는 글이라 실무 팁·FAQ 까지 한 번에 내려갈 길을 준다 */}
             {toc.length >= 3 && (
               <nav aria-label="이 글에서 바로가기" className="flex flex-wrap gap-2">
                 {toc.map((t) => (
@@ -487,9 +491,6 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 ))}
               </nav>
             )}
-
-            {/* 휴대폰: 후기 미리보기를 글 위쪽에 — 넓은 화면은 오른쪽 카드 아래에 있다 */}
-            {post.해설?.reviews && <div className="space-y-3 lg:hidden"><ReviewTeaser reviews={post.해설.reviews} /></div>}
 
             {/* 상단 광고 — '한눈에 보기' 를 읽은 지점. 첫 화면은 콘텐츠로 시작하므로 제목 카드 위에는 두지 않는다 */}
             <AdGate surface="in-article" slot="post-top" className="ad-banner-wrap" />
@@ -588,14 +589,11 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 두 번째 광고와 4,900px 떨어져 있었다. 개수는 그대로 3개, 신청 버튼과는 떨어져 있다 */}
             <AdGate surface="in-article" slot="post-bottom" className="ad-banner-wrap" />
 
-            {/* 회원이 직접 남긴 후기·꿀팁 & 건의 — 공식 정보·해설을 읽은 자리에서 이어진다.
+            {/* 회원이 직접 남긴 실무 팁 & 건의 — 공식 정보·해설을 읽은 자리에서 이어진다.
                 누구나 전문을 읽는다(2026-11-30). 쓰기만 로그인 회원. */}
             {post.id && (
               <CommunityProgramReviews programId={post.id} programName={post.제목} />
             )}
-
-            {/* 경험 정보 — 공식 사실·해설 바로 아래에 따로. '놓치기 쉬운 점'·FAQ 를 읽은 흐름에서 이어진다 */}
-            {post.해설?.reviews && <ProgramReviews reviews={post.해설.reviews} name={post.제목} />}
 
             <DetailChanges
               slug={post.슬러그}
@@ -661,10 +659,8 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 <Button label="신청 방법 보기 ↓" variant="ghost" width="100%" href={applyAnchor} />
               )}
             </Card>
-            {/* 서식·공고문 — 신청 기간 카드에 이어 두고, 후기 미리보기·어려운 말 풀이 위에 (휴대폰은 본문 흐름) */}
+            {/* 서식·공고문 — 신청 기간 카드에 이어 두고, 어려운 말 풀이 위에 (휴대폰은 본문 흐름) */}
             {post.해설?.forms && <RelatedForms forms={post.해설.forms} slug={post.슬러그} variant="side" />}
-            {/* 글을 읽는 동안 옆에서 같이 보이게 — 스크롤해도 따라온다 */}
-            {post.해설?.reviews && <ReviewTeaser reviews={post.해설.reviews} />}
           </aside>
         </div>
       </div>

@@ -1,5 +1,5 @@
 /**
- * 회원 후기·꿀팁 & 건의 게시판 (/community).
+ * 실무 팁·공유 & 건의 게시판 (/community).
  *
  * 첫 그림은 서버가 그려 둔다 — 검색 유입과 첫 화면 속도 때문.
  * 2026-11-30 부터 글·댓글은 비로그인 방문자도 전부 읽을 수 있다(블러·잠금 없음).
@@ -19,9 +19,9 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 // 글 목록은 5분이면 충분하고, 재생성은 open-next.config.ts 의 큐가 요청 밖에서 한다
 export const revalidate = 300;
 
-const TITLE = "후기·꿀팁 & 건의 — 교직원 복지 신청 경험과 제보";
+const TITLE = "실무 팁·공유 & 건의 — 교직원 행정 절차의 막힌 곳과 해결법";
 const DESCRIPTION =
-  "교직원 복지·복무 자료를 보며 겪은 결과·소요기간·막혔던 서류를 모은 후기·꿀팁과, 잘못된 정보 제보·바라는 점을 받는 게시판이에요. 후기·꿀팁은 누구나 끝까지 볼 수 있고, 건의·제보는 작성한 본인과 관리자만 봐요.";
+  "결재선·서류·NEIS에서 막힌 점과 해결법을 교직원끼리 나누는 실무 팁·공유와, 잘못된 정보 제보·바라는 점을 받는 게시판이에요. 실무 팁은 누구나 끝까지 볼 수 있고, 건의·제보는 작성한 본인과 관리자만 봐요.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -42,7 +42,7 @@ export default async function CommunityPage() {
         <div className="mb-4">
           <Breadcrumbs label="경로" separator="›" variant="supporting">
           <BreadcrumbItem href="/">홈</BreadcrumbItem>
-<BreadcrumbItem isCurrent>회원 후기·건의</BreadcrumbItem>
+<BreadcrumbItem isCurrent>실무 팁·건의</BreadcrumbItem>
         </Breadcrumbs>
         </div>
         <CommunityBoard initial={initial} />

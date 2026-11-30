@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * 후기·건의 쓰기/고치기 폼 — 자료 상세와 게시판이 같이 쓴다.
+ * 실무 팁·건의 쓰기/고치기 폼 — 자료 상세와 게시판이 같이 쓴다.
  *
- * 분류는 후기·꿀팁과 건의·제보 둘이다. 질문(question)은 2026-11-30 에 없앴고, 그 전에 쓴 글을 고칠 때만 남아 있다.
+ * 분류는 실무 팁·공유와 건의·제보 둘이다. 질문(question)은 2026-11-30 에 없앴고, 그 전에 쓴 글을 고칠 때만 남아 있다.
  * 로그인 확인은 부모(화면)가 한다. 여기서는 보내기만 하고, 검증·권한은 서버가 다시 본다
  * (POST /api/community/posts, PATCH /api/community/posts/[id]).
  */
@@ -17,7 +17,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { useEffect, useState } from "react";
 import {
-  COMMUNITY_CATEGORIES, LIMITS, OUTCOME_CHOICES,
+  COMMUNITY_CATEGORIES, LIMITS, TARGET_CHOICES,
   type CommunityCategory,
   type WritableCategory,
 } from "@/lib/community-rules";
@@ -65,7 +65,7 @@ export default function CommunityComposer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isReview = category === "review";
+  const isPractice = category === "review";
 
   // 자료 검색 — 두 글자부터, 250ms 쉬고 한 번만 (타이핑마다 부르지 않는다)
   useEffect(() => {
@@ -117,9 +117,9 @@ export default function CommunityComposer({
           category,
           title,
           content,
-          tipOutcome: isReview ? outcome : null,
-          tipDuration: isReview ? duration : null,
-          tipDocs: isReview ? docs : null,
+          tipOutcome: isPractice ? outcome : null,
+          tipDuration: isPractice ? duration : null,
+          tipDocs: isPractice ? docs : null,
           ...(editing ? {} : { program_id: program?.id ?? null }),
         }),
       });
@@ -141,18 +141,18 @@ export default function CommunityComposer({
       <Card elevation="low" padding={5}>
         <div className="flex items-center justify-between gap-3">
           <Heading level={3}>
-            {editing ? "글 고치기" : "후기·건의 남기기"}
+            {editing ? "글 고치기" : "실무 팁·건의 남기기"}
           </Heading>
           {program?.name && !editing && (
             <Text size="sm" color="secondary" maxLines={1}>{program.name}</Text>
           )}
         </div>
 
-        {/* 자료 연결 — 게시판에서만 바꿀 수 있다. 고르지 않으면 일반 후기·건의로 올라간다 */}
+        {/* 자료 연결 — 게시판에서만 바꿀 수 있다. 고르지 않으면 일반 실무 팁·건의로 올라간다 */}
         {allowProgramChange && !editing && (
           <Card variant="muted" padding={3} className="mt-4">
             <Text as="p" display="block" size="sm" weight="semibold">
-              자료 연결 <Text size="sm" weight="normal" color="secondary">— 선택. 하지 않으면 일반 후기·건의로 올라가요</Text>
+              자료 연결 <Text size="sm" weight="normal" color="secondary">— 선택. 하지 않으면 일반 실무 팁·건의로 올라가요</Text>
             </Text>
             {program ? (
               <div className="mt-2 flex items-center gap-2">
@@ -230,7 +230,7 @@ export default function CommunityComposer({
             label="제목"
             value={title}
             onChange={(v) => setTitle(v.slice(0, LIMITS.title))}
-            placeholder={isReview ? "예: 서울 청년월세 지원, 3주 만에 입금됐어요" : "잘못된 정보·바라는 점을 한 줄로"}
+            placeholder={isPractice ? "예: 맞춤형복지 점수 청구, 내부결재 순서가 이렇게 됩니다" : "잘못된 정보·바라는 점을 한 줄로"}
             width="100%"
           />
         </div>
@@ -243,8 +243,8 @@ export default function CommunityComposer({
             htmlMaxLength={LIMITS.content}
             onChange={setContent}
             placeholder={
-              isReview
-                ? "언제 확인했고, 무엇이 걸렸고, 어떻게 해결했는지 적어 주세요. 조건·일정은 교육청 원문과 다를 수 있어요."
+              isPractice
+                ? "어느 자료의 어느 단계에서 막혔고, 어떻게 처리했는지 적어 주세요. 절차·서류는 교육청 원문과 다를 수 있어요."
                 : "어느 공고의 무엇이 어떻게 다른지, 상황(지역·사업명)과 함께 적어 주세요."
             }
             width="100%"
@@ -254,11 +254,11 @@ export default function CommunityComposer({
           <Text size="sm" color="secondary">{content.length}/{LIMITS.content}</Text>
         </div>
 
-        {isReview && (
+        {isPractice && (
           <Card variant="muted" padding={3} className="mt-2">
-            <Text as="p" display="block" size="sm" weight="semibold">실전 꿀팁 <Text size="sm" weight="normal" color="secondary">— 비워도 돼요</Text></Text>
+            <Text as="p" display="block" size="sm" weight="semibold">실무 정보 <Text size="sm" weight="normal" color="secondary">— 비워도 돼요</Text></Text>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {OUTCOME_CHOICES.map((o) => (
+              {TARGET_CHOICES.map((o) => (
                 <ToggleButton
                   key={o}
                   label={o}
@@ -270,19 +270,19 @@ export default function CommunityComposer({
             </div>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <TextInput
-                label="소요기간"
+                label="어디서 막혔나"
                 isLabelHidden
                 value={duration}
                 onChange={(v) => setDuration(v.slice(0, LIMITS.tip))}
-                placeholder="소요기간 — 예: 신청부터 지급까지 3주"
+                placeholder="어디서 막혔나 — 예: 결재선이 학교장인지 교육청인지"
                 width="100%"
               />
               <TextInput
-                label="막혔던 서류·팁"
+                label="해결 방법"
                 isLabelHidden
                 value={docs}
                 onChange={(v) => setDocs(v.slice(0, LIMITS.tip))}
-                placeholder="막혔던 서류·팁 — 예: 재직증명서 최근 1개월"
+                placeholder="해결 방법 — 예: 행정실에서 내부결재 먼저 올리면 됩니다"
                 width="100%"
               />
             </div>

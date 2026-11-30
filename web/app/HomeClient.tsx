@@ -34,6 +34,8 @@ export interface HomeInitial {
   stats: ProgramStats | null;
   /** 최근 7일 새 자료·7일 안 마감 건수 — 첫 화면 오른쪽 "이번 주" 칸 */
   week?: { fresh: number; closing: number } | null;
+  /** 이번 달 챙길 것 3개 — 근거가 확인된 시즌 일정(data/season-events.ts) */
+  month?: { title: string; when: string; dday: string }[];
 }
 
 /** 지역 저장 키 — 교원모아는 시·도교육청 단위만 고른다 */
@@ -172,6 +174,21 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
           </dl>
         ) : <p>새로 올라온 자료와 신청 기한이 가까운 자료를 모아 봤어요.</p>}
         <Link href="/latest" className="week-link"><span>이번 주 목록 </span>보기</Link>
+        {initial?.month && initial.month.length > 0 && (
+          <div className="mt-4 border-t border-[var(--border)] pt-3">
+            <Link href="/timeline" className="text-[13px] font-semibold text-[var(--accent-dark)] underline-offset-2 hover:underline">
+              이번 달 챙길 것 →
+            </Link>
+            <ul className="mt-2 space-y-1.5">
+              {initial.month.map((m) => (
+                <li key={`${m.title}-${m.when}`} className="flex items-start justify-between gap-2 text-[13px]">
+                  <span className="min-w-0 text-[var(--text-muted)]">{m.title}</span>
+                  <span className="shrink-0 font-semibold text-[var(--text-subtle)]">{m.when}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </aside>
     </section>
 
@@ -206,13 +223,13 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
 
     {/* 자주 찾는 분야 — 첫 화면에서 한 번 더 이어 준다 */}
     <section className="home-pathways">
-      <div className="section-heading"><div><Heading level={2}>자주 찾는 것</Heading></div><Link href="/community">회원 후기·꿀팁 보기 →</Link></div>
+      <div className="section-heading"><div><Heading level={2}>자주 찾는 것</Heading></div><Link href="/community">실무 팁 보기 →</Link></div>
       <div className="pathway-links">
         <Link href="/category/welfare"><span className="pathway-symbol">✓</span><div><Heading level={3}>내 복지점수는 얼마인가요</Heading><p>기본·근속·가족 점수와 단체보험 청구 방법을 교육청 기준으로 확인해요.</p></div><span>↗</span></Link>
         <Link href="/category/leave"><span className="pathway-symbol">☷</span><div><Heading level={3}>휴가·휴직 신청 서류</Heading><p>연가·병가·육아휴직·가족돌봄휴가의 증빙서류와 절차를 모았어요.</p></div><span>↗</span></Link>
         <Link href="/category/contract"><span className="pathway-symbol">▤</span><div><Heading level={3}>기간제·교육공무직 지침</Heading><p>복지·복무·임금 지침과 단체협약 해설을 한곳에서 찾아요.</p></div><span>↗</span></Link>
       </div>
     </section>
-    <section className="home-alert"><div><Heading level={2}>새 자료와 마감 소식을 놓치지 마세요.</Heading><p>교육청 게시판에 올라온 새 지침과 신청 기한을 정리해 두었어요.</p></div><div className="flex flex-wrap gap-2"><Button label="새로 올라온 자료 →" href="/latest" /><Button label="후기·꿀팁 보기 →" variant="primary" href="/community" /></div></section>
+    <section className="home-alert"><div><Heading level={2}>새 자료와 마감 소식을 놓치지 마세요.</Heading><p>교육청 게시판에 올라온 새 지침과 신청 기한을 정리해 두었어요.</p></div><div className="flex flex-wrap gap-2"><Button label="새로 올라온 자료 →" href="/latest" /><Button label="실무 팁 보기 →" variant="primary" href="/community" /></div></section>
   </div>;
 }

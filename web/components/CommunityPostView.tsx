@@ -3,7 +3,7 @@
 /**
  * 게시판 글 상세(/community/[id]) — 본문 + 댓글·답글.
  *
- * 2026-11-30 부터 후기·꿀팁 글은 누구나 본문 전문과 댓글·답글을 읽는다(블러·잠금 없음).
+ * 2026-11-30 부터 실무 팁 글은 누구나 본문 전문과 댓글·답글을 읽는다(블러·잠금 없음).
  * 건의·제보는 작성한 본인과 관리자만 이 화면에 들어온다(API 가 403 으로 막고 셸이 안내한다).
  * 쓰기·수정·삭제만 로그인 회원(수정·삭제는 작성자 본인)이다. 비로그인은 댓글 자리에
  * 안내 대신 "로그인하고 댓글 쓰기" 버튼만 둔다 — 읽는 데는 막힘이 없다.
@@ -118,9 +118,9 @@ export default function CommunityPostView({ post: initialPost, comments: initial
   }
 
   const tips = [
-    post.tips.outcome && { label: "결과", value: post.tips.outcome },
+    post.tips.outcome && { label: "대상", value: post.tips.outcome },
     post.tips.duration && { label: "소요기간", value: post.tips.duration },
-    post.tips.docs && { label: "막혔던 것", value: post.tips.docs },
+    post.tips.docs && { label: "해결", value: post.tips.docs },
   ].filter(Boolean) as { label: string; value: string }[];
 
   const commentTotal = comments.reduce((n, c) => n + 1 + c.replies.length, 0);
@@ -129,7 +129,7 @@ export default function CommunityPostView({ post: initialPost, comments: initial
     <div className="space-y-4">
       <div className="mb-4">
         <Breadcrumbs label="경로" separator="›" variant="supporting">
-        <BreadcrumbItem href="/community">회원 후기·건의</BreadcrumbItem>
+        <BreadcrumbItem href="/community">실무 팁·건의</BreadcrumbItem>
 <BreadcrumbItem isCurrent>{CATEGORY_LABEL[post.category]}</BreadcrumbItem>
       </Breadcrumbs>
       </div>
@@ -165,8 +165,7 @@ export default function CommunityPostView({ post: initialPost, comments: initial
 
           <p className="mt-4 whitespace-pre-line text-[15px] leading-relaxed text-[var(--text)]">{post.body}</p>
 
-          {/* 파이프라인이 채운 글도 화면에서는 회원 후기와 똑같이 보인다 — 출처·요약 안내를 달지 않는다 */}
-
+          
           {loggedIn && (post.mine || isAdmin) && (
             <div className="mt-4 flex gap-1 border-t border-[var(--border)] pt-3">
               {post.mine && (

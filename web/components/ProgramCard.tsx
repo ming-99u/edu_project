@@ -27,7 +27,7 @@ interface ProgramCardProps {
       시도?: string;
       시군구?: string;
     };
-    /** 공개된 회원 후기·꿀팁 수 — 0·없음이면 배지를 그리지 않는다 */
+    /** 공개된 회원 실무 팁 수 — 0·없음이면 배지를 그리지 않는다 */
     reviewCount?: number;
   };
 }
@@ -58,7 +58,7 @@ export default function ProgramCard({ data }: ProgramCardProps) {
   // (링크 안에 링크·버튼을 넣으면 잘못된 HTML 이 되므로 카드 밖 형제로 두고 덮는 방식을 쓴다).
   const detailHref = slug ? `/post/${encodeURIComponent(slug)}` : f.공식URL || null;
   const externalDetail = !slug && !!f.공식URL;
-  // 카드에서 바로 그 사업을 물고 후기 쓰기로 — 게시판 작성 폼이 지원사업을 미리 골라 둔다
+  // 카드에서 바로 그 자료를 물고 팁 남기기로 — 게시판 작성 폼이 자료를 미리 골라 둔다
   const writeHref = data.id
     ? `/community?write=1&program_id=${encodeURIComponent(data.id)}&name=${encodeURIComponent(f.사업명)}`
     : null;
@@ -77,9 +77,9 @@ export default function ProgramCard({ data }: ProgramCardProps) {
       )}
 
       {/* 카테고리 — 색은 아이콘과 글자에만, 배경은 쓰지 않는다 */}
-      {/* 오른쪽(후기 배지·마감 문구)은 줄어들 수 있게 둔다. 마감 원문이 긴 사업(예: "휴가를 시작한 날 이후 1개월부터…")은
+      {/* 오른쪽(실무 팁 배지·마감 문구)은 줄어들 수 있게 둔다. 마감 원문이 긴 사업(예: "휴가를 시작한 날 이후 1개월부터…")은
           한 줄로 뻗어 카드와 화면을 오른쪽으로 밀어냈다 — 좁은 화면에서는 말줄임으로 자른다.
-          지역은 2026-11-30 부터 이 줄로 올렸다. 아래 한 줄에 [지역][후기 쓰기][자세히 보기][찜] 을 다 넣으면
+          지역은 2026-11-30 부터 이 줄로 올렸다. 아래 한 줄에 [지역][팁 남기기][자세히 보기][찜] 을 다 넣으면
           `전남 여…` 처럼 잘려, 어디 사업인지가 카드에서 사라졌다(지역은 목록을 고르는 핵심 정보다). */}
       <div className="mb-3 flex items-center gap-2">
         <span
@@ -99,9 +99,9 @@ export default function ProgramCard({ data }: ProgramCardProps) {
           </span>
         )}
         <span className="ml-auto flex min-w-0 items-center justify-end gap-1.5">
-          {/* 후기가 쌓인 사업만 — "실제로 신청해 본 사람이 있다" 는 신호가 상세로 들어갈 이유가 된다 */}
+          {/* 실무 팁이 쌓인 자료만 — "여기서 막힌 사람이 있다" 는 신호가 상세로 들어갈 이유가 된다 */}
           {reviewCount > 0 && (
-            <Badge variant="info" label={`후기 ${reviewCount}`} />
+            <Badge variant="info" label={`실무 팁 ${reviewCount}`} />
           )}
           <span className="min-w-0 truncate text-right">{deadline}</span>
         </span>
@@ -138,10 +138,10 @@ export default function ProgramCard({ data }: ProgramCardProps) {
 
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--border)] pt-3">
         <span className="flex min-w-0 items-center gap-2">
-          {/* 후기 쓰기 — 그 사업을 물고 게시판 작성 폼으로 (링크 안 링크가 되지 않게 형제로 두고 위로 띄운다) */}
+          {/* 팁 남기기 — 그 자료를 물고 게시판 작성 폼으로 (링크 안 링크가 되지 않게 형제로 두고 위로 띄운다) */}
           {writeHref && (
-            <Button href={writeHref} label={`${f.사업명} 후기 쓰기`} variant="secondary" size="sm" className="relative z-20 shrink-0">
-              후기 쓰기
+            <Button href={writeHref} label={`${f.사업명} 실무 팁 남기기`} variant="secondary" size="sm" className="relative z-20 shrink-0">
+              팁 남기기
             </Button>
           )}
           <span className="flex items-center gap-0.5 text-[13px] font-bold text-[var(--text-subtle)] transition-colors group-hover:text-[var(--accent-dark)]">

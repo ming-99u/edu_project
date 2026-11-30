@@ -24,7 +24,7 @@ export default function ContactPage() {
       <h2>문의·오류 제보는 게시판으로 받아요</h2>
       <p>
         정보가 틀렸거나 바뀐 것을 발견하셨다면{" "}
-        <Link href={CONTACT_BOARD_HREF}>회원 후기·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>에 남겨 주세요. 로그인한 뒤{" "}
+        <Link href={CONTACT_BOARD_HREF}>실무 팁·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>에 남겨 주세요. 로그인한 뒤{" "}
         <strong>글쓰기</strong>에서 분류를 &lsquo;건의·제보&rsquo;로 고르면 올라가요. 글쓰기는 스팸을 막으려고 회원만 할 수 있고,
         남긴 글은 <strong>작성한 본인과 관리자만</strong> 볼 수 있어요. 계정·개인 사정을 적어도 괜찮아요.
       </p>
@@ -75,7 +75,7 @@ export default function ContactPage() {
       <h2>개인정보·계정 관련</h2>
       <p>
         회원 탈퇴는 로그인 후 <Link href="/mypage">찜한 자료</Link> 화면 맨 아래에서 바로 할 수 있어요. 그 밖의 내 정보 열람·수정·삭제는{" "}
-        <Link href={CONTACT_BOARD_HREF}>회원 후기·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>에 가입한 계정(이메일 또는 소셜 로그인 종류)을 적어
+        <Link href={CONTACT_BOARD_HREF}>실무 팁·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>에 가입한 계정(이메일 또는 소셜 로그인 종류)을 적어
         남겨 주세요. 자세한 내용은 <Link href="/privacy">개인정보처리방침</Link>을 확인해 주세요.
       </p>
     </LegalPage>

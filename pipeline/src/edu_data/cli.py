@@ -149,6 +149,7 @@ def cmd_enrich(args: argparse.Namespace) -> int:
         if not program:
             continue
         row["attachment_text"] = program.attachment_text
+        row["practice_text"] = program.practice_text
         row["attachment_meta"] = program.attachment_meta
         row["attachment_hash"] = program.attachment_hash()
     _write(Path(args.out or args.input), rows)

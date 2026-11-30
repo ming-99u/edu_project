@@ -14,7 +14,7 @@ import { scrollToTop } from "@/lib/scroll";
 const links = [
   { href: "/", label: "혜택 찾기", short: "찾기", icon: "M21 21l-5-5m1-5a6 6 0 11-12 0 6 6 0 0112 0" },
   { href: "/latest", label: "새 소식", short: "새 소식", icon: "M4 5h16v14H4zM8 9h8M8 13h5" },
-  { href: "/community", label: "후기·꿀팁", short: "후기", icon: "M21 12a8 8 0 01-8 8H8l-5 3 1.4-4.2A8 8 0 1121 12z" },
+  { href: "/community", label: "실무 팁", short: "실무 팁", icon: "M21 12a8 8 0 01-8 8H8l-5 3 1.4-4.2A8 8 0 1121 12z" },
   { href: "/mypage", label: "찜한 자료", short: "찜", icon: "M12 21s-7-4.4-9-8.3C1.5 9.6 3.3 6 6.6 6c2 0 3.4 1.2 4.2 2.3l1.2 1.6 1.2-1.6C14 7.2 15.4 6 17.4 6c3.3 0 5.1 3.6 3.6 6.7C19 16.6 12 21 12 21z" },
   { href: "/about", label: "서비스 소개", short: "소개", icon: "M12 8a1 1 0 100-2 1 1 0 000 2zM12 11v6M4 4h16v16H4z" },
 ];

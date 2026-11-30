@@ -41,7 +41,12 @@ export async function GET() {
   const staticPages: Entry[] = [
     { url: SITE_URL, priority: "1.0", changefreq: "daily", lastmod: today },
     { url: `${SITE_URL}/latest`, priority: "0.7", changefreq: "daily", lastmod: today },
-    // 후기·꿀팁 게시판 — 검색 유입 입구
+    // 시즌 타임라인·계산기 — 근거가 확인된 일정·법령 표로 만든 화면 (2026-11-30 추가)
+    { url: `${SITE_URL}/timeline`, priority: "0.6", changefreq: "monthly", lastmod: today },
+    { url: `${SITE_URL}/calculator`, priority: "0.7", changefreq: "monthly", lastmod: today },
+    { url: `${SITE_URL}/calculator/leave`, priority: "0.6", changefreq: "yearly", lastmod: today },
+    { url: `${SITE_URL}/calculator/childcare-time`, priority: "0.6", changefreq: "yearly", lastmod: today },
+    // 실무 팁·공유 게시판 — 검색 유입 입구
     { url: `${SITE_URL}/community`, priority: "0.5", changefreq: "daily", lastmod: today },
     ...TRUST_PAGES.map((p) => ({ url: `${SITE_URL}${p.href}`, priority: "0.3", changefreq: "yearly" })),
     // 분야·교육청 페이지는 건수가 MIN_LISTING_ITEMS 미만이면 noindex 라 사이트맵에도 넣지 않는다

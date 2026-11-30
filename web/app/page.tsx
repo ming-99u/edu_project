@@ -7,6 +7,9 @@ import HomeClient, { type HomeInitial } from "./HomeClient";
 import { listPrograms, listLatestAndClosing } from "@/lib/db";
 import { getProgramStats } from "@/lib/stats";
 import { homeFilterKey, HOME_PAGE_SIZE } from "@/lib/home-filter";
+import { SEASON_EVENTS } from "@/data/season-events";
+import { upcoming, whenLabel } from "@/lib/season";
+import { kstToday } from "@/lib/today";
 
 /**
  * 5분마다 새로 만들고 그 사이에는 만들어 둔 HTML 을 그대로 보낸다 (ISR, 결과는 R2 캐시).
@@ -37,12 +40,21 @@ async function loadInitial(): Promise<HomeInitial | undefined> {
   ]);
   if (!list) return undefined; // 실패하면 브라우저가 다시 시도한다
 
+  // 이번 달 챙길 것 — 근거가 확인된 일정만(1차 10건). 홈 위젯은 3개만 보여 주고 /timeline 으로 보낸다.
+  const today = kstToday();
+  const month = upcoming(SEASON_EVENTS, today, 3).map(({ entry, days }) => ({
+    title: entry.event.title,
+    when: whenLabel(entry),
+    dday: days === 0 ? "오늘" : `D-${days}`,
+  }));
+
   return {
     key: homeFilterKey({ category: "전체", query: "", sort: "latest", region: "", offset: "0" }),
     records: list.records,
     next: list.offset,
     stats,
     week,
+    month,
   };
 }
 

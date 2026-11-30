@@ -158,7 +158,13 @@ export default async function RootLayout({
                       <AxLink href="/latest" size="sm" color="secondary" weight="semibold">새로 올라온 자료</AxLink>
                     </li>
                     <li>
-                      <AxLink href="/community" size="sm" color="secondary" weight="semibold">회원 후기·꿀팁 &amp; 건의</AxLink>
+                      <AxLink href="/community" size="sm" color="secondary" weight="semibold">실무 팁·공유 &amp; 건의</AxLink>
+                    </li>
+                    <li>
+                      <AxLink href="/timeline" size="sm" color="secondary" weight="semibold">시즌 타임라인</AxLink>
+                    </li>
+                    <li>
+                      <AxLink href="/calculator" size="sm" color="secondary" weight="semibold">교직원 계산기</AxLink>
                     </li>
                     {CATEGORY_PAGES.map((c) => (
                       <li key={c.slug}>

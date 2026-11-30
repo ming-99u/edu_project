@@ -5,22 +5,30 @@
   * 글당 파일 수(max_files, 기본 2개) · 파일당 용량(max_file_bytes, 기본 12MB)
   * 파일당 타임아웃(timeout, 기본 30초) · 전체 시간 예산(budget_seconds, 기본 240초)
   * 저장 글자수(max_chars, 기본 8,000자)
+  * 실무 절차 텍스트(practice_chars, 기본 40,000자까지 훑어 practice_max 3,000자만 저장)
   * 디스크 캐시(cache_dir) — 같은 파일을 다시 받지 않는다
 
 실패는 예외가 아니라 meta 의 warning 으로 남긴다 — 한 글의 첨부가 깨져도
 수집 전체가 멈추지 않아야 한다.
+
+## 왜 practice_text 가 따로 있나
+
+교육청 지침은 절차를 문서 **뒤쪽** 표에 ①②③·⇨ 로 적는 경우가 많다. 충북 2026 맞춤형복지
+운영계획(18,065자)은 8,000자 상한에서 잘려 결재선·청구 절차가 통째로 사라졌다. 그래서 첨부 전문을
+40,000자까지 훑어 **절차 표시 주변만** 잘라 `practice_text` 로 따로 담는다(첫 8,000자를 늘리는 대신).
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
 from . import attachments
-from .models import MAX_ATTACHMENT_CHARS, NormalizedProgram
+from .models import MAX_ATTACHMENT_CHARS, MAX_PRACTICE_CHARS, NormalizedProgram
 
 USER_AGENT = attachments.USER_AGENT
 
@@ -30,6 +38,9 @@ class AttachConfig:
     max_files: int = 2
     max_file_bytes: int = 12_000_000
     max_chars: int = MAX_ATTACHMENT_CHARS
+    # practice_text 를 만들기 위해 첨부에서 훑는 최대 글자수 · 저장 상한
+    practice_chars: int = 40_000
+    practice_max: int = MAX_PRACTICE_CHARS
     timeout: float = 30
     budget_seconds: float = 240
     cache_dir: Path | None = None
@@ -73,7 +84,9 @@ def enrich(
         if not program.attachments:
             stats.skipped += 1
             continue
-        if only_missing and (program.attachment_text or "").strip():
+        # 실무 절차(practice_text)까지 채워져 있어야 "이미 한 글" 이다 — 2026-11-30 이전 수집분은
+        # attachment_text 만 있어서, 이 조건이 없으면 다시 돌려도 practice_text 가 비어 있게 된다.
+        if only_missing and (program.attachment_text or "").strip() and (program.practice_text or "").strip():
             stats.skipped += 1
             continue
         if limit and stats.tried >= limit:
@@ -85,16 +98,25 @@ def enrich(
             continue
         stats.tried += 1
         texts: list[str] = []
+        practices: list[str] = []
         metas: list[dict] = []
         for attachment in program.attachments[: config.max_files]:
             meta = _one(program, attachment, config)
             text = meta.pop("_text", "")
+            practice = meta.pop("_practice", "")
             metas.append(meta)
             if text:
                 texts.append(f"[{meta.get('name', '첨부')}]\n{text}")
+            if practice:
+                practices.append(f"[{meta.get('name', '첨부')}]\n{practice}")
             if progress:
                 progress(program, meta)
         program.attachment_meta = metas
+        if practices:
+            joined_practice = "\n\n".join(practices)
+            if len(joined_practice) > config.practice_max:
+                joined_practice = joined_practice[: config.practice_max].rstrip() + "…"
+            program.practice_text = joined_practice
         if texts:
             joined = "\n\n".join(texts)
             if len(joined) > config.max_chars:
@@ -121,7 +143,10 @@ def _one(program: NormalizedProgram, attachment: dict[str, str], config: AttachC
         return meta
 
     meta["bytes"] = len(data)
-    extraction = attachments.extract_text(name or resolved, data, max_chars=config.max_chars)
+    # 한 번만 추출하고, 긴 쪽(practice_chars)까지 받아 둔 뒤 본문은 max_chars 로 자른다
+    extraction = attachments.extract_text(
+        name or resolved, data, max_chars=max(config.max_chars, config.practice_chars)
+    )
     meta["kind"] = attachments.kind_of(name or resolved, data)
     meta["method"] = extraction.method
     meta["chars"] = len(extraction.text)
@@ -129,7 +154,9 @@ def _one(program: NormalizedProgram, attachment: dict[str, str], config: AttachC
     if extraction.warnings:
         meta["warnings"] = extraction.warnings[:4]
     if extraction.ok:
-        meta["_text"] = extraction.text  # 본문은 attachment_text 로 모으고 meta 에는 남기지 않는다
+        # 본문은 attachment_text 로 모으고 meta 에는 남기지 않는다
+        meta["_text"] = extraction.text[: config.max_chars].rstrip()
+        meta["_practice"] = practice_slice(extraction.text, max_chars=config.practice_max)
     else:
         meta["warning"] = extraction.warnings[0] if extraction.warnings else "텍스트를 찾지 못했습니다."
     return meta
@@ -162,3 +189,55 @@ def _cache_path(program: NormalizedProgram, attachment: dict[str, str], cache_di
     digest = hashlib.sha1(f"{program.id}|{key}".encode("utf-8")).hexdigest()[:16]
     suffix = Path(attachment.get("name") or "file").suffix or ".bin"
     return Path(cache_dir) / f"{program.source}_{program.source_id}_{digest}{suffix}"
+
+
+# ── 실무 절차(practice_text) ────────────────────────────────
+# 절차 표시. ①~⑳ 은 표 행 안에 `|` 로 붙어 와도 이 기준으로 쪼갤 수 있고, ⇨·→ 는 흐름 행이다.
+_FLOW = re.compile(r"[\u2460-\u2473]|\u21e8|\u2192|=>")
+# 라벨. 앞의 넷은 실제 지침에 자주 나오는 절차 제목이고, 뒤의 둘은 `구 분 | 내 용` 표 머리다.
+_LABELS = (
+    "추진절차", "처리절차", "신청절차", "업무절차", "처리흐름", "세부추진",
+    "결재", "제출처", "신청 및 배정", "복지점수 청구", "구 분",
+)
+
+
+def practice_slice(text: str, *, window: int = 600, max_chars: int = MAX_PRACTICE_CHARS) -> str:
+    """첨부 전문에서 절차 표시(①~⑳·⇨·라벨) 주변 ±window 자만 이어 붙인다.
+
+    본문 전체를 저장하지 않고 절차가 적힌 곳만 남긴다 — 8,000자 상한 밖의 결재선·청구 절차를 살리기 위함.
+    겹치는 구간은 합치고, max_chars 를 넘으면 뒤를 자른다. 절차 표시가 하나도 없으면 빈 문자열.
+    """
+    body = text or ""
+    if not body:
+        return ""
+    spans: list[tuple[int, int]] = []
+    for match in _FLOW.finditer(body):
+        spans.append((match.start() - window, match.end() + window))
+    for label in _LABELS:
+        for match in re.finditer(re.escape(label), body):
+            spans.append((match.start() - window, match.end() + window))
+    if not spans:
+        return ""
+    spans.sort()
+    merged: list[tuple[int, int]] = []
+    for start, end in spans:
+        start = max(0, start)
+        end = min(len(body), end)
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    pieces: list[str] = []
+    total = 0
+    for start, end in merged:
+        piece = body[start:end].strip()
+        if not piece:
+            continue
+        room = max_chars - total
+        if room <= 0:
+            break
+        if len(piece) > room:
+            piece = piece[:room].rstrip()
+        pieces.append(piece)
+        total += len(piece) + 3  # 구간 사이의 "\n…\n"
+    return "\n…\n".join(pieces)[:max_chars]

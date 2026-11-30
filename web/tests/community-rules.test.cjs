@@ -1,10 +1,10 @@
-// 회원 게시판 규칙 — 후기 전체 공개 · 건의·제보 비공개(2026-11-30) · 분류 · 입력 검증 · 방어
+// 회원 게시판 규칙 — 실무 팁 전체 공개 · 건의·제보 비공개(2026-11-30) · 분류 · 입력 검증 · 방어
 // (node tests/community-rules.test.cjs)
 //
 // 지키려는 것
-//  1) 후기·꿀팁 글·댓글은 비로그인 방문자에게도 **전문**이 간다 — 본문을 비우거나 가리는 규칙이 다시 생기지 않게
+//  1) 실무 팁 글·댓글은 비로그인 방문자에게도 **전문**이 간다 — 본문을 비우거나 가리는 규칙이 다시 생기지 않게
 //  2) **건의·제보는 작성한 본인과 운영자만** — 목록·검색·total·상세·댓글 어디에도 남에게 내려가지 않는다
-//  3) 분류는 후기·꿀팁과 건의·제보 둘. 질문(question)은 없앴고 옛 글을 읽을 때만 남는다(새 글은 못 쓴다)
+//  3) 분류는 실무 팁·공유와 건의·제보 둘. 질문(question)은 없앴고 옛 글을 읽을 때만 남는다(새 글은 못 쓴다)
 //  4) 025 마이그레이션 전 DB(테이블 없음)에서도 화면이 500 이 되지 않는다 — 오류 코드로 알아본다
 //  5) 글·댓글 **쓰기**는 서버가 로그인 회원을 확인한 뒤에만 저장한다
 //  6) 마이그레이션은 RLS 를 켜고 정책을 두지 않는다(service_role 전용)
@@ -44,10 +44,14 @@ assert.ok(/function toPost\(row: PostRow, viewer: Viewer\): CommunityPost/.test(
 assert.ok(/body: content/.test(communitySrc), '본문은 언제나 전문을 내보낸다');
 assert.ok(/tips: \{ outcome: row.tip_outcome, duration: row.tip_duration, docs: row.tip_docs \}/.test(communitySrc), '꿀팁도 언제나 내보낸다');
 
-// ── 분류: 후기·꿀팁 + 건의·제보 (질문은 없앴다) ─────────────────
+// ── 분류: 실무 팁·공유 + 건의·제보 (질문은 없앴다) ─────────────────
 assert.deepEqual(R.COMMUNITY_CATEGORIES.map((c) => c.value), ['review', 'suggestion'], '고를 수 있는 분류는 둘');
 assert.equal(R.COMMUNITY_CATEGORIES.some((c) => c.value === 'question'), false, '질문 분류는 새 글·탭에 없다');
 assert.equal(R.CATEGORY_LABEL.question, '질문', '옛 질문 글은 라벨이 남아 있어야 읽을 때 깨지지 않는다');
+assert.equal(R.CATEGORY_LABEL.review, '실무 팁·공유', '분류 값(review)은 그대로 두고 라벨만 바꿨다');
+assert.equal(R.COMMUNITY_CATEGORIES.find((c) => c.value === 'review').hint, '결재·서류·시스템에서 막힌 점과 해결법');
+assert.deepEqual(R.TARGET_CHOICES, ['교원', '지방공무원', '교육공무직', '기간제', '전체'], '결과(승인/탈락) 대신 교직원 구분을 받는다');
+assert.equal(R.OUTCOME_CHOICES, undefined, '신청 결과 선택지는 없앴다');
 assert.equal(R.isCategory('question'), true, '옛 글 읽기는 그대로');
 assert.equal(R.isWritableCategory('question'), false, '질문으로는 새로 쓸 수 없다');
 assert.equal(R.isWritableCategory('review'), true);
@@ -135,7 +139,7 @@ assert.equal(R.canReadPost({ category: 'suggestion', memberId: AUTHOR }, { membe
 assert.equal(R.canReadPost({ category: 'suggestion', memberId: AUTHOR }, { memberId: OTHER }), false, '남의 건의는 안 보인다');
 assert.equal(R.canReadPost({ category: 'suggestion', memberId: AUTHOR }, { memberId: null }), false, '비로그인은 안 보인다');
 assert.equal(R.canReadPost({ category: 'suggestion', memberId: AUTHOR }, { memberId: null, isAdmin: true }), true, '운영자는 본다');
-assert.equal(R.canReadPost({ category: 'review', memberId: AUTHOR }, { memberId: null }), true, '후기는 누구나');
+assert.equal(R.canReadPost({ category: 'review', memberId: AUTHOR }, { memberId: null }), true, '실무 팁은 누구나');
 assert.equal(R.canReadPost({ category: 'question', memberId: AUTHOR }, { memberId: null }), true, '옛 질문 글도 누구나');
 assert.equal(R.canReadPost({ category: 'suggestion', memberId: null }, { memberId: null }), false, '주인 없는 건의는 닫힌 쪽으로');
 
@@ -143,7 +147,7 @@ assert.equal(R.canReadPost({ category: 'suggestion', memberId: null }, { memberI
 assert.deepEqual(R.visibleFilter({ memberId: null }), { notCategory: 'suggestion' }, '비로그인 목록은 건의 제외');
 assert.equal(R.visibleFilter({ memberId: null, isAdmin: true }), null, '운영자 목록은 전부');
 const memberFilter = R.visibleFilter({ memberId: AUTHOR });
-assert.ok(/category\.neq\.suggestion/.test(memberFilter.or), '회원 목록은 후기 전부');
+assert.ok(/category\.neq\.suggestion/.test(memberFilter.or), '회원 목록은 실무 팁 전부');
 assert.ok(memberFilter.or.includes(`member_id.eq.${AUTHOR}`), '내 건의만 더한다');
 assert.equal(R.visibleFilter({ memberId: 'not-a-uuid' }).notCategory, 'suggestion', 'UUID 가 아니면 비로그인과 같이 본다');
 assert.equal(memberFilter.or.includes(OTHER), false, '다른 회원 id 는 들어가지 않는다');
@@ -209,11 +213,11 @@ assert.ok(/건의·제보 글은 작성한 본인과 관리자만 볼 수 있어
 const composer = read('components/CommunityComposer.tsx');
 assert.ok(/건의·제보 글은 작성한 본인과 관리자만 볼 수 있어요\./.test(composer), '작성 폼에서 건의를 고르면 비공개 안내');
 const reviews = read('components/CommunityProgramReviews.tsx');
-assert.ok(/로그인하고 쓰기/.test(reviews), '상세 후기 칸의 작성 버튼은 그대로');
+assert.ok(/로그인하고 쓰기/.test(reviews), '상세 실무 팁 칸의 작성 버튼은 그대로');
 const detailView = read('components/CommunityPostView.tsx');
 assert.ok(/댓글은 누구나 읽을 수 있어요/.test(detailView), '상세 댓글은 누구나 읽는다는 안내');
 assert.equal(/댓글은 로그인한 회원에게만/.test(detailView), false, '댓글 잠금 안내는 없앴다');
-assert.ok(/후기·사례/.test(reviews) && !/후기·사례 &amp; 질문/.test(reviews), '상세 후기 칸 제목에서 질문을 뺐다');
+assert.ok(/실무 팁/.test(reviews) && !/실무 팁 &amp; 질문/.test(reviews), '상세 실무 팁 칸 제목에서 질문을 뺐다');
 
 // ── 클라이언트 컴포넌트가 서버 전용 모듈을 끌어오지 않는다 ────
 for (const file of ['components/CommunityBoard.tsx', 'components/CommunityPostView.tsx', 'components/CommunityProgramReviews.tsx', 'components/CommunityComposer.tsx']) {

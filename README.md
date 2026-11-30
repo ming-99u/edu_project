@@ -16,8 +16,10 @@
 | 새 소식 | `/latest` | 최근 7일 새 자료와 7일 안에 신청이 끝나는 자료 |
 | 분야 | `/category/[slug]` | 맞춤형복지 · 복무·휴가 · 수당·급여 · 연수·자격 · 기간제·공무직 · 제휴·생활 |
 | 교육청 | `/region/[sido]` | 17개 시·도교육청 (전국 공통 자료는 지역을 골라도 함께) |
-| 자료 상세 | `/post/[slug]` | 요약·대상·기간·서류·문의, 첨부 서식 다운로드 안내(`/post/[slug]/download`) |
-| 후기·꿀팁 | `/community` | 후기·꿀팁 전체 공개, 건의·제보는 작성자·관리자만 |
+| 자료 상세 | `/post/[slug]` | 요약·대상·기간·서류·문의, **실무 체크포인트**(결재선·단계·서류·NEIS 경로), 첨부 서식 다운로드 안내(`/post/[slug]/download`) |
+| 시즌 타임라인 | `/timeline` | 승급·정근수당·명절휴가비·청구 마감 — 근거가 확인된 공식 일정만 |
+| 계산기 | `/calculator` | 교직원 연가 일수(`/calculator/leave`) · 육아시간(`/calculator/childcare-time`) |
+| 실무 팁·공유 | `/community` | 실무 팁·공유 전체 공개, 건의·제보는 작성자·관리자만 |
 | 찜 | `/mypage` | 로그인 계정 또는 브라우저에 저장 |
 | 운영자 | `/admin`, `/admin/analytics` | 수집·가공 상태, 애드센스 수익 지표 |
 | 정책 | `/about` `/contact` `/terms` `/privacy` | `/about` 에는 수집·갱신 파이프라인 설명을 넣지 않는다 |
@@ -29,8 +31,8 @@ edu_project/
 ├── web/                 Next.js 16 (App Router) + Astryx + Tailwind v4
 │   ├── app/             화면·API·sitemap·robots·llms.txt·rss
 │   ├── components/      카드·게시판·광고·지역 지도 …
-│   ├── lib/             db·site·regions·seo·community …
-│   ├── data/            programs.sample.json (수집 스냅샷 예시 20건)
+│   ├── lib/             db·site·regions·seo·community·practice·calc-*·season …
+│   ├── data/            programs.sample.json (수집 스냅샷 예시 20건) · season-events.ts (시즌 일정 시드)
 │   └── tests/           node 단위 테스트 19종
 ├── pipeline/            Python 수집·첨부 추출·2차 가공
 │   ├── src/edu_data/
@@ -39,8 +41,9 @@ edu_project/
 │   │   ├── attachments.py          HWP5 / HWPX / HWPML / PDF 텍스트 추출
 │   │   ├── hwp5.py                 HWP5 레코드 파서 (표를 행 단위로)
 │   │   ├── enrich.py               첨부 내려받기 가드 + 추출
-│   │   ├── refine.py               요약·대상·기간·서류·서식(guide)
+│   │   ├── refine.py               요약·대상·기간·서류·서식(guide) + 실무 체크포인트(guide.practice)
 │   │   └── pipeline.py             collect → pending → refine → apply
+│   ├── data/practice_seed.json     사람이 원문을 확인한 실무 절차 시드
 │   ├── sql/001_edu_schema.sql      Supabase 스키마 + RLS + RPC
 │   ├── sql/002_community.sql       게시판 테이블
 │   ├── tests/                      unittest 36개 (네트워크 없이)
@@ -75,7 +78,8 @@ PYTHONPATH=src python -m edu_data collect --source cbe_welfare --pages 1 --limit
    → 글 목록·본문·첨부 URL
    → HWPX/HWP/PDF 텍스트 추출 (attachments.py)
    → 1차: 분류(6종)·교육청(17+전국)·날짜·상태
-   → 2차: guide — 누가/얼마/언제/어디서, 확인 목록, 준비서류, 놓치기 쉬운 점, 서식
+   → 2차: guide — 누가/얼마/언제/어디서, 확인 목록, 준비서류, 놓치기 쉬운 점, 서식,
+           실무 절차(practice: 결재선·단계·근거 인용) — 첨부 전문의 ①②③·⇨ 주변(practice_text)에서 추출
    → Supabase programs (edu_upsert_program / edu_apply_refined)
    → web (목록·상세·사이트맵·llms.txt)
 ```

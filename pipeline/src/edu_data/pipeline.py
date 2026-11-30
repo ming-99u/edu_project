@@ -28,7 +28,7 @@ QUEUE_FIELDS = (
     "provider", "agency", "contact", "target", "amount", "summary", "apply_method",
     "apply_start", "apply_end", "deadline", "status", "views", "posted_at", "author",
     "hashtags", "attachments", "updated_at", "extra", "content_hash", "attachment_text",
-    "attachment_meta", "attachment_hash", "guide",
+    "practice_text", "attachment_meta", "attachment_hash", "guide",
 )
 
 
@@ -85,6 +85,8 @@ def row_to_program(row: dict[str, Any]) -> NormalizedProgram:
         hashtags=list(row.get("hashtags") or []),
         attachments=[dict(item) for item in row.get("attachments") or []],
         attachment_text=str(row.get("attachment_text") or ""),
+        # 스냅샷에만 있는 값 — DB(001)에는 칸이 없어 DB 대기열로 돌 때는 첨부 본문으로 내려간다
+        practice_text=str(row.get("practice_text") or ""),
         attachment_meta=[dict(item) for item in row.get("attachment_meta") or []],
         updated_at=row.get("updated_at") or None,
         extra=dict(row.get("extra") or {}),

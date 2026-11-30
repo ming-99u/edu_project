@@ -1,0 +1,198 @@
+/**
+ * 상세 페이지의 **실무 체크포인트** — programs.guide.practice 를 화면에 쓸 모양으로 거른다.
+ *
+ * 교직원이 자료를 열었을 때 막히는 지점은 내용이 아니라 절차다(결재선·제출처·서류·시기·시스템).
+ * 파이프라인(refine.build_practice)이 원문 첨부에서 뽑아 둔 값만 받고, 여기서 한 번 더 모양을 본다.
+ *
+ * 지키는 것
+ *  - 원문에 없는 절차·서류·메뉴 경로를 화면이 만들어 내지 않는다 — 빈 칸은 그리지 않는다.
+ *  - 근거(basis) 없는 값은 보여 주지 않는다. 화면 아래 "근거 보기"가 이 사이트의 공신력이다.
+ *  - confidence 가 none 이면 블록 자체를 그리지 않는다(스캔 PDF 처럼 글자가 안 뽑힌 문서).
+ *
+ * 이 파일은 import 가 없다(tests/practice.test.cjs 가 그대로 실행한다).
+ */
+
+export type ApprovalPath = "school" | "office" | "system" | "mixed" | "unknown";
+
+export interface PracticeStep {
+  n: number;
+  /** 누가 — 신청자 · 행정실 · 학교장 · 교육청 (원문에 없으면 빈 문자열) */
+  actor: string;
+  /** 무엇을 */
+  action: string;
+  /** 어느 시스템에서 (원문에 없으면 빈 문자열) */
+  system: string;
+  note: string;
+}
+
+export interface PracticeDoc {
+  name: string;
+  /** 붙임·서식 번호 (예: "붙임3") */
+  form: string;
+  /** 항상 | 해당 시 | 지급 후 */
+  when: string;
+}
+
+export interface PracticeSeason {
+  vacation: string;
+  semesterStart: string;
+  note: string;
+}
+
+export interface PracticeSystem {
+  system: string;
+  /** 원문에 적힌 메뉴 경로 — "복무 > 휴가신청" */
+  path: string;
+  note: string;
+}
+
+export interface PracticeBasis {
+  /** 원문 문장 그대로 (요약 아님, 200자 이내) */
+  quote: string;
+  /** 어느 첨부의 어느 부분인지 */
+  from: string;
+}
+
+export interface ProgramPractice {
+  approvalPath: ApprovalPath;
+  approvalNote: string;
+  steps: PracticeStep[];
+  docs: PracticeDoc[];
+  season: PracticeSeason | null;
+  systems: PracticeSystem[];
+  basis: PracticeBasis[];
+  confidence: "high" | "low";
+}
+
+/** 결재선 배지 문구 — approvalPath 를 사람이 읽는 말로 */
+export const APPROVAL_LABEL: Record<ApprovalPath, string> = {
+  school: "기관 안에서 결재해요",
+  office: "교육청으로 올라가요",
+  system: "시스템에서 직접",
+  mixed: "학교 결재 + 교육청 제출",
+  unknown: "절차 확인 필요",
+};
+
+const LIMITS = { steps: 8, docs: 8, systems: 3, basis: 3, action: 120, note: 200, quote: 200 };
+
+const APPROVAL_PATHS: ApprovalPath[] = ["school", "office", "system", "mixed", "unknown"];
+
+/** 태그·엔티티를 걷어내고 한 줄로. 길면 자른다 */
+function line(raw: unknown, max: number): string {
+  if (typeof raw !== "string") return "";
+  const text = raw
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s*\n+\s*/g, " ")
+    .trim();
+  if (!text) return "";
+  return text.length > max ? `${text.slice(0, max - 1).trim()}…` : text;
+}
+
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+function parseSteps(raw: unknown): PracticeStep[] {
+  const out: (PracticeStep | null)[] = arr(raw).map((x, i) => {
+    if (typeof x === "string") {
+      const action = line(x, LIMITS.action);
+      return action ? { n: i + 1, actor: "", action, system: "", note: "" } : null;
+    }
+    const o = obj(x);
+    const action = line(o.action ?? o.text ?? o.step, LIMITS.action);
+    if (!action) return null;
+    const n = typeof o.n === "number" && Number.isFinite(o.n) && o.n > 0 ? Math.floor(o.n) : i + 1;
+    return {
+      n,
+      actor: line(o.actor, 20),
+      action,
+      system: line(o.system, 20),
+      note: line(o.note, LIMITS.note),
+    };
+  });
+  return out.filter((s): s is PracticeStep => !!s).slice(0, LIMITS.steps);
+}
+
+function parseDocs(raw: unknown): PracticeDoc[] {
+  const out: (PracticeDoc | null)[] = arr(raw).map((x) => {
+    if (typeof x === "string") {
+      const name = line(x, 80);
+      return name ? { name, form: "", when: "" } : null;
+    }
+    const o = obj(x);
+    const name = line(o.name ?? o.doc ?? o.title, 80);
+    if (!name) return null;
+    return { name, form: line(o.form, 20), when: line(o.when, 12) };
+  });
+  return out.filter((d): d is PracticeDoc => !!d).slice(0, LIMITS.docs);
+}
+
+function parseSeason(raw: unknown): PracticeSeason | null {
+  const o = obj(raw);
+  const vacation = line(o.vacation, 20);
+  const semesterStart = line(o.semesterStart ?? o.semester_start, 20);
+  const note = line(o.note, LIMITS.note);
+  if (!vacation && !semesterStart && !note) return null;
+  return { vacation, semesterStart, note };
+}
+
+function parseSystems(raw: unknown): PracticeSystem[] {
+  const out: (PracticeSystem | null)[] = arr(raw).map((x) => {
+    const o = obj(x);
+    const system = line(o.system, 20);
+    // 메뉴 경로가 원문에 없으면 "시스템"만 남기지 않는다 — 추측한 경로처럼 읽힌다
+    const path = line(o.path, 80);
+    const note = line(o.note, LIMITS.note);
+    if (!system || (!path && !note)) return null;
+    return { system, path, note };
+  });
+  return out.filter((s): s is PracticeSystem => !!s).slice(0, LIMITS.systems);
+}
+
+function parseBasis(raw: unknown): PracticeBasis[] {
+  const out: (PracticeBasis | null)[] = arr(raw).map((x) => {
+    const o = obj(x);
+    const quote = line(o.quote, LIMITS.quote);
+    if (!quote) return null;
+    return { quote, from: line(o.from, 80) };
+  });
+  return out.filter((b): b is PracticeBasis => !!b).slice(0, LIMITS.basis);
+}
+
+/**
+ * guide.practice → 화면용. 그릴 것이 없거나 confidence 가 none 이면 null.
+ * 화면이 블록을 숨기는 판단은 이 함수 하나로 끝낸다.
+ */
+export function parsePractice(raw: unknown): ProgramPractice | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const g = raw as Record<string, unknown>;
+  // high 만 근거가 충분하다는 뜻이고, none 만 블록을 숨긴다. 그 밖의 값(옛 데이터·오타)은 low 로 보되
+  //   "원문에 일부만 적혀 있어요" 안내를 달아 확인을 권한다 — 모르는 값을 none 으로 삼켜 카드를 통째로 숨기지 않는다.
+  const confidence: "high" | "low" = g.confidence === "high" ? "high" : "low";
+  if (g.confidence === "none") return null;
+
+  const rawPath = typeof g.approvalPath === "string" ? (g.approvalPath as ApprovalPath) : "unknown";
+  const approvalPath: ApprovalPath = APPROVAL_PATHS.includes(rawPath) ? rawPath : "unknown";
+  const approvalNote = line(g.approvalNote, LIMITS.note);
+  const steps = parseSteps(g.steps);
+  const docs = parseDocs(g.docs);
+  const season = parseSeason(g.season);
+  const systems = parseSystems(g.neis ?? g.systems);
+  const basis = parseBasis(g.basis);
+
+  // 절차를 하나도 못 보여 주면 이 블록은 빈 껍데기다 — 근거만 있는 카드는 그리지 않는다
+  if (!approvalNote && !steps.length && !docs.length && !season && !systems.length) return null;
+
+  return {
+    approvalPath: approvalNote || steps.length ? approvalPath : "unknown",
+    approvalNote,
+    steps,
+    docs,
+    season,
+    systems,
+    basis,
+    confidence,
+  };
+}
