@@ -50,8 +50,8 @@ assert.equal(R.isMissingColumn({ code: '42501', message: 'permission denied' }, 
 assert.equal(R.isMissingColumn(null, 'source_type'), false);
 
 // ── 카드의 "후기 쓰기" 링크 → 게시판 작성 폼 ─────────────────
-const uuid = '85c2a3d0-7a30-47e4-a002-a0440db027c3';
-const intent = R.parseWriteIntent(`?write=1&program_id=${uuid}&name=%EC%B2%AD%EB%85%84%20%EC%9B%94%EC%84%B8`);
+const uuid = 'cbe_welfare:1569968';
+const intent = R.parseWriteIntent(`?write=1&program_id=cbe_welfare%3A1569968&name=%EC%B2%AD%EB%85%84%20%EC%9B%94%EC%84%B8`);
 assert.equal(intent.write, true);
 assert.equal(intent.programId, uuid);
 assert.equal(intent.programName, '청년 월세');
