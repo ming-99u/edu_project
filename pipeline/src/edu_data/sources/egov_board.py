@@ -67,6 +67,7 @@ class ListEntry:
     posted_at: str | None = None
     author: str = ""
     views: int = 0
+    note: str = ""
 
 
 @dataclass
@@ -333,8 +334,16 @@ class EgovBoard:
                 if self.source.title_keywords and not any(word in entry.title for word in self.source.title_keywords):
                     continue
                 seen.add(entry.ntt_sn)
-                detail = self.detail(entry.ntt_sn) if with_detail else Detail()
+                detail = Detail()
+                if with_detail:
+                    try:
+                        detail = self.detail(entry.ntt_sn)
+                    except Exception as error:  # noqa: BLE001 - 한 글의 상세가 막혀도 목록은 살린다
+                        detail = Detail()
+                        entry.note = f"상세 실패: {type(error).__name__}"
                 program = self.to_program(entry, detail)
+                if detail.title == "" and entry.note:
+                    program.extra["detail_warning"] = entry.note
                 out.append(program)
                 if progress:
                     progress(program, {"name": program.name, "chars": len(program.attachment_text)})
