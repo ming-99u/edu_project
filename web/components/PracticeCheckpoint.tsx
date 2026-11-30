@@ -16,7 +16,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { APPROVAL_LABEL, type ProgramPractice } from "@/lib/practice";
-import type { ProgramGuide } from "@/lib/program-guide";
 
 interface Props {
   practice: ProgramPractice;
@@ -161,9 +160,4 @@ export default function PracticeCheckpoint({ practice, color, source }: Props) {
       </Card>
     </section>
   );
-}
-
-/** 화면에서 쓸 practice 가 있는지 — 상세 페이지가 목차 항목을 넣을지 판단할 때 쓴다 */
-export function hasPractice(guide?: ProgramGuide | null): boolean {
-  return !!guide?.practice;
 }

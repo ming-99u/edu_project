@@ -63,15 +63,6 @@ export function floatingEvents(events: SeasonEvent[]): SeasonEntry[] {
   return events.flatMap(expand).filter((entry) => entry.lunar || entry.yearRound);
 }
 
-/** 오늘 이후 가장 가까운 일정 — 홈 "이번 달 챙길 것" 위젯용 */
-export function nextInMonth(events: SeasonEvent[], now: Date, limit = 3): SeasonEntry[] {
-  const month = now.getMonth() + 1;
-  const day = now.getDate();
-  return eventsInMonth(events, month)
-    .filter((entry) => entry.day !== null && entry.day >= day)
-    .slice(0, limit);
-}
-
 /** "1월 1일" / "1월 중" / "음력 설날" / "연중" — 날짜를 지어내지 않는 표기 */
 export function whenLabel(entry: SeasonEntry): string {
   if (entry.lunar) return `음력 ${entry.event.timing.kind === "lunar" ? entry.event.timing.name : ""}`.trim();

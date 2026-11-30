@@ -13,7 +13,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { useState } from "react";
 import AdGate from "@/components/AdGate";
-import { SEASON_CATEGORIES, type SeasonCategory, type SeasonEvent } from "@/data/season-events";
+import { SEASON_CATEGORIES, type SeasonCategory } from "@/data/season-events";
 import { whenLabel, type SeasonEntry } from "@/lib/season";
 
 interface Props {
@@ -151,5 +151,3 @@ export default function TimelineBoard({ entries, today }: Props) {
     </div>
   );
 }
-
-export type { SeasonEvent };
