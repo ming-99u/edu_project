@@ -60,9 +60,8 @@ export default function DeleteAccount() {
       </Text>
       <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-[var(--text-muted)]">
         <li>계정 정보 (이메일·이름·로그인 연결)</li>
-        <li>맞춤 조건 (나이·지역·가구원 수·소득·해당 조건)</li>
-        <li>찜한 지원과 알림 설정, 알림 보낸 기록</li>
-        <li>브라우저 알림 구독, AI 이용 기록</li>
+        <li>찜한 자료</li>
+        <li>작성한 후기·댓글 (가운데 글자를 가린 표시 이름으로 남아 있음)</li>
       </ul>
       <Text as="p" display="block" size="sm" color="secondary" className="mt-3">
         소셜 계정으로 가입했다면 그 서비스의 &lsquo;연결된 앱&rsquo;에서도 연결을 끊을 수 있어요. 자세한 내용은{" "}

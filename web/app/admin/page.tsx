@@ -141,7 +141,7 @@ export default async function AdminHome() {
               <ul className="space-y-1.5 text-[14px] text-[var(--text-muted)]">
                 <li className="flex justify-between"><span>회원</span><span className="font-semibold text-[var(--text)]">{o.members.total}</span></li>
                 <li className="flex justify-between"><span>찜한 회원</span><span className="font-semibold text-[var(--text)]">{o.members.withProfile}</span></li>
-                <li className="flex justify-between"><span>이메일 알림 켬</span><span className="font-semibold text-[var(--text)]">{o.members.emailNotify}</span></li>
+                <li className="flex justify-between"><span>이메일 수신 동의</span><span className="font-semibold text-[var(--text)]">{o.members.emailNotify}</span></li>
                 <li className="flex justify-between border-t border-[var(--border)] pt-1.5">
                   <span>2차 가공 규칙</span>
                   <Link href="/admin/rules" className="font-mono font-semibold text-[var(--accent-dark)] underline underline-offset-2">
