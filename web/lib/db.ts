@@ -104,12 +104,12 @@ export interface ProgramRecord {
     본문HTML?: string;
     발행상태?: string;
   };
-  /** 공개된 회원 후기·꿀팁 수 — 목록 카드의 `후기 N` 배지 (0 이면 배지를 숨긴다) */
+  /** 공개된 회원 실무 팁 수 — 목록 카드의 `실무 팁 N` 배지 (0 이면 배지를 숨긴다) */
   reviewCount?: number;
 }
 
 /**
- * 카드 목록에 회원 후기 수를 붙인다 — 지원사업 id 를 모아 **한 번** 센다(lib/community.ts).
+ * 카드 목록에 회원 실무 팁 수를 붙인다 — 지원사업 id 를 모아 **한 번** 센다(lib/community.ts).
  * 집계가 실패해도 목록은 그대로 돌려준다 (배지만 빠지고 화면은 뜬다).
  */
 async function withReviewCounts<T extends { id: string }>(records: T[]): Promise<T[]> {

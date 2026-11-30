@@ -13,6 +13,10 @@ from typing import Any
 # 첨부 본문에서 뽑은 텍스트의 저장 길이 한도 — 스냅샷·DB 가 커지지 않게
 MAX_ATTACHMENT_CHARS = 8_000
 
+# 실무 절차(결재선·①②③·⇨ 주변)만 이어 붙인 텍스트의 한도.
+# 8,000자 상한이 결재선·청구 절차를 잘라내서(충북 운영계획은 18,065자) 따로 담는다.
+MAX_PRACTICE_CHARS = 3_000
+
 
 @dataclass
 class NormalizedProgram:
@@ -43,6 +47,8 @@ class NormalizedProgram:
     attachments: list[dict[str, str]] = field(default_factory=list)
     # 첨부에서 뽑은 본문 텍스트와 추출 정보(형식·방법·글자수·주의)
     attachment_text: str = ""
+    # 첨부 전문(최대 40,000자)에서 절차 표시(①~⑳·⇨·라벨) 주변만 잘라 이어 붙인 텍스트 — 실무 체크포인트 재료
+    practice_text: str = ""
     attachment_meta: list[dict[str, Any]] = field(default_factory=list)
     updated_at: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
@@ -58,6 +64,8 @@ class NormalizedProgram:
         data["attachment_hash"] = self.attachment_hash()
         if len(data.get("attachment_text") or "") > MAX_ATTACHMENT_CHARS:
             data["attachment_text"] = data["attachment_text"][:MAX_ATTACHMENT_CHARS].rstrip() + "…"
+        if len(data.get("practice_text") or "") > MAX_PRACTICE_CHARS:
+            data["practice_text"] = data["practice_text"][:MAX_PRACTICE_CHARS].rstrip() + "…"
         return data
 
     def attachment_hash(self) -> str:

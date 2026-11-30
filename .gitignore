@@ -11,6 +11,9 @@
 
 # Node / Next.js
 node_modules/
+# 로컬 빌드에서 다른 체크아웃의 node_modules 를 가리키는 심볼릭 링크.
+# `node_modules/` 는 디렉터리에만 걸려서 심볼릭 링크는 걸리지 않는다 — 2026-11-30 에 한 번 커밋됐다.
+web/node_modules
 web/.next/
 web/.next-preview/
 web/.next-build/

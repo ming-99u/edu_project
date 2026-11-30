@@ -66,7 +66,7 @@ export const CONTACT_BOARD_HREF = "/community?category=suggestion";
  *
  * 예전에는 `NEXT_PUBLIC_CONTACT_EMAIL` 이 비어 있으면 "이메일 주소는 준비 중" 이라고만 적어 두었다.
  * 주소가 없는데 그 자리를 비워 두니 무엇을 하라는 것인지 알 수 없었고, 개인정보 보호책임자 연락처 자리에는
- * 연락할 곳이 아예 없는 셈이었다. 이제 문의·오류 제보는 `회원 후기·건의` 게시판의 **건의·제보**로 받는다
+ * 연락할 곳이 아예 없는 셈이었다. 이제 문의·오류 제보는 `실무 팁·건의` 게시판의 **건의·제보**로 받는다
  * (글쓰기는 로그인한 회원만). 운영자 이메일을 나중에 환경변수로 넣으면 그 주소도 함께 보여 준다.
  */
 export function ContactChannel({ email, label = "건의·제보 게시판" }: { email: string; label?: string }) {

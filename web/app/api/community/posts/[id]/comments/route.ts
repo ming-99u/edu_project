@@ -1,6 +1,6 @@
 /**
  * 글의 댓글·답글 API
- *   GET                        → { comments }        후기·꿀팁은 누구나, 건의·제보는 작성자·운영자만(403)
+ *   GET                        → { comments }        실무 팁은 누구나, 건의·제보는 작성자·운영자만(403)
  *   POST  { content, parentId? } → { id }   (답글은 한 단계까지만)  로그인 회원 + 글을 볼 수 있는 사람만
  *   DELETE ?commentId=...      → { ok }     내 댓글만
  */

@@ -6,8 +6,8 @@
  *
  *   함정      programs.pitfalls → guide.mistakes (2차 가공이 쓴 "이런 점을 많이 놓쳐요")
  *   기준 변경  programs.year_changes → guide.year_changes
- *   자가진단   self_check_items → guide.checklist (예/아니오 질문) → elig_* 요건 → target bullet
- *   서류      checklist_docs → guide.documents → 원문(대상·요약)에 적힌 서류 이름
+ *   자가진단   self_check_items → guide.checklist (예/아니오 질문) → target bullet
+ *   서류      checklist_docs → guide.documents → 원문(대상·요약)에 적힌 교직원 서류 이름
  *
  * 이 파일은 DB·Next 를 모르는 순수 함수만 둔다 (node 테스트가 typescript 로 그대로 돌린다).
  */
@@ -28,22 +28,6 @@ export interface YearChange {
 export interface SelfCheckItem {
   question: string;
   hint?: string;
-}
-
-/** 계산기 결과 아래에 붙는 지원사업 카드 한 건 (lib/calc-next-steps.ts 가 DB 에서 채운다) */
-export interface CalcNextStep {
-  slug: string;
-  name: string;
-  category: string;
-  /** 지원 내용 한 줄 (없으면 빈 문자열) */
-  amount: string;
-  /** "11월 20일까지" 같은 신청 기간 문구 */
-  deadlineText: string;
-  /** D-13 / 오늘 마감 / 상시 / 마감 */
-  dday: string;
-  closed: boolean;
-  /** 핵심 준비서류 (최대 3) — 공고의 서류 칸이 없으면 빈 배열 */
-  docs: string[];
 }
 
 export interface DetailBlocks {
@@ -159,22 +143,21 @@ export function parseDocs(raw: unknown): string[] {
 
 /** 원문(대상·요약)에 실제로 적힌 서류 이름만 골라 낸다 — 짐작으로 "신분증" 같은 말을 붙이지 않는다 */
 const DOC_WORDS: { re: RegExp; label: string }[] = [
+  { re: /재직증명서/, label: "재직증명서" },
+  { re: /경력증명서/, label: "경력증명서" },
+  { re: /신분증/, label: "신분증" },
+  { re: /통장\s*사본|예금\s*계좌/, label: "통장 사본" },
+  { re: /신청서/, label: "신청서" },
+  { re: /복무\s*상황부/, label: "복무상황부" },
+  { re: /진단서/, label: "진단서" },
+  { re: /가족관계증명서/, label: "가족관계증명서" },
   { re: /주민등록등본/, label: "주민등록등본" },
   { re: /주민등록초본/, label: "주민등록초본" },
-  { re: /가족관계증명서/, label: "가족관계증명서" },
-  { re: /혼인관계증명서/, label: "혼인관계증명서" },
-  { re: /건강보험\s*자격득실확인서/, label: "건강보험 자격득실확인서" },
-  { re: /소득증(?:명|빙)서?/, label: "소득증명서" },
-  { re: /재산세\s*(?:납부)?증명서/, label: "재산세 증명서" },
-  { re: /재학증명서/, label: "재학증명서" },
-  { re: /졸업증명서/, label: "졸업증명서" },
-  { re: /임대차\s*계약서/, label: "임대차 계약서" },
-  { re: /사업자등록증/, label: "사업자등록증" },
-  { re: /납세증명서/, label: "납세증명서" },
-  { re: /장애인\s*(?:증명서|등록증|복지카드)/, label: "장애인 증명서" },
-  { re: /통장\s*사본/, label: "통장 사본" },
-  { re: /신분증/, label: "신분증" },
-  { re: /신청서/, label: "신청서" },
+  { re: /건강\s*보험\s*납부\s*확인서/, label: "건강보험 납부확인서" },
+  { re: /연수\s*이수증|수료증/, label: "연수 이수증" },
+  { re: /자격증\s*사본/, label: "자격증 사본" },
+  { re: /임용\s*관련\s*서류/, label: "임용 관련 서류" },
+  { re: /붙임\s*\d/, label: "붙임 서식" },
 ];
 
 export function extractDocHints(text: string | null | undefined, limit = LIMITS.docs): string[] {
@@ -184,72 +167,7 @@ export function extractDocHints(text: string | null | undefined, limit = LIMITS.
   return [...new Set(found)].slice(0, limit);
 }
 
-// ── 자격 요건(elig_*) → 예/아니오 문항 ──────────────────────
-// 2차 가공이 원문에서 뽑아 둔 구조화 값만 쓴다 (추측 금지). 없으면 target bullet 로 내려간다.
-
-const CONDITION_LABEL: Record<string, string> = {
-  noHome: "무주택",
-  pregnant: "임신·출산",
-  singleParent: "한부모",
-  multiChild: "다자녀",
-  disabled: "장애",
-  newlywed: "신혼부부",
-  student: "재학생",
-  worker: "재직 중",
-  jobSeeker: "구직 중",
-  startup: "창업 준비·초기",
-  senior: "만 65세 이상",
-  veteran: "국가보훈대상자",
-  multicultural: "다문화·북한이탈주민",
-  basicRecipient: "기초생활수급자",
-  nearPoor: "차상위계층",
-  foreigner: "외국인·귀화자",
-  business: "기업·사업자",
-};
-
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
-export interface EligibilityLike {
-  elig_age_min?: unknown;
-  elig_age_max?: unknown;
-  elig_income_max?: unknown;
-  elig_household_min?: unknown;
-  elig_household_max?: unknown;
-  elig_regions?: unknown;
-  elig_requires?: unknown;
-}
-
-export function selfChecksFromEligibility(row: EligibilityLike, limit = LIMITS.selfChecks): SelfCheckItem[] {
-  const out: SelfCheckItem[] = [];
-  const ageMin = num(row.elig_age_min);
-  const ageMax = num(row.elig_age_max);
-  if (ageMin !== null && ageMax !== null) out.push({ question: `만 ${ageMin}~${ageMax}세인가요?` });
-  else if (ageMin !== null) out.push({ question: `만 ${ageMin}세 이상인가요?` });
-  else if (ageMax !== null) out.push({ question: `만 ${ageMax}세 이하인가요?` });
-
-  const regions = asArray(row.elig_regions).filter((r): r is string => typeof r === "string" && !!r.trim());
-  if (regions.length) {
-    const shown = regions.slice(0, 3).join("·");
-    out.push({ question: `${shown}${regions.length > 3 ? " 등" : ""}에 살고 있나요?` });
-  }
-
-  const requires = asArray(row.elig_requires)
-    .map((c) => (typeof c === "string" ? CONDITION_LABEL[c] ?? c : ""))
-    .filter(Boolean);
-  for (const label of requires) out.push({ question: `${label}에 해당하나요?` });
-
-  const incomeMax = num(row.elig_income_max);
-  if (incomeMax !== null && incomeMax > 0) {
-    out.push({ question: `가구 소득이 기준 중위소득 ${incomeMax}% 이하인가요?` });
-  }
-  const hMin = num(row.elig_household_min);
-  const hMax = num(row.elig_household_max);
-  if (hMin !== null && hMax !== null) out.push({ question: `가구원이 ${hMin}~${hMax}명인가요?` });
-  else if (hMin !== null && hMin > 1) out.push({ question: `가구원이 ${hMin}명 이상인가요?` });
-  else if (hMax !== null && hMax < 10) out.push({ question: `가구원이 ${hMax}명 이하인가요?` });
-
-  return out.slice(0, limit);
-}
+// ── 대상 문장·체크리스트 → 예/아니오 문항 ─────────────────────
 
 const BULLET = /^\s*(?:[-•▪◦·*]|\d+[.)]|[①-⑳])\s*/;
 
@@ -347,7 +265,7 @@ export interface GuideLike {
   checklist_docs?: unknown;
 }
 
-export interface DetailSource extends EligibilityLike {
+export interface DetailSource {
   pitfalls?: unknown;
   year_changes?: unknown;
   self_check_items?: unknown;
@@ -370,19 +288,18 @@ export function resolveDetailBlocks(row: DetailSource, guide?: GuideLike | null)
     ? parseYearChanges(row.year_changes)
     : parseYearChanges(guide?.year_changes);
 
+  // 교직원 자료(지침·운영계획)에는 복지형 elig_* 요건(무주택·임신·다자녀…)이 거의 없다 —
+  // 그 자가진단은 2026-11-30 에 걷고, 원문의 대상 문장과 guide.checklist 만 쓴다.
   const dbSelfChecks = parseSelfChecks(row.self_check_items);
   const guideSelfChecks = parseSelfChecks(guide?.checklist);
-  const eligSelfChecks = selfChecksFromEligibility(row);
   const targetSelfChecks = selfChecksFromTarget(row.target);
   const selfChecks = dbSelfChecks.length
     ? dbSelfChecks
     : guideSelfChecks.length >= 2
       ? guideSelfChecks
-      : eligSelfChecks.length >= 2
-        ? eligSelfChecks
-        : targetSelfChecks.length >= 2
-          ? targetSelfChecks
-          : [];
+      : targetSelfChecks.length >= 2
+        ? targetSelfChecks
+        : [];
   // guide.checklist 는 "이 중 하나(any)" 사업에서도 문항 자체는 그대로 쓴다
   const selfCheckMode: "all" | "any" =
     !dbSelfChecks.length && guideSelfChecks.length >= 2 && guide?.checklistMode === "any" ? "any" : "all";

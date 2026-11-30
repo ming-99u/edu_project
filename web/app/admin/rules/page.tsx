@@ -1,6 +1,6 @@
 /**
  * 운영자 화면 — 2차 가공 규칙 편집 (/admin/rules)
- * 규칙은 Supabase refine_rules 에 있고, gov-data MCP 와 이 화면이 같은 행을 읽고 쓴다.
+ * 규칙은 Supabase refine_rules 에 있고, 파이프라인(pipeline/src/edu_data)과 이 화면이 같은 행을 읽고 쓴다.
  * 색인·광고 없음 (lib/ad-policy.ts 의 /admin 규칙, robots noindex).
  */
 import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
@@ -36,8 +36,8 @@ export default async function AdminRulesPage() {
       <header className="mb-6">
         <Heading level={1}>2차 가공 규칙</Heading>
         <Text as="p" display="block" color="secondary" className="mt-2 max-w-3xl">
-          gov-data MCP 와 리필 작업이 이 규칙을 매 호출마다 새로 읽어요. 저장하면 바로 다음 가공부터 적용되고, 이전 버전은 이력으로 남아 되돌릴 수 있어요.
-          저장소의 <code>docs/refine-rules.md</code> 는 참고 사본이라 여기서 바꾼 내용이 자동으로 들어가지 않아요.
+          2차 가공(pipeline)이 이 규칙을 매 호출마다 새로 읽어요. 저장하면 바로 다음 가공부터 적용되고, 이전 버전은 이력으로 남아 되돌릴 수 있어요.
+          화면 문구·표로 만든 값은 저장소의 파이프라인 코드(<code>pipeline/src/edu_data/refine.py</code>)가 기준이라, 여기서 바꾼 내용이 자동으로 들어가지 않아요.
         </Text>
         <Text as="p" display="block" color="secondary" className="mt-1">로그인: {admin}</Text>
       </header>

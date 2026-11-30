@@ -60,7 +60,7 @@ export default function PrivacyPage() {
               <TableCell>찜 목록 보관</TableCell>
             </TableRow>
             <TableRow>
-              <TableCell>후기·건의 쓰기</TableCell>
+              <TableCell>실무 팁·건의 쓰기</TableCell>
               <TableCell>(필수) 작성한 글·댓글, 작성자 표시 이름(가운데 글자를 가린 형태)</TableCell>
               <TableCell>게시판 표시, 작성자 본인 확인(수정·삭제)</TableCell>
             </TableRow>
@@ -249,7 +249,7 @@ export default function PrivacyPage() {
       <ul>
         <li>책임자: {OPERATOR.name}</li>
         <li>
-          연락처: <Link href={CONTACT_BOARD_HREF}>회원 후기·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>
+          연락처: <Link href={CONTACT_BOARD_HREF}>실무 팁·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>
           {OPERATOR.email ? (
             <>
               {" · "}

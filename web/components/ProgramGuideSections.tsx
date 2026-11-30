@@ -130,45 +130,6 @@ export default function ProgramGuideSections({
         </Card></section>
       )}
 
-      {/* 후기에서 확인한 실무 정보 — 공식 원문과 섞이지 않게 칸을 따로 둔다(출처 사이트·원문 링크는 화면에 내지 않는다) */}
-      {guide.tips && (
-        <section><Card elevation="low" padding={6}>
-          <SectionHeading color={color} id="tips">신청해 본 분들이 알려 준 점</SectionHeading>
-          <ul className="space-y-2.5 text-sm leading-relaxed text-[var(--text)]">
-            {guide.tips.map((t) => (
-              <li key={t.text} className="flex gap-2">
-                <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                <span>{t.text}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-[13px] leading-relaxed text-[var(--text-subtle)]">
-            신청해 본 분들이 알려 준 경험이에요. 지역이나 시기에 따라 다를 수 있으니 신청 전에 담당 기관에 확인해 주세요.
-          </p>
-        </Card></section>
-      )}
-
-      {/* 사이트 회원 후기에서 확인한 점 — 네이버 후기와 칸을 나누고, 바로 아래 회원 후기 칸으로 보낸다 */}
-      {guide.siteTips && (
-        <section><Card variant="blue" padding={6}>
-          <SectionHeading color={color}>회원 후기에서 확인한 점</SectionHeading>
-          <ul className="space-y-2.5 text-sm leading-relaxed text-[var(--text)]">
-            {guide.siteTips.map((t) => (
-              <li key={t} className="flex gap-2">
-                <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                <span>{t}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-[13px] leading-relaxed text-[var(--text-subtle)]">
-            이 사이트 회원이 직접 신청하고 남긴 후기에서 정리했어요.{" "}
-            <a href="#community" className="font-semibold text-[var(--accent-dark)] underline underline-offset-2">
-              회원 후기 전체 보기 →
-            </a>
-          </p>
-        </Card></section>
-      )}
-
       {/* 함정·탈락 사유 — programs.pitfalls 가 있으면 그걸, 없으면 guide.mistakes 를 같은 모양으로 */}
       {interactivePitfalls && detail ? (
         <PitfallsBlock pitfalls={detail.pitfalls} source={detail.pitfallsSource} color={color} />

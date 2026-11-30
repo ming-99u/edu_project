@@ -30,7 +30,7 @@ export default function TermsPage() {
       <ol>
         <li>교육청이 공개한 교직원 복지·복무·수당 자료를 정리해 보여 주는 서비스</li>
         <li>교육청이 공개한 교직원 복지·복무·수당 자료를 분야·교육청별로 정리한 목록</li>
-        <li>회원이 남긴 후기·꿀팁과 건의·제보 게시판</li>
+        <li>회원이 남긴 실무 팁·공유와 건의·제보 게시판</li>
       </ol>
 
       <h2>제3조 (정보의 성격과 한계)</h2>
@@ -56,7 +56,7 @@ export default function TermsPage() {
         </li>
         <li>
           <strong>만 14세 이상만 가입할 수 있어요.</strong> 가입할 때 이용약관·개인정보 수집·이용과 함께 개인정보 국외 이전에 동의해야
-          하고, 후기·건의 작성은 로그인한 회원만 할 수 있어요.
+          하고, 실무 팁·건의 작성은 로그인한 회원만 할 수 있어요.
         </li>
         <li>회원은 본인 정보로 가입해야 하고, 계정을 다른 사람에게 넘기거나 빌려주면 안 돼요.</li>
         <li>
@@ -101,7 +101,7 @@ export default function TermsPage() {
       <h2>제10조 (분쟁 해결)</h2>
       <p>
         서비스 이용으로 분쟁이 생기면 먼저{" "}
-        <Link href={CONTACT_BOARD_HREF}>회원 후기·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>에 남겨 주세요.
+        <Link href={CONTACT_BOARD_HREF}>실무 팁·건의 게시판의 &lsquo;건의·제보&rsquo;</Link>에 남겨 주세요.
         {OPERATOR.email ? (
           <>
             {" "}이메일(<a href={`mailto:${OPERATOR.email}`}>{OPERATOR.email}</a>)로도 받아요.

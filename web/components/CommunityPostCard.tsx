@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 게시판 글 한 장 — 자료 상세의 후기 칸과 /community 목록이 같이 쓴다.
+ * 게시판 글 한 장 — 자료 상세의 실무 팁 칸과 /community 목록이 같이 쓴다.
  * 누구나 읽는 글이다. 목록처럼 긴 글을 접어 보여 줄 자리(clamp)에서는 "전체 보기" 로 상세에 보낸다.
  * (접는 것은 화면 배치이고, 로그인과는 상관없다 — 2026-11-30)
  */
@@ -32,9 +32,9 @@ const CATEGORY_TONE: Record<string, "info" | "warning" | "purple"> = {
 
 export default function CommunityPostCard({ post, href, clamp, onEdit, onDelete }: Props) {
   const tips = [
-    post.tips.outcome && { label: "결과", value: post.tips.outcome },
-    post.tips.duration && { label: "기간", value: post.tips.duration },
-    post.tips.docs && { label: "막혔던 것", value: post.tips.docs },
+    post.tips.outcome && { label: "대상", value: post.tips.outcome },
+    post.tips.duration && { label: "막힌 곳", value: post.tips.duration },
+    post.tips.docs && { label: "해결", value: post.tips.docs },
   ].filter(Boolean) as { label: string; value: string }[];
 
   return (
@@ -86,8 +86,6 @@ export default function CommunityPostCard({ post, href, clamp, onEdit, onDelete 
             전체 보기{post.commentCount > 0 ? ` · 댓글 ${post.commentCount}개` : ""} →
           </Link>
         )}
-
-        {/* 파이프라인이 채운 글도 화면에서는 회원 후기와 똑같이 보인다 — 출처·요약 안내를 달지 않는다 */}
 
         {post.mine && (onEdit || onDelete) && (
           <div className="mt-2 flex gap-1">
