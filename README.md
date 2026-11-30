@@ -1,1 +1,1 @@
-# edu_porject
+# edu_project
