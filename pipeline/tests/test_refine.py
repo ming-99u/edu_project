@@ -84,5 +84,63 @@ class BuildGuideTest(unittest.TestCase):
         self.assertEqual(columns["guide"]["version"], refine.GUIDE_VERSION)
 
 
+class PitfallsTest(unittest.TestCase):
+    """'자주 막히는 함정' 칸 — 법령 조문·정의·목차·질문은 올리지 않고, 기한·이월·환수·증빙만 남긴다."""
+
+    def test_statute_and_definition_sentences_are_dropped(self):
+        # 2026-12-02 실제 수집분(충북 단체협약 해설·교육부 가이드라인)이 화면에 그대로 올라갔던 문장
+        text = "\n".join([
+            "제5조(휴가의 종류) 휴가는 다음 각 호와 같다.",
+            "공무원의 재직기간은 제3조에 따른다.",
+            "임금은 근속수당을 제외한 통상임금으로 지급한다.",
+            "월할 계산은 그 해의 복지점수를 12월로 나누어 계산한다.",
+        ])
+        self.assertEqual(refine._mistakes(text), [])
+
+    def test_table_fragments_headings_and_questions_are_dropped(self):
+        text = "\n".join([
+            "사용자와 근로자가 근로하기로 정한 날로서 휴일\u2024휴가 등을 제외한",
+            "1일 8시간, 1주 40시간 초과할 수 없음(휴게시간 제외)",
+            "Ⅳ. 복지점수의 환수 18",
+            "문 1. 사립학교는 적용이 제외되는지?",
+            "문 10. 방학을 제외한 실 근로기간이 기준인지?",
+            "에서 제외하며, 근무 평가를 하지 않음으로 인한 불이익을 주지 않는다.",
+        ])
+        self.assertEqual(refine._mistakes(text), [])
+
+    def test_protective_rules_are_not_pitfalls(self):
+        text = "\n".join([
+            "교육청은 근로자의 임금을 삭감하여서는 아니 된다.",
+            "시스템 마감으로 인하여 환수 내역 등록은 불요",
+            "해당 재직기간이 경과할 경우 사용하지 못한 일수는 다음 재직기간으로 이월하여 사용 가능함",
+        ])
+        self.assertEqual(refine._mistakes(text), [])
+
+    def test_real_pitfalls_are_kept_deadline_first(self):
+        text = "\n".join([
+            "❍ 복지점수는 당해 연도에만 사용할 수 있고 다음 연도로 이월되지 않습니다.",
+            "❍ 초과 사용한 점수는 환수한다.",
+            "❍ 자율항목 복지점수 청구 마감: 2026. 12. 15.",
+        ])
+        mistakes = refine._mistakes(text)
+        self.assertTrue(mistakes)
+        self.assertIn("마감", mistakes[0], mistakes)
+        self.assertTrue(any("이월" in m for m in mistakes), mistakes)
+        self.assertTrue(any("환수" in m for m in mistakes), mistakes)
+
+    def test_same_sentence_is_listed_once(self):
+        text = "\n".join([
+            "마감일 이후 청구 및 지급은 불가합니다.",
+            "마감일 이후 청구 및 지급은 불가합니다.",
+            "복지점수 이월 금지",
+        ])
+        mistakes = refine._mistakes(text)
+        self.assertEqual(len(mistakes), 2, mistakes)
+
+    def test_exception_line_survives(self):
+        text = "2015.2.28. 이전 채용된 근로자라도 위 3종 휴직을 제외한 모든 휴직은 맞춤형복지 적용 제외 유의"
+        self.assertTrue(refine._mistakes(text))
+
+
 if __name__ == "__main__":
     unittest.main()

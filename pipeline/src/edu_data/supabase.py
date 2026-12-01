@@ -3,6 +3,7 @@
   * POST /rest/v1/rpc/edu_upsert_program   — 수집 결과 멱등 적재
   * POST /rest/v1/rpc/edu_apply_refined    — 2차 가공 결과 반영(refined_at 갱신)
   * GET  /rest/v1/edu_refine_queue         — 가공 대기열
+  * GET  /rest/v1/edu_programs             — 공개된 글의 지금 해설(정정할 때 옛 절차를 지키려고)
 
 키는 환경변수(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)로만 받고, 오류 메시지에도 넣지 않는다.
 """
@@ -96,3 +97,16 @@ class Supabase:
         query = urllib.parse.urlencode({"select": "*", "limit": str(max(1, limit))})
         rows = self._request("GET", f"edu_refine_queue?{query}")
         return rows if isinstance(rows, list) else []
+
+    def program_guide(self, program_id: str) -> dict[str, Any]:
+        """글 하나의 지금 해설·함정 — 공개된 글을 정정할 때 옛 절차를 지키려고 읽는다.
+
+        글 번호만 받아 guide·pitfalls 만 가져온다(attachment_text 같은 큰 칸은 읽지 않는다).
+        """
+        if not program_id:
+            return {}
+        query = urllib.parse.urlencode({"select": "id,guide,pitfalls", "id": f"eq.{program_id}", "limit": "1"})
+        rows = self._request("GET", f"edu_programs?{query}")
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+            return rows[0]
+        return {}
