@@ -77,7 +77,7 @@ RESEND_API_KEY=...                         # 비밀번호 재설정 메일(선�
 
 ## 4. Cloudflare Workers
 
-1. `web/wrangler.jsonc` 의 `name` 을 `edu-project` 로 바꿉니다 (이미 되어 있음).
+1. `web/wrangler.jsonc` 의 Worker 이름·R2 버킷 이름은 `edu-project`(`edu-project-inc-cache`)입니다. 복지모아 이름(`gov-project`)이 남아 있으면 배포가 운영 복지모아를 덮어쓰니 배포 전에 꼭 확인합니다.
 2. 도메인 `edu.mmiinngg.com` 을 Worker 에 연결합니다 (Cloudflare → Workers → Custom Domains).
 3. `docs/workflows/cloudflare-deploy.yml` 을 `.github/workflows/` 로 옮깁니다 (웹에서 복사).
 4. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
