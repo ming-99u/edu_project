@@ -115,5 +115,73 @@ class ApplyGateTest(unittest.TestCase):
         self.assertEqual(counts["rejected"], 0)
 
 
+class _FakeDb:
+    """edu_apply_refined / edu_upsert_program 의 반환 코드만 흡사하게 흉내낸다."""
+
+    def __init__(self, *, exists: dict[str, str] | None = None):
+        self.exists = exists or {}
+        self.upserts: list[dict] = []
+        self.applied: list[dict] = []
+
+    def upsert_program(self, payload):
+        self.upserts.append(payload)
+        self.exists[str(payload.get("id"))] = payload.get("content_hash") or ""
+        return "updated"
+
+    def apply_refined(self, payload):
+        row_hash = self.exists.get(str(payload.get("id")))
+        if row_hash is None:
+            return "missing"
+        if (payload.get("content_hash") or "") != row_hash:
+            return "stale"
+        # 본문이 맞으면 해설을 쓴다 — 다음 호출부터는 새 해시로 본다
+        self.exists[str(payload.get("id"))] = payload.get("content_hash") or ""
+        self.applied.append(payload)
+        return "applied"
+
+
+def _rejected_row(id_="cbe_labor:1581361", *, content_hash="new"):
+    guide = {"headline": "요약", "quick": {"where": "교육청 홈페이지"}, "practice": {"confidence": "none", "steps": []}}
+    return {"id": id_, "content_hash": content_hash, "attachment_hash": "a1", "guide": guide}
+
+
+class PublishedCorrectionTest(unittest.TestCase):
+    """이미 공개된 글은 검증에 떨어져도 해설(절차)을 정정하고, 새 글은 여전히 막는다."""
+
+    def test_published_row_gets_corrected_explanation(self):
+        db = _FakeDb(exists={"cbe_labor:1581361": "new"})
+        counts = pipeline.apply_refined([_rejected_row()], db)
+        self.assertEqual(counts["rejected"], 1)
+        self.assertEqual(counts["corrected"], 1)
+        self.assertEqual(counts["uploaded"], 0)
+        self.assertEqual(db.applied[0]["guide"]["practice"]["confidence"], "none")
+        # 해설만 쓴다 — 요약·서류·함정 칸은 payload 에 없다(DB 값이 유지된다)
+        self.assertNotIn("pitfalls", db.applied[0])
+        self.assertNotIn("attachment_summary", db.applied[0])
+        self.assertEqual(db.upserts, [])
+
+    def test_unknown_row_is_not_published(self):
+        db = _FakeDb()
+        counts = pipeline.apply_refined([_rejected_row("goegn_help:1413768")], db)
+        self.assertEqual(counts["rejected"], 1)
+        self.assertEqual(counts["corrected"], 0)
+        self.assertEqual(counts["uploaded"], 0)
+        self.assertEqual(db.upserts, [])
+        self.assertEqual(db.applied, [])
+
+    def test_changed_body_is_synced_then_corrected(self):
+        db = _FakeDb(exists={"goegn_help:1358668": "old"})
+        counts = pipeline.apply_refined([_rejected_row("goegn_help:1358668")], db)
+        self.assertEqual(counts["corrected"], 1)
+        self.assertEqual(len(db.upserts), 1)
+        self.assertEqual(db.applied[0]["guide"]["practice"]["confidence"], "none")
+
+    def test_dry_run_writes_nothing(self):
+        db = _FakeDb(exists={"cbe_labor:1581361": "new"})
+        counts = pipeline.apply_refined([_rejected_row()], db, dry_run=True)
+        self.assertEqual(counts["corrected"], 0)
+        self.assertEqual(db.applied, [])
+
+
 if __name__ == "__main__":
     unittest.main()

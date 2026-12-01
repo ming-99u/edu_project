@@ -255,13 +255,40 @@ def refined_payload(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def correction_payload(row: dict[str, Any]) -> dict[str, Any]:
+    """이미 공개된 글의 해설만 바로잡는 payload — 절차·해설(guide)만 바꾸고 요약·서류·함정 칸은 그대로 둔다."""
+    guide = dict(row.get("guide") or {})
+    guide.setdefault("attachment_hash", row.get("attachment_hash") or "")
+    return {
+        "id": row.get("id") or "",
+        "content_hash": row.get("content_hash") or "",
+        "attachment_hash": row.get("attachment_hash") or "",
+        "guide": guide,
+    }
+
+
 def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_run: bool = False) -> dict[str, int]:
-    counts = {"uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0, "rejected": 0}
+    counts = {"uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0, "rejected": 0, "corrected": 0}
     for row in rows:
-        # 검증을 통과하지 못한 해설은 DB 에 쓰지 않는다 — 사이트가 DB 를 읽으므로 여기서 막으면 공개도 막힌다.
-        # (이미 공개된 글은 DB 에 그대로 남는다 — 지우는 것이 아니라 새 글을 올리지 않는 것)
+        # 검증을 통과하지 못한 해설은 새 글로는 올리지 않는다 — 사이트가 DB 를 읽으므로 여기서 막으면 공개도 막힌다.
         if not quality.publishable(row.get("guide")):
             counts["rejected"] += 1
+            # 다만 이미 공개된 글은 옛 해설이 화면에 그대로 남는다. 새 기준에 못 미치더라도 해설(절차)은 정정한다.
+            # DB 에 없는 글은 'missing' 이 돌아와 아무 일도 일어나지 않으므로 새 글 공개 기준은 그대로다.
+            guide = row.get("guide") or {}
+            if not guide.get("practice") or db is None or dry_run:
+                continue
+            try:
+                result = db.apply_refined(correction_payload(row))
+                if result == "stale":
+                    # 본문이 바뀐 글 — 메타를 먼저 맞춘 뒤(guide 는 upsert 가 건드리지 않는다) 다시 해설을 쓴다
+                    db.upsert_program(upsert_payload(row))
+                    result = db.apply_refined(correction_payload(row))
+            except Exception:  # noqa: BLE001 - 호출부에서 요약해 보고한다
+                counts["errors"] += 1
+                continue
+            if result == "applied":
+                counts["corrected"] += 1
             continue
         if dry_run or db is None:
             counts["uploaded"] += 1
