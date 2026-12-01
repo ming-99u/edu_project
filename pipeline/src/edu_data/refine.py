@@ -305,6 +305,24 @@ _PRACTICE_LABELS = ("추진절차", "처리절차", "신청절차", "업무절�
 _FORM_NO = re.compile(r"(붙임\s*\d+(?:-\d+)?|서식\s*\d+|별지\s*제?\s*\d+\s*호?\s*서식)")
 _SYSTEM_IN_LINE = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)")
 _SYSTEM_PATH = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)\s*[>＞›]\s*([^|]{2,60})")
+# 절차가 아닌 줄을 걸러 내는 표식 — ①~⑳ 은 절차 번호로도 쓰이지만 법령 조문 번호로도 쓰인다.
+# 2026-12-02 실제 수집분: 부산 「장기재직휴가 운영지침」·충북 「단체협약 해설」의 ①②③ 은
+# 절차가 아니라 「지방공무원 복무규정」·협약 조문이라, 그대로 단계로 올리면 화면에
+# "1. 공무원의 재직기간은 …" 같은 법 조문이 '이 순서로 하세요' 로 보인다.
+_STATUTE_HINT = re.compile(r"제\s*\d+\s*(?:조|항|호)|각\s*호|「[^」]{2,30}」")
+# 단계로 볼 수 있는 낱말 — 신청·결재·제출처럼 '무엇을 하는지'가 있는 줄만 남긴다
+_ACTION_WORDS = (
+    "신청", "작성", "제출", "결재", "승인", "확인", "청구", "등록", "입력", "완료",
+    "처리", "발급", "지급", "신고", "상신", "통보", "요청", "배정", "점검", "안내",
+    "접수", "지출", "정산", "변경", "취소", "해제", "전송", "다운로드", "업로드", "출력",
+)
+# 목차·절 제목만 있는 줄
+_HEADING_ONLY = {
+    "정의", "의의", "목적", "목 차", "판단원칙", "판례 입장", "적용대상", "적용 대상",
+    "운영원칙", "기본방침", "세부내용", "행정사항", "추진근거", "신청 및 승인", "취소·해제",
+}
+_SENTENCE_END = re.compile(r"(?:한다|된다|있다|없다|따른다|아니한다|말한다|정한다|규정한다)\s*[.。]?$")
+_FLOW = re.compile(r"[⇩⬇↓]")
 _NUMBERED = re.compile(r"[\u2460-\u2473]")
 _SEED_PATH = Path(__file__).resolve().parents[2] / "data" / "practice_seed.json"
 _seed_cache: dict[str, Any] | None = None
@@ -405,9 +423,33 @@ def _normalize_practice(raw: object) -> dict[str, Any] | None:
     } if (steps or raw.get("approvalNote") or raw.get("docs") or raw.get("season") or raw.get("neis")) else None
 
 
-def _numbered_steps(text: str) -> list[str]:
-    """①~⑳ 으로 시작하는 절차 — 표 행이 `|` 로 붙어 와도 ① 기준으로 쪼갠다."""
+def _is_action_step(candidate: str) -> bool:
+    """이 줄이 '교직원이 하는 일'인가 — 법령 조문·목차 낱말·대상 목록은 단계가 아니다."""
+    plain = candidate.strip()
+    if len(plain) < 2:
+        return False
+    if plain in _HEADING_ONLY:
+        return False
+    if _STATUTE_HINT.search(plain):
+        return False
+    # 조문·설명 문장은 길고 서술형으로 끝난다("…할 수 있다."). 짧은 단계 문구는 통과시킨다.
+    if len(plain) > 24 and _SENTENCE_END.search(plain):
+        return False
+    # "…신청한 경우 예비후보자 등록을 위해" 같은 조건절은 조문 설명이지 단계가 아니다
+    if "경우" in plain and len(plain) > 30:
+        return False
+    return any(word in plain for word in _ACTION_WORDS)
+
+
+def _numbered_steps(text: str, *, min_ratio: float = 0.0) -> list[str]:
+    """①~⑳ 으로 시작하는 절차 — 표 행이 `|` 로 붙어 와도 ① 기준으로 쪼갠다.
+
+    `min_ratio` 는 '이 묶음이 절차 목록인가' 판정이다. ①~⑳ 은 절차 번호로도 조문 번호로도 쓰여서,
+    걸러 낸 줄이 절반도 안 되면 그 묶음은 절차가 아니라 조문·목록으로 보고 통째로 버린다
+    (충북 「단체협약 해설」 ①②③ 은 협약 조문이라 2/8 만 단계처럼 보였다).
+    """
     marks = list(_NUMBERED.finditer(text or ""))
+    seen: list[str] = []
     out: list[str] = []
     for index, mark in enumerate(marks):
         end = marks[index + 1].start() if index + 1 < len(marks) else min(len(text), mark.start() + 120)
@@ -415,9 +457,36 @@ def _numbered_steps(text: str) -> list[str]:
         chunk = chunk.replace("|", " ").replace("⇨", " ").replace("→", " ")
         chunk = _SPACES.sub(" ", chunk).strip()
         chunk = _NUMBERED.sub("", chunk, count=1).strip(" :·-")
-        if 2 <= len(chunk) <= 100 and chunk not in out:
+        if not (2 <= len(chunk) <= 100) or chunk in seen:
+            continue
+        seen.append(chunk)
+        if _is_action_step(chunk):
             out.append(chunk)
+    if min_ratio and seen and (len(out) / len(seen)) < min_ratio:
+        return []
     return out
+
+
+def _flow_steps(text: str) -> list[tuple[str, str]]:
+    """`⇩` 로 이어지는 결재·처리 흐름 — (단계, 비고) 목록.
+
+    교육청 지침의 절차 표는 `… ⇩ 결재 [ ☞ 재직기간 등 나이스 확인 후 결재 ⇩ 휴가실시 …` 처럼
+    ⇩ 뒤에 단계 이름이 온다. ①~⑳ 이 법령 조문에 쓰인 문서에서도 이 흐름은 절차라서 먼저 본다.
+    """
+    parts = _FLOW.split(text or "")
+    if len(parts) < 3:  # 머리말 + 단계 2개 미만이면 흐름이 아니다
+        return []
+    out: list[tuple[str, str]] = []
+    for raw in parts[1:]:
+        chunk = _SPACES.sub(" ", raw.replace("|", " ")).strip()
+        if not chunk:
+            continue
+        head, _, tail = chunk.partition("☞")
+        action = re.split(r"\s*[\[(]\s*", head.strip())[0].strip(" :·-…")
+        note = _SPACES.sub(" ", tail).strip(" :·-…")[:200] if tail else ""
+        if 2 <= len(action) <= 60 and action not in [step for step, _ in out]:
+            out.append((action, note))
+    return out[:8]
 
 
 def _label_steps(text: str) -> list[str]:
@@ -579,16 +648,30 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
         return None
     del text
 
-    numbered = _numbered_steps(body)
-    if len(numbered) < 2:
+    # ①~⑳ 은 법령 조문 번호로도 쓰인다 — 조문 표식이 있는 문서에서는 먼저 ⇩ 흐름을 본다
+    numbered: list[str] = []
+    flow: list[tuple[str, str]] = []
+    if _STATUTE_HINT.search(body):
+        flow = _flow_steps(body)
+    if len(flow) < 2:
+        numbered = _numbered_steps(body, min_ratio=0.0)
+        if len(numbered) < 2:
+            flow = [item for item in _flow_steps(body) if _is_action_step(item[0])]
+    if len(numbered) < 2 and len(flow) < 2:
         numbered = _label_steps(body)
-    steps = [
-        {"n": index + 1, "actor": _actor(action), "action": action[:120], "system": _system(action), "note": ""}
-        for index, action in enumerate(numbered[:8])
-    ]
+    if flow and len(flow) >= 2:
+        steps = [
+            {"n": index + 1, "actor": _actor(action + note), "action": action[:120], "system": _system(action + note), "note": note[:200]}
+            for index, (action, note) in enumerate(flow[:8])
+        ]
+    else:
+        steps = [
+            {"n": index + 1, "actor": _actor(action), "action": action[:120], "system": _system(action), "note": ""}
+            for index, action in enumerate(numbered[:8])
+        ]
     approval_path = _approval_path(body)
     approval_note = _approval_note(body)
-    docs = _practice_docs(body) or _practice_docs_from_steps(numbered)
+    docs = _practice_docs(body) or _practice_docs_from_steps(numbered or [action for action, _ in flow])
     season = _practice_season(body)
     systems = _practice_systems(body)
     attachments = program.get("attachments") or []
@@ -599,7 +682,11 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
         # 글자가 거의 없는 스캔 PDF 등 — 화면은 블록을 숨기고 첨부 파일을 직접 보게 한다
         return {"version": PRACTICE_VERSION, "confidence": "none"}
 
-    high = len(steps) >= 2 and (approval_path != "unknown" or bool(docs) or bool(systems))
+    # ⇩ 흐름에 결재·승인 단계가 있으면 원문에서 결재선을 확인한 것이라 high 로 본다
+    flow_approval = bool(flow) and len(flow) >= 2 and any(
+        ("결재" in action) or ("승인" in action) for action, _ in flow
+    )
+    high = len(steps) >= 2 and (approval_path != "unknown" or bool(docs) or bool(systems) or flow_approval)
     return {
         "version": PRACTICE_VERSION,
         "approvalPath": approval_path,

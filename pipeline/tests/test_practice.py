@@ -148,6 +148,45 @@ class BuildPracticeTest(unittest.TestCase):
         self.assertLessEqual(len(quote), 200, "근거 인용은 200자 이내")
         self.assertIn("점수배정 내부결재", quote)
 
+
+    def test_statute_clause_numbering_is_not_a_step(self):
+        """①~⑳ 은 조문 번호로도 쓰인다 — 법령 인용이 '이 순서로 하세요' 로 올라가면 안 된다.
+
+        2026-12-02 실제 수집분(부산 장기재직휴가 지침·충북 단체협약 해설)에서 ①②③ 이
+        「지방공무원 복무규정」·협약 조문이라 화면에 "1. 공무원의 재직기간은 …" 이 절차로 보였다.
+        """
+        statute = (
+            "「지방공무원 복무규정」제7조제2항 ② 제1항에서 \"재직기간\"이란 연월일수로 계산한 재직기간을 말한다. "
+            "① 공무원의 재직기간은 공무원으로 임명된 날이 속하는 달부터 계산한다. "
+            "① 조합원이 공직선거 출마를 위한 휴직을 신청한 경우 예비후보자 등록을 위해 휴직할 수 있다."
+        )
+        practice = refine.build_practice({"practice_text": statute}, seed={"items": []})
+        self.assertEqual(practice["confidence"], "none", "조문은 절차가 아니다 — 블록을 숨긴다")
+        self.assertEqual(practice.get("steps") or [], [])
+
+    def test_flow_rows_becomes_steps(self):
+        """`⇩ 결재 [ ☞ …` 흐름은 조문이 섞인 지침에서도 절차다 — ⇩ 뒤의 단계 이름을 쓴다."""
+        flow = (
+            "「지방공무원 복무규정」제7조제2항 ② 재직기간은 연월일수로 계산한다. "
+            "근무상황 종류: 특별휴가/장기재직휴가 ⇩ 결재 [ | ☞ | 재직기간 등 나이스 확인 후 결재 "
+            "⇩ 휴가실시 [ | ☞ | 긴급 연락이 가능하도록 비상연락체계 유지 "
+            "⇩ 장기재직휴가 부당 사용 여부 관리 [ | ☞ | 부당 사용 여부 확인"
+        )
+        practice = refine.build_practice({"practice_text": flow}, seed={"items": []})
+        self.assertEqual([step["action"] for step in practice["steps"]], ["결재", "휴가실시", "장기재직휴가 부당 사용 여부 관리"])
+        self.assertEqual(practice["steps"][0]["note"][:6], "재직기간 등")
+        self.assertEqual(practice["confidence"], "high")
+
+    def test_target_list_is_not_steps(self):
+        """지원대상 목록은 단계가 아니다 — 목록이 절차로 둔갑하면 첫 화면이 틀린 안내가 된다."""
+        text = (
+            "① 중앙행정기관 및 소속기관 ② 지방자치단체 ③ 교육청 및 국·공립 교육기관 "
+            "④ 공공기관 ⑤ 자회사 ⑥ 지방공기업"
+        )
+        practice = refine.build_practice({"practice_text": text}, seed={"items": []})
+        self.assertEqual(practice.get("steps") or [], [])
+        self.assertEqual(practice["confidence"], "none")
+
     def test_guide_carries_practice(self):
         guide = refine.build_guide(
             {
