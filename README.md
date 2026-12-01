@@ -80,7 +80,7 @@ PYTHONPATH=src python -m edu_data collect --source cbe_welfare --pages 1 --limit
    → 1차: 분류(6종)·교육청(17+전국)·날짜·상태
    → 2차: guide — 누가/얼마/언제/어디서, 확인 목록, 준비서류, 놓치기 쉬운 점, 서식,
            실무 절차(practice: 결재선·단계·근거 인용) — 첨부 전문의 ①②③·⇨ 주변(practice_text)에서 추출
-   → Supabase programs (edu_upsert_program / edu_apply_refined)
+   → Supabase edu_programs (edu_upsert_program / edu_apply_refined) — 복지모아와 같은 프로젝트, 테이블은 전부 `edu_` 접두사
    → web (목록·상세·사이트맵·llms.txt)
 ```
 

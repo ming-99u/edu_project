@@ -1,32 +1,37 @@
 -- 교원모아(edu_project) Supabase 스키마
 --
+--   복지모아(gov_project)·비즈모아(biz_project)와 **같은 Supabase 프로젝트**를 쓴다.
+--   규칙: 이 사이트의 모든 테이블·인덱스·함수·뷰는 `edu_` 로 시작한다.
+--         복지모아의 기존 테이블(programs, members, community_posts, refine_rules …)과 비즈모아의 biz_ 테이블은
+--         이 파일에서 만들지도, 고치지도, 지우지도 않는다 — 격리가 전제다.
+--
 --   Supabase 대시보드 → SQL Editor 에 이 파일을 붙여 실행한다 (멱등 — 여러 번 실행해도 된다).
 --   이어서 002_community.sql 을 실행한다.
 --
 -- 설계
---   * programs       : 수집한 교육청 게시글 1건 = 1행. id 는 "source:게시글번호" (pipeline models.py)
---   * members        : 회원(이메일·소셜). 개인정보 칸은 lib/pii.ts 가 암호문 칸도 함께 쓴다
---   * bookmarks      : 찜
---   * refine_rules   : 운영자가 고치는 2차 가공 규칙(버전 이력)
---   * program_changes: 원문 변경 이력 — 상세 페이지가 읽는다
---   * program_staging·sync_state : 수집 진행·동기화 상태(운영자 화면)
---   * blog_posts     : (선택) 외부 블로그 발행 기록
+--   * edu_programs       : 수집한 교육청 게시글 1건 = 1행. id 는 "source:게시글번호" (pipeline models.py)
+--   * edu_members        : 회원(이메일·소셜). 개인정보 칸은 lib/pii.ts 가 암호문 칸도 함께 쓴다
+--   * edu_bookmarks      : 찜
+--   * edu_refine_rules   : 운영자가 고치는 2차 가공 규칙(버전 이력)
+--   * edu_program_changes: 원문 변경 이력 — 상세 페이지가 읽는다
+--   * edu_program_staging·edu_sync_state : 수집 진행·동기화 상태(운영자 화면)
+--   * edu_blog_posts     : (선택) 외부 블로그 발행 기록
 --
 --   RLS
---     - programs·blog_posts·program_changes 는 공개 읽기 정책만 둔다 (anon 키로 읽기).
+--     - edu_programs·edu_blog_posts·edu_program_changes 는 공개 읽기 정책만 둔다 (anon 키로 읽기).
 --     - 회원·찜·규칙·상태 테이블은 RLS 만 켜고 정책을 두지 않는다 → service_role 만 접근(서버 API).
 --       그래서 개인정보·운영 데이터가 브라우저 anon 키로 새지 않는다.
 --
 --   RPC
 --     - edu_upsert_program(payload jsonb) → 'inserted' | 'updated' | 'unchanged'
 --     - edu_apply_refined(payload jsonb)  → 'applied' | 'stale' | 'missing'
---     - program_stats()                   → (category, region, cnt) 공개 글 집계
+--     - edu_program_stats()                   → (category, region, cnt) 공개 글 집계
 --     - edu_refine_queue (view)           → 2차 가공 대기 글
 
 create extension if not exists pgcrypto;
 
--- ── 1. programs ─────────────────────────────────────────────
-create table if not exists public.programs (
+-- ── 1. edu_programs ─────────────────────────────────────────────
+create table if not exists public.edu_programs (
   id                 text primary key,
   slug               text unique,
   source             text not null,
@@ -87,20 +92,20 @@ create table if not exists public.programs (
   deleted_at         timestamptz
 );
 
-create index if not exists programs_status_created_idx on public.programs (status, created_at desc);
-create index if not exists programs_category_idx on public.programs (category);
-create index if not exists programs_region_idx on public.programs (region);
-create index if not exists programs_slug_idx on public.programs (slug);
-create unique index if not exists programs_source_source_id_idx on public.programs (source, source_id);
+create index if not exists edu_programs_status_created_idx on public.edu_programs (status, created_at desc);
+create index if not exists edu_programs_category_idx on public.edu_programs (category);
+create index if not exists edu_programs_region_idx on public.edu_programs (region);
+create index if not exists edu_programs_slug_idx on public.edu_programs (slug);
+create unique index if not exists edu_programs_source_source_id_idx on public.edu_programs (source, source_id);
 
-alter table public.programs enable row level security;
-drop policy if exists "programs public read" on public.programs;
-create policy "programs public read" on public.programs
+alter table public.edu_programs enable row level security;
+drop policy if exists "edu_programs public read" on public.edu_programs;
+create policy "edu_programs public read" on public.edu_programs
   for select to anon, authenticated
   using (status in ('published', 'draft'));
 
--- ── 2. members ──────────────────────────────────────────────
-create table if not exists public.members (
+-- ── 2. edu_members ──────────────────────────────────────────────
+create table if not exists public.edu_members (
   id                  uuid primary key default gen_random_uuid(),
   email               text unique,
   name                text,
@@ -124,22 +129,22 @@ create table if not exists public.members (
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );
-create index if not exists members_email_lookup_idx on public.members (email_lookup);
-create index if not exists members_social_idx on public.members (social_provider, social_id);
-alter table public.members enable row level security;
+create index if not exists edu_members_email_lookup_idx on public.edu_members (email_lookup);
+create index if not exists edu_members_social_idx on public.edu_members (social_provider, social_id);
+alter table public.edu_members enable row level security;
 
--- ── 3. bookmarks (찜) ───────────────────────────────────────
-create table if not exists public.bookmarks (
-  member_id  uuid not null references public.members (id) on delete cascade,
-  program_id text not null references public.programs (id) on delete cascade,
+-- ── 3. edu_bookmarks (찜) ───────────────────────────────────────
+create table if not exists public.edu_bookmarks (
+  member_id  uuid not null references public.edu_members (id) on delete cascade,
+  program_id text not null references public.edu_programs (id) on delete cascade,
   created_at timestamptz not null default now(),
   primary key (member_id, program_id)
 );
-create index if not exists bookmarks_program_idx on public.bookmarks (program_id);
-alter table public.bookmarks enable row level security;
+create index if not exists edu_bookmarks_program_idx on public.edu_bookmarks (program_id);
+alter table public.edu_bookmarks enable row level security;
 
--- ── 4. refine_rules (운영자 규칙 버전) ───────────────────────
-create table if not exists public.refine_rules (
+-- ── 4. edu_refine_rules (운영자 규칙 버전) ───────────────────────
+create table if not exists public.edu_refine_rules (
   id         bigserial primary key,
   body       text not null,
   version    text not null,
@@ -148,35 +153,35 @@ create table if not exists public.refine_rules (
   created_by text,
   created_at timestamptz not null default now()
 );
-create unique index if not exists refine_rules_current_idx on public.refine_rules (is_current) where is_current;
-alter table public.refine_rules enable row level security;
+create unique index if not exists edu_refine_rules_current_idx on public.edu_refine_rules (is_current) where is_current;
+alter table public.edu_refine_rules enable row level security;
 
-insert into public.refine_rules (body, version, note, is_current, created_by)
+insert into public.edu_refine_rules (body, version, note, is_current, created_by)
 select '# 교원모아 2차 가공 규칙
 
 - 원문에 없는 값은 만들지 않는다. 못 뽑은 칸은 비운다.
 - 요약은 교직원이 바로 판단할 수 있는 말로 2문장 이내.
 - 기간·금액·대상은 원문 표기를 그대로 쓰고, 계산해서 바꾸지 않는다.
 - 첨부 서식 이름은 원문 파일명 그대로 (다운로드 링크는 guide.forms).', '1', '초기 규칙', true, 'system'
-where not exists (select 1 from public.refine_rules);
+where not exists (select 1 from public.edu_refine_rules);
 
--- ── 5. program_changes (원문 변경 이력) ─────────────────────
-create table if not exists public.program_changes (
+-- ── 5. edu_program_changes (원문 변경 이력) ─────────────────────
+create table if not exists public.edu_program_changes (
   id         bigserial primary key,
-  program_id text not null references public.programs (id) on delete cascade,
+  program_id text not null references public.edu_programs (id) on delete cascade,
   field      text not null,
   before     text,
   after      text,
   changed_at timestamptz not null default now()
 );
-create index if not exists program_changes_program_idx on public.program_changes (program_id, changed_at desc);
-alter table public.program_changes enable row level security;
-drop policy if exists "program_changes public read" on public.program_changes;
-create policy "program_changes public read" on public.program_changes
+create index if not exists edu_program_changes_program_idx on public.edu_program_changes (program_id, changed_at desc);
+alter table public.edu_program_changes enable row level security;
+drop policy if exists "edu_program_changes public read" on public.edu_program_changes;
+create policy "edu_program_changes public read" on public.edu_program_changes
   for select to anon, authenticated using (true);
 
--- ── 6. blog_posts (선택 — 외부 블로그 발행 기록) ─────────────
-create table if not exists public.blog_posts (
+-- ── 6. edu_blog_posts (선택 — 외부 블로그 발행 기록) ─────────────
+create table if not exists public.edu_blog_posts (
   id               uuid primary key default gen_random_uuid(),
   title            text,
   slug             text unique,
@@ -188,17 +193,17 @@ create table if not exists public.blog_posts (
   url              text,
   status           text default 'draft',
   blogger_url      text,
-  program_id       text references public.programs (id) on delete set null,
+  program_id       text references public.edu_programs (id) on delete set null,
   published_at     timestamptz,
   created_at       timestamptz not null default now()
 );
-alter table public.blog_posts enable row level security;
-drop policy if exists "blog_posts public read" on public.blog_posts;
-create policy "blog_posts public read" on public.blog_posts
+alter table public.edu_blog_posts enable row level security;
+drop policy if exists "edu_blog_posts public read" on public.edu_blog_posts;
+create policy "edu_blog_posts public read" on public.edu_blog_posts
   for select to anon, authenticated using (status = 'published');
 
 -- ── 7. 운영자 화면이 읽는 상태 테이블 ───────────────────────
-create table if not exists public.program_staging (
+create table if not exists public.edu_program_staging (
   id         bigserial primary key,
   program_id text,
   source     text,
@@ -206,29 +211,29 @@ create table if not exists public.program_staging (
   note       text,
   created_at timestamptz not null default now()
 );
-alter table public.program_staging enable row level security;
+alter table public.edu_program_staging enable row level security;
 
-create table if not exists public.sync_state (
+create table if not exists public.edu_sync_state (
   source       text primary key,
   last_success timestamptz,
   last_error   text,
   updated_at   timestamptz not null default now()
 );
-alter table public.sync_state enable row level security;
+alter table public.edu_sync_state enable row level security;
 
-create table if not exists public.user_profiles (
-  member_id uuid primary key references public.members (id) on delete cascade,
+create table if not exists public.edu_user_profiles (
+  member_id uuid primary key references public.edu_members (id) on delete cascade,
   region    text,
   created_at timestamptz not null default now()
 );
-alter table public.user_profiles enable row level security;
+alter table public.edu_user_profiles enable row level security;
 
-create table if not exists public.alert_settings (
-  member_id  uuid primary key references public.members (id) on delete cascade,
+create table if not exists public.edu_alert_settings (
+  member_id  uuid primary key references public.edu_members (id) on delete cascade,
   email_on   boolean not null default false,
   created_at timestamptz not null default now()
 );
-alter table public.alert_settings enable row level security;
+alter table public.edu_alert_settings enable row level security;
 
 create table if not exists public.edu_collect_runs (
   id          bigserial primary key,
@@ -253,24 +258,24 @@ as $$
 declare
   v_id      text := nullif(payload->>'id', '');
   v_hash    text := coalesce(payload->>'content_hash', '');
-  v_existing public.programs;
+  v_existing public.edu_programs;
 begin
   if v_id is null then
     raise exception 'edu_upsert_program: id 가 없습니다';
   end if;
 
-  select * into v_existing from public.programs where id = v_id;
+  select * into v_existing from public.edu_programs where id = v_id;
 
   if found then
     if coalesce(v_existing.content_hash, '') = v_hash and v_hash <> '' then
-      update public.programs
+      update public.edu_programs
          set views = greatest(coalesce(views, 0), coalesce((payload->>'views')::int, 0)),
              updated_at = coalesce(nullif(payload->>'updated_at', ''), updated_at)
        where id = v_id;
       return 'unchanged';
     end if;
 
-    update public.programs set
+    update public.edu_programs set
       slug               = coalesce(nullif(payload->>'slug', ''), slug),
       source             = coalesce(nullif(payload->>'source', ''), source),
       source_id          = coalesce(nullif(payload->>'source_id', ''), source_id),
@@ -307,7 +312,7 @@ begin
     return 'updated';
   end if;
 
-  insert into public.programs (
+  insert into public.edu_programs (
     id, slug, source, source_id, name, url, category, region, provider_name, managing_agency,
     contact, target, amount, summary, apply_method, apply_start, apply_end, deadline, status,
     views, author, posted_at, hashtags, attachments, attachment_text, attachment_meta,
@@ -351,6 +356,9 @@ begin
 end
 $$;
 
+revoke all on function public.edu_upsert_program(jsonb) from public, anon, authenticated;
+grant execute on function public.edu_upsert_program(jsonb) to service_role;
+
 -- ── 9. RPC: 2차 가공 반영 ───────────────────────────────────
 create or replace function public.edu_apply_refined(payload jsonb)
 returns text
@@ -360,12 +368,12 @@ set search_path = public
 as $$
 declare
   v_id   text := nullif(payload->>'id', '');
-  v_row  public.programs;
+  v_row  public.edu_programs;
 begin
   if v_id is null then
     return 'missing';
   end if;
-  select * into v_row from public.programs where id = v_id;
+  select * into v_row from public.edu_programs where id = v_id;
   if not found then
     return 'missing';
   end if;
@@ -373,7 +381,7 @@ begin
     return 'stale';
   end if;
 
-  update public.programs set
+  update public.edu_programs set
     attachment_summary = coalesce(nullif(payload->>'attachment_summary', ''), attachment_summary),
     amount             = coalesce(nullif(payload->>'amount', ''), amount),
     target             = coalesce(nullif(payload->>'target', ''), target),
@@ -386,10 +394,13 @@ begin
 end
 $$;
 
+revoke all on function public.edu_apply_refined(jsonb) from public, anon, authenticated;
+grant execute on function public.edu_apply_refined(jsonb) to service_role;
+
 -- ── 10. 가공 대기열 view ────────────────────────────────────
 create or replace view public.edu_refine_queue as
 select *
-  from public.programs
+  from public.edu_programs
  where status in ('published', 'draft')
    and (
      guide is null
@@ -398,8 +409,12 @@ select *
  order by views desc, created_at desc
  limit 200;
 
+-- 대기열은 첨부 전문이 들어 있다 — service_role 만 읽는다
+revoke all on public.edu_refine_queue from public, anon, authenticated;
+grant select on public.edu_refine_queue to service_role;
+
 -- ── 11. 공개 집계 ───────────────────────────────────────────
-create or replace function public.program_stats()
+create or replace function public.edu_program_stats()
 returns table (category text, region text, cnt bigint)
 language sql
 stable
@@ -407,14 +422,14 @@ security definer
 set search_path = public
 as $$
   select p.category, p.region, count(*)::bigint
-    from public.programs p
+    from public.edu_programs p
    where p.status in ('published', 'draft')
    group by p.category, p.region;
 $$;
 
-revoke all on function public.program_stats() from public;
-grant execute on function public.program_stats() to anon, authenticated;
+revoke all on function public.edu_program_stats() from public;
+grant execute on function public.edu_program_stats() to anon, authenticated;
 
 -- ── 12. grants ──────────────────────────────────────────────
 grant usage on schema public to anon, authenticated;
-grant select on public.programs, public.blog_posts, public.program_changes to anon, authenticated;
+grant select on public.edu_programs, public.edu_blog_posts, public.edu_program_changes to anon, authenticated;

@@ -29,7 +29,7 @@ jobs:
       - name: 대기열 뽑기 (DB)
         env:
           PYTHONPATH: src
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python -m edu_data export-pending --db --limit "${{ github.event.inputs.limit || '30' }}" --out data/pending_refine.json
 

@@ -1,7 +1,8 @@
 /**
  * Supabase 데이터 접근 계층
  *
- * DB는 영문 컬럼(programs / blog_posts / members / alert_settings)을 쓰고,
+ * DB는 영문 컬럼을 쓰고, 테이블은 전부 `edu_` 접두사다(edu_programs / edu_blog_posts / edu_members …) —
+ * 복지모아·비즈모아와 같은 Supabase 프로젝트를 쓰기 때문이다(pipeline/sql/001_edu_schema.sql).
  * UI 컴포넌트는 아직 Airtable 시절의 한글 키({ id, fields: { 사업명 ... } })를 기대합니다.
  * 그 간극을 이 파일의 매퍼가 흡수합니다. UI를 영문 키로 정리하면 매퍼만 걷어내면 됩니다.
  */
@@ -184,7 +185,7 @@ export async function listPrograms(
   // 공통 조건 — 분야·검색어. (검색: 공백으로 나눈 낱말을 모두 만족(AND), 낱말 하나는 아래 필드 중 어디에 있어도 됨(OR).
   //   "서울 청년" → (서울이 어딘가에) AND (청년이 어딘가에). supabase-js 의 .or() 를 여러 번 부르면 서로 AND 로 묶인다.)
   const base = () => {
-    let q = publicDb().from("programs").select(PROGRAM_LIST_COLUMNS).in("status", VISIBLE_STATUS);
+    let q = publicDb().from("edu_programs").select(PROGRAM_LIST_COLUMNS).in("status", VISIBLE_STATUS);
     if (params.cat) q = q.eq("category", params.cat);
     for (const term of searchTerms(params.q)) {
       q = q.or(SEARCH_FIELDS.map((f) => `${f}.ilike.%${term}%`).join(","));
@@ -206,7 +207,7 @@ export async function listPrograms(
     const localOf = <Q extends { in: (c: string, v: string[]) => Q }>(q: Q): Q =>
       q.in("region", sidoAliases(params.region!));
     // 지역 전용 건수 — 전국 공통 쿼리의 시작 위치(offset)를 맞추는 데 쓴다 (같은 분야·검색 조건)
-    let countQ = publicDb().from("programs").select("id", { count: "exact", head: true }).in("status", VISIBLE_STATUS);
+    let countQ = publicDb().from("edu_programs").select("id", { count: "exact", head: true }).in("status", VISIBLE_STATUS);
     if (params.cat) countQ = countQ.eq("category", params.cat);
     for (const term of searchTerms(params.q)) countQ = countQ.or(SEARCH_FIELDS.map((f) => `${f}.ilike.%${term}%`).join(","));
     const { count, error: countError } = await localOf(countQ);
@@ -248,7 +249,7 @@ export async function findProgramBySlug(
   statuses: string[] = VISIBLE_STATUS
 ): Promise<ProgramRow | null> {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select("*")
     .eq("slug", slug)
     .in("status", statuses)
@@ -295,7 +296,7 @@ export async function listSameRegionPrograms(
   // 상세 페이지를 그릴 때마다 500행을 JSON 으로 풀고 정렬했다(Workers CPU 10ms 에 부담).
   // 한 시도에 공개 글이 80건을 넘는 경우는 드물고, 넘어도 마감 가까운 80건에서 고르는 편이 낫다.
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(HUB_COLUMNS)
     .in("region", sidoAliases(sido))
     .neq("slug", excludeSlug)
@@ -317,7 +318,7 @@ export async function listSameRegionPrograms(
  */
 export async function listFallbackPrograms(excludeSlugs: string[], limit = 4): Promise<ProgramRecord[]> {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(HUB_COLUMNS)
     .in("status", VISIBLE_STATUS)
     .order("application_end", { ascending: true, nullsFirst: false })
@@ -342,7 +343,7 @@ export async function listOpenProgramsByCategories(
   const cats = categories.filter(Boolean);
   if (!cats.length) return [];
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(`${PROGRAM_LIST_COLUMNS},application_end,guide`)
     .in("category", cats)
     .in("status", VISIBLE_STATUS)
@@ -398,7 +399,7 @@ export async function listRelatedPrograms(
   limit = 4
 ): Promise<ProgramRecord[]> {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(PROGRAM_LIST_COLUMNS)
     .eq("category", category)
     .neq("slug", excludeSlug)
@@ -414,7 +415,7 @@ export async function listProgramsByRegion(
   limit = 50
 ): Promise<ProgramRecord[]> {
   let query = publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(PROGRAM_LIST_COLUMNS)
     .in("region", sidoAliases(sido))
     .in("status", VISIBLE_STATUS);
@@ -428,7 +429,7 @@ export async function listProgramsByRegion(
 /** 분야 페이지 목록 — 마감 임박·최신 순 */
 export async function listProgramsByCategory(category: string, limit = 100): Promise<ProgramRecord[]> {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(PROGRAM_LIST_COLUMNS)
     .eq("category", category)
     .in("status", VISIBLE_STATUS)
@@ -444,7 +445,7 @@ export async function listProgramsByCategory(category: string, limit = 100): Pro
  */
 export async function countVisibleProgramsByCategory(category: string): Promise<number> {
   const { count, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select("id", { count: "exact", head: true })
     .eq("category", category)
     .in("status", VISIBLE_STATUS);
@@ -455,7 +456,7 @@ export async function countVisibleProgramsByCategory(category: string): Promise<
 // ── bookmarks (찜) — 개인 데이터라 캐시 없는 db() 만 쓴다 ─────────
 
 export async function listBookmarkIds(memberId: string): Promise<string[]> {
-  const { data, error } = await db().from("bookmarks").select("program_id").eq("member_id", memberId);
+  const { data, error } = await db().from("edu_bookmarks").select("program_id").eq("member_id", memberId);
   if (error) throw new Error(`bookmarks 조회 실패: ${error.message}`);
   return (data ?? []).map((r: { program_id: string }) => r.program_id);
 }
@@ -464,15 +465,15 @@ export async function listBookmarkIds(memberId: string): Promise<string[]> {
 export async function addBookmarks(memberId: string, programIds: string[]): Promise<void> {
   const ids = Array.from(new Set(programIds)).slice(0, 200);
   if (ids.length === 0) return;
-  const { data: valid } = await db().from("programs").select("id").in("id", ids).in("status", VISIBLE_STATUS);
+  const { data: valid } = await db().from("edu_programs").select("id").in("id", ids).in("status", VISIBLE_STATUS);
   const rows = (valid ?? []).map((r: { id: string }) => ({ member_id: memberId, program_id: r.id }));
   if (rows.length === 0) return;
-  const { error } = await db().from("bookmarks").upsert(rows, { onConflict: "member_id,program_id", ignoreDuplicates: true });
+  const { error } = await db().from("edu_bookmarks").upsert(rows, { onConflict: "member_id,program_id", ignoreDuplicates: true });
   if (error) throw new Error(`bookmarks 저장 실패: ${error.message}`);
 }
 
 export async function removeBookmark(memberId: string, programId: string): Promise<void> {
-  const { error } = await db().from("bookmarks").delete().eq("member_id", memberId).eq("program_id", programId);
+  const { error } = await db().from("edu_bookmarks").delete().eq("member_id", memberId).eq("program_id", programId);
   if (error) throw new Error(`bookmarks 삭제 실패: ${error.message}`);
 }
 
@@ -484,8 +485,8 @@ export interface BookmarkedProgram extends ProgramRecord {
 
 export async function listBookmarkedPrograms(memberId: string): Promise<BookmarkedProgram[]> {
   const { data, error } = await db()
-    .from("bookmarks")
-    .select(`created_at, programs(${PROGRAM_LIST_COLUMNS},application_end)`)
+    .from("edu_bookmarks")
+    .select(`created_at, programs:edu_programs(${PROGRAM_LIST_COLUMNS},application_end)`)
     .eq("member_id", memberId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`찜 목록 조회 실패: ${error.message}`);
@@ -505,7 +506,7 @@ export async function listProgramsByIds(ids: string[]): Promise<BookmarkedProgra
   const clean = Array.from(new Set(ids.filter((v) => /^[0-9a-f-]{8,64}$/i.test(v)))).slice(0, 50);
   if (clean.length === 0) return [];
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(`${PROGRAM_LIST_COLUMNS},application_end`)
     .in("id", clean)
     .in("status", VISIBLE_STATUS);
@@ -525,7 +526,7 @@ export async function countProgramsByCategoryInRegion(
   sido: string
 ): Promise<Record<string, number>> {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select("category")
     .in("region", sidoAliases(sido))
     .in("status", VISIBLE_STATUS)
@@ -549,7 +550,7 @@ export interface StatRow {
 }
 
 export async function fetchProgramStats(): Promise<StatRow[]> {
-  const { data, error } = await publicDb().rpc("program_stats");
+  const { data, error } = await publicDb().rpc("edu_program_stats");
   if (error) throw new Error(`program_stats RPC 실패: ${error.message}`);
   return (data ?? []) as StatRow[];
 }
@@ -558,7 +559,7 @@ export async function fetchProgramStats(): Promise<StatRow[]> {
 
 export async function findPostBySlug(slug: string): Promise<BlogPostRow | null> {
   const { data, error } = await publicDb()
-    .from("blog_posts")
+    .from("edu_blog_posts")
     .select("*")
     .eq("slug", slug)
     .limit(1)
@@ -572,7 +573,7 @@ export async function listProgramsForLlms(limit = 300): Promise<
   { name: string; slug: string; category: string | null; region: string | null; district: string | null; summary: string | null }[]
 > {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select("name,slug,category,region,district,summary")
     .in("status", VISIBLE_STATUS)
     .not("slug", "is", null)
@@ -588,7 +589,7 @@ export async function listSitemapPrograms(): Promise<{ slug: string; lastmod: st
   // 낡은 판 문제는 라우트가 막고, 행을 매번 실시간으로 읽을 필요가 없어졌다.
   // (11-11 에 며칠 전 판이 나간 것은 Vercel CDN 이 s-maxage 판을 계속 돌려준 탓이었다)
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select("slug,collected_at,source_updated_at,created_at")
     .in("status", VISIBLE_STATUS)
     .not("slug", "is", null)
@@ -602,7 +603,7 @@ export async function listPublishedPosts(
   limit = 1000
 ): Promise<{ slug: string | null; published_at: string | null }[]> {
   const { data, error } = await publicDb()
-    .from("blog_posts")
+    .from("edu_blog_posts")
     .select("slug,published_at")
     .eq("status", "published")
     .order("published_at", { ascending: false })
@@ -614,7 +615,7 @@ export async function listPublishedPosts(
 /** RSS·새 소식용 — 최근 등록 순 (name·summary·slug·created_at) */
 export async function listRecentPrograms(limit = 30): Promise<(ProgramRecord & { createdAt: string | null })[]> {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(HUB_COLUMNS)
     .in("status", VISIBLE_STATUS)
     .order("created_at", { ascending: false })
@@ -637,7 +638,7 @@ export async function listLatestAndClosing(days = 7): Promise<{
   closingTotal: number;
 }> {
   const { data, error } = await publicDb()
-    .from("programs")
+    .from("edu_programs")
     .select(HUB_COLUMNS)
     .in("status", VISIBLE_STATUS)
     .order("created_at", { ascending: false })
@@ -683,7 +684,7 @@ export interface ProgramChange {
 /** 공개 중인 사업의 원문 변경 이력 — 최근 순 */
 export async function listProgramChanges(programId: string, limit = 5): Promise<ProgramChange[]> {
   const { data, error } = await publicDb()
-    .from("program_changes")
+    .from("edu_program_changes")
     .select("field,before,after,changed_at")
     .eq("program_id", programId)
     .order("changed_at", { ascending: false })
@@ -705,14 +706,14 @@ export interface RefineRuleRow {
 }
 
 export async function getCurrentRules(): Promise<RefineRuleRow | null> {
-  const { data, error } = await db().from("refine_rules").select("*").eq("is_current", true).limit(1).maybeSingle();
+  const { data, error } = await db().from("edu_refine_rules").select("*").eq("is_current", true).limit(1).maybeSingle();
   if (error) throw new Error(`refine_rules 조회 실패: ${error.message}`);
   return (data as RefineRuleRow | null) ?? null;
 }
 
 export async function listRulesHistory(limit = 20): Promise<Omit<RefineRuleRow, "body">[]> {
   const { data, error } = await db()
-    .from("refine_rules")
+    .from("edu_refine_rules")
     .select("id,version,note,is_current,created_by,created_at")
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -721,17 +722,17 @@ export async function listRulesHistory(limit = 20): Promise<Omit<RefineRuleRow, 
 }
 
 export async function getRulesVersion(id: number): Promise<RefineRuleRow | null> {
-  const { data, error } = await db().from("refine_rules").select("*").eq("id", id).maybeSingle();
+  const { data, error } = await db().from("edu_refine_rules").select("*").eq("id", id).maybeSingle();
   if (error) throw new Error(`refine_rules 버전 조회 실패: ${error.message}`);
   return (data as RefineRuleRow | null) ?? null;
 }
 
 /** 새 버전을 현재로 — 이전 현재 행은 이력으로 (MCP store.rules_insert 와 같은 순서) */
 export async function saveRules(body: string, version: string, note: string, createdBy: string): Promise<RefineRuleRow> {
-  const { error: demote } = await db().from("refine_rules").update({ is_current: false }).eq("is_current", true);
+  const { error: demote } = await db().from("edu_refine_rules").update({ is_current: false }).eq("is_current", true);
   if (demote) throw new Error(`refine_rules 이전 버전 내리기 실패: ${demote.message}`);
   const { data, error } = await db()
-    .from("refine_rules")
+    .from("edu_refine_rules")
     .insert({ body, version, note, is_current: true, created_by: createdBy })
     .select("*")
     .single();
@@ -755,14 +756,14 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   const weekLater = new Date(Date.now() + 9 * 3600e3 + 7 * 864e5).toISOString().slice(0, 10);
   const [programs, staging, sync, members, profiles, notify, rules, changes] = await Promise.all([
-    d.from("programs").select("category,summary,guide,application_end,deadline").in("status", VISIBLE_STATUS).limit(5000),
-    d.from("program_staging").select("source,stage").limit(20000),
-    d.from("sync_state").select("source,last_success,last_error"),
-    d.from("members").select("id", { count: "exact", head: true }),
-    d.from("user_profiles").select("member_id", { count: "exact", head: true }),
-    d.from("members").select("id", { count: "exact", head: true }).eq("email_notify", true),
-    d.from("refine_rules").select("version,created_at").eq("is_current", true).maybeSingle(),
-    d.from("program_changes").select("program_id,field,changed_at,programs(name)").order("changed_at", { ascending: false }).limit(8),
+    d.from("edu_programs").select("category,summary,guide,application_end,deadline").in("status", VISIBLE_STATUS).limit(5000),
+    d.from("edu_program_staging").select("source,stage").limit(20000),
+    d.from("edu_sync_state").select("source,last_success,last_error"),
+    d.from("edu_members").select("id", { count: "exact", head: true }),
+    d.from("edu_user_profiles").select("member_id", { count: "exact", head: true }),
+    d.from("edu_members").select("id", { count: "exact", head: true }).eq("email_notify", true),
+    d.from("edu_refine_rules").select("version,created_at").eq("is_current", true).maybeSingle(),
+    d.from("edu_program_changes").select("program_id,field,changed_at,programs:edu_programs(name)").order("changed_at", { ascending: false }).limit(8),
   ]);
   const rows = (programs.data ?? []) as { category: string | null; summary: string | null; guide: unknown; application_end: string | null; deadline: string | null }[];
   const byCategory: Record<string, number> = {};
