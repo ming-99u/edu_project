@@ -7,7 +7,7 @@
 | 파일 | 언제 | 하는 일 |
 |---|---|---|
 | `ci.yml` | push·PR | `tsc`, `eslint`, `npm test`, `unittest` |
-| `daily-collect.yml` | 매일 21:40 UTC (06:40 KST) | 게시판 수집 + 첨부 추출 + 가공 + Supabase 반영 |
+| `daily-collect.yml` | 매일 21:40 UTC (06:40 KST) | 게시판 수집 + 첨부 추출 + 가공 + **검증(통과분만)** Supabase 반영 |
 | `refine.yml` | 손으로 | DB 대기열 → `refined.json` artifact |
 | `apply-refined.yml` | 손으로 | `refined.json` artifact → Supabase 반영 |
 | `cloudflare-deploy.yml` | main push(web 변경)·손으로 | R2 버킷 준비 → 빌드·배포 → Worker 비밀값 넣기 |

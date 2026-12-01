@@ -1,0 +1,119 @@
+"""2차 가공 검증·공개 게이트 — 교원모아 규격(누가·얼마·언제·어디서 + 실무 절차)."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+
+from edu_data import pipeline, quality, refine  # noqa: E402
+
+BODY = """[(게시용) 2026년 공무원 맞춤형복지제도 운영계획.hwpx]
+2026년 공무원 맞춤형 복지제도 운영 계획
+
+3. 적용기간: 2026. 1. 1.~12. 31.
+4. 적용 대상
+❍ 충청북도교육감 소속 공무원
+
+추진절차
+① 재직기간 중 건강검진 완료 ② (붙임3) 내 [서식2] 신청서 및
+③ 증빙자료 확인 ④ 점수배정 내부결재
+⑤ 시스템 점수 배정
+⑥ 복지점수 청구 (영수증 청구는 기관운영자 승인 필요)
+⑦ 정산 결과 확인 후 다음 연도 배정
+
+5. 적용 제외
+❍ 주 평균 20시간 미만 근무자
+❍ 계약기간이 1개월 미만인 자
+"""
+
+
+def program(**overrides):
+    base = {
+        "source": "cbe_welfare",
+        "source_id": "1569968",
+        "name": "2026년 공무원 맞춤형복지제도 운영계획",
+        "url": "https://cutis.cbe.go.kr/dept-23/na/ntt/selectNttInfo.do?nttSn=1569968&mi=11230",
+        "category": "맞춤형복지",
+        "region": "충북",
+        "provider": "충청북도교육청",
+        "summary": "복지점수와 단체보험 기준을 정한 운영계획",
+        "posted_at": "2026-03-31",
+        "attachments": [{"name": "지침.hwpx", "url": "https://cutis.cbe.go.kr/upload/a.hwpx"}],
+        "attachment_text": BODY,
+        "practice_text": BODY,
+    }
+    base.update(overrides)
+    return base
+
+
+class CheckTest(unittest.TestCase):
+    def test_read_attachment_with_target_and_procedure_is_publishable(self):
+        guide = refine.build_guide(program())
+        self.assertTrue(guide["quality"]["ok"], guide["quality"]["problems"])
+        self.assertTrue(quality.publishable(guide))
+        self.assertTrue(guide["quality"]["practice"])
+
+    def test_no_attachment_is_held_back(self):
+        """첨부를 못 읽었으면 공개하지 않는다 — 화면에 '해설 준비 중'만 남는 글을 올리지 않는다."""
+        guide = refine.build_guide(program(attachment_text="", practice_text=""))
+        self.assertFalse(guide["quality"]["ok"])
+        self.assertIn("첨부", quality.pending_reason(guide))
+
+    def test_only_where_is_not_enough(self):
+        """'어디서'(기관 홈페이지) 한 칸만 찬 글은 안내가 없다 — 공개하지 않는다.
+
+        이름을 시드(practice_seed.json)에 없는 것으로 둔다 — 시드가 맞는 글은 사람이 확인한 절차가 붙는다.
+        """
+        guide = refine.build_guide(
+            program(
+                name="2026년 교직원 학습휴가 운영지침 안내",
+                source_id="1580000",
+                attachment_text="[(지침.hwpx)]\n" + "안내문입니다. 자세한 내용은 붙임을 보세요. " * 8,
+                practice_text="",
+            )
+        )
+        self.assertEqual(guide["quality"]["quick_filled"], 1)
+        self.assertFalse(guide["quality"]["ok"])
+
+    def test_missing_quality_is_not_publishable(self):
+        self.assertFalse(quality.publishable({"headline": "요약"}))
+        self.assertFalse(quality.publishable(None))
+
+    def test_markup_and_long_values_are_problems(self):
+        guide = refine.build_guide(program())
+        guide["documents"] = ["<b>신청서</b>"]
+        self.assertFalse(quality.check(guide)["ok"])
+        guide = refine.build_guide(program())
+        guide["headline"] = "가" * 200
+        self.assertFalse(quality.check(guide)["ok"])
+
+    def test_http_form_is_a_problem(self):
+        guide = refine.build_guide(program())
+        guide["forms"] = [{"name": "신청서.hwp", "url": "http://cutis.cbe.go.kr/a.hwp"}]
+        self.assertFalse(quality.check(guide)["ok"])
+
+    def test_no_forms_is_fine(self):
+        guide = refine.build_guide(program(attachments=[]))
+        guide.pop("forms", None)
+        self.assertNotIn("forms", [problem.split(" ")[0] for problem in guide["quality"]["problems"]])
+
+
+class ApplyGateTest(unittest.TestCase):
+    def test_apply_refuses_rows_without_quality(self):
+        rows = [{"id": "cbe_welfare:1", "guide": {"headline": "요약"}}]
+        counts = pipeline.apply_refined(rows, None, dry_run=True)
+        self.assertEqual(counts["rejected"], 1)
+        self.assertEqual(counts["uploaded"], 0)
+
+    def test_apply_takes_validated_rows(self):
+        row = pipeline.program_to_row(pipeline.row_to_program(program()), guide=refine.build_guide(program()))
+        counts = pipeline.apply_refined([row], None, dry_run=True)
+        self.assertEqual(counts["uploaded"], 1)
+        self.assertEqual(counts["rejected"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

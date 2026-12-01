@@ -45,6 +45,29 @@ class PracticeSliceTest(unittest.TestCase):
         self.assertEqual(sliced.count("…"), sliced.count("\n…\n"), "구간 사이에만 생략 표시")
         self.assertTrue(sliced.startswith("[2026년 공무원") or "건강검진" in sliced)
 
+    def test_flow_markers_win_over_table_headers(self):
+        """목차·표 머리의 `구 분`·`복지점수 청구` 가 예산을 먼저 먹지 않게 — ①~⑳ 이 있으면 그것만 쓴다.
+
+        2026-12-01 실제 충북 「2026년 공무원 맞춤형복지제도 운영계획」(18,065자)에서
+        결재선(7,152자 지점)이 통째로 빠져 practice 가 confidence none 이 됐다.
+        """
+        front = (
+            "목 차\nⅡ. 맞춤형복지 항목 설계 3 Ⅲ. 복지점수 배정 Ⅳ. 복지점수 관리\n"
+            "Ⅴ. 복지점수 청구, 지급, 정산 Ⅵ. 행정사항\n"
+            "구 분 | 기 간 | 적용 배제 또는 제한 기준\n"
+            "복지점수 청구 | 2026. 12. 15.\n"
+        ) * 6  # 앞쪽에 라벨·표 머리가 반복되는 실제 지침 모양
+        body = front + "가. 기본복지점수: 1,000점\n" + TABLE
+        sliced = enrich.practice_slice(body, max_chars=3_000)
+        self.assertIn("점수배정 내부결재", sliced)
+        self.assertLessEqual(len(sliced), 3_000)
+        practice = refine.build_practice(
+            {"practice_text": sliced, "attachments": [{"name": "지침.hwpx", "url": "https://a"}]},
+            seed={"items": []},
+        )
+        self.assertEqual(practice["confidence"], "high", "절차가 살아 있으면 none 이 아니어야 한다")
+        self.assertEqual(len(practice["steps"]), 6)
+
 
 class BuildPracticeTest(unittest.TestCase):
     def test_table_without_label(self):

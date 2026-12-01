@@ -194,35 +194,18 @@ def _cache_path(program: NormalizedProgram, attachment: dict[str, str], cache_di
 # ── 실무 절차(practice_text) ────────────────────────────────
 # 절차 표시. ①~⑳ 은 표 행 안에 `|` 로 붙어 와도 이 기준으로 쪼갤 수 있고, ⇨·→ 는 흐름 행이다.
 _FLOW = re.compile(r"[\u2460-\u2473]|\u21e8|\u2192|=>")
-# 라벨. 앞의 넷은 실제 지침에 자주 나오는 절차 제목이고, 뒤의 둘은 `구 분 | 내 용` 표 머리다.
+# 라벨. 지면의 `처리절차` 같은 절 제목이다. `구 분` 은 거의 모든 표 머리에 있어 절차가 아니라 뺀다.
 _LABELS = (
     "추진절차", "처리절차", "신청절차", "업무절차", "처리흐름", "세부추진",
-    "결재", "제출처", "신청 및 배정", "복지점수 청구", "구 분",
+    "결재", "제출처", "신청 및 배정", "복지점수 청구",
 )
 
 
-def practice_slice(text: str, *, window: int = 600, max_chars: int = MAX_PRACTICE_CHARS) -> str:
-    """첨부 전문에서 절차 표시(①~⑳·⇨·라벨) 주변 ±window 자만 이어 붙인다.
-
-    본문 전체를 저장하지 않고 절차가 적힌 곳만 남긴다 — 8,000자 상한 밖의 결재선·청구 절차를 살리기 위함.
-    겹치는 구간은 합치고, max_chars 를 넘으면 뒤를 자른다. 절차 표시가 하나도 없으면 빈 문자열.
-    """
-    body = text or ""
-    if not body:
-        return ""
-    spans: list[tuple[int, int]] = []
-    for match in _FLOW.finditer(body):
-        spans.append((match.start() - window, match.end() + window))
-    for label in _LABELS:
-        for match in re.finditer(re.escape(label), body):
-            spans.append((match.start() - window, match.end() + window))
-    if not spans:
-        return ""
-    spans.sort()
+def _merge_spans(spans: list[tuple[int, int]], body: str, max_chars: int) -> str:
+    """(시작, 끝) 구간들을 겹치는 것끼리 합쳐 문서 순서대로 max_chars 까지 이어 붙인다."""
+    spans = sorted((max(0, start), min(len(body), end)) for start, end in spans)
     merged: list[tuple[int, int]] = []
     for start, end in spans:
-        start = max(0, start)
-        end = min(len(body), end)
         if merged and start <= merged[-1][1]:
             merged[-1] = (merged[-1][0], max(merged[-1][1], end))
         else:
@@ -241,3 +224,28 @@ def practice_slice(text: str, *, window: int = 600, max_chars: int = MAX_PRACTIC
         pieces.append(piece)
         total += len(piece) + 3  # 구간 사이의 "\n…\n"
     return "\n…\n".join(pieces)[:max_chars]
+
+
+def practice_slice(text: str, *, window: int = 600, max_chars: int = MAX_PRACTICE_CHARS) -> str:
+    """첨부 전문에서 절차 표시(①~⑳·⇨·라벨) 주변 ±window 자만 이어 붙인다.
+
+    본문 전체를 저장하지 않고 절차가 적힌 곳만 남긴다 — 8,000자 상한 밖의 결재선·청구 절차를 살리기 위함.
+
+    **①~⑳·⇨·→ 가 하나라도 있으면 그것만 쓴다.** 라벨까지 같이 보면 목차·표 머리의 `구 분`·`복지점수 청구` 가
+    앞에서 예산을 다 먹어, 18,065자짜리 충북 운영계획의 결재선(7,152자 지점)이 통째로 빠졌다(2026-12-01 확인).
+    절차 표시가 하나도 없을 때만 라벨 주변으로 내려간다.
+    """
+    body = text or ""
+    if not body:
+        return ""
+    flow = [(match.start() - window, match.end() + window) for match in _FLOW.finditer(body)]
+    if flow:
+        return _merge_spans(flow, body, max_chars)
+    labels: list[tuple[int, int]] = []
+    for label in _LABELS:
+        for match in re.finditer(re.escape(label), body):
+            labels.append((match.start() - window, match.end() + window))
+    if not labels:
+        return ""
+    return _merge_spans(labels, body, max_chars)
+
