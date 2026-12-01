@@ -140,8 +140,13 @@ class _FakeDb:
         return "applied"
 
 
-def _rejected_row(id_="cbe_labor:1581361", *, content_hash="new"):
-    guide = {"headline": "요약", "quick": {"where": "교육청 홈페이지"}, "practice": {"confidence": "none", "steps": []}}
+def _rejected_row(id_="cbe_labor:1581361", *, content_hash="new", chars=8001):
+    guide = {
+        "headline": "요약",
+        "quick": {"where": "교육청 홈페이지"},
+        "practice": {"confidence": "none", "steps": []},
+        "quality": {"attachment_chars": chars},
+    }
     return {"id": id_, "content_hash": content_hash, "attachment_hash": "a1", "guide": guide}
 
 
@@ -179,6 +184,14 @@ class PublishedCorrectionTest(unittest.TestCase):
     def test_dry_run_writes_nothing(self):
         db = _FakeDb(exists={"cbe_labor:1581361": "new"})
         counts = pipeline.apply_refined([_rejected_row()], db, dry_run=True)
+        self.assertEqual(counts["corrected"], 0)
+        self.assertEqual(db.applied, [])
+
+    def test_guide_built_without_attachment_is_not_written(self):
+        # DB 대기열처럼 첨부 본문 없이(0자) 만든 해설은 정정이 아니다 — 공개된 해설을 지우면 안 된다
+        db = _FakeDb(exists={"cbe_labor:1581361": "new"})
+        counts = pipeline.apply_refined([_rejected_row(chars=0)], db)
+        self.assertEqual(counts["rejected"], 1)
         self.assertEqual(counts["corrected"], 0)
         self.assertEqual(db.applied, [])
 

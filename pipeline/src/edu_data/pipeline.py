@@ -276,7 +276,10 @@ def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_ru
             # 다만 이미 공개된 글은 옛 해설이 화면에 그대로 남는다. 새 기준에 못 미치더라도 해설(절차)은 정정한다.
             # DB 에 없는 글은 'missing' 이 돌아와 아무 일도 일어나지 않으므로 새 글 공개 기준은 그대로다.
             guide = row.get("guide") or {}
-            if not guide.get("practice") or db is None or dry_run:
+            # 해설을 실제로 만든 원문이 있어야 쓴다 — 첨부를 못 읽은 채(0자) 만든 해설은 정정이 아니라 퇴행이다
+            # (DB 대기열에서 돌 때 첨부 본문이 비어 오는 경우가 있다 — 2026-12-02 확인)
+            made_from = int((guide.get("quality") or {}).get("attachment_chars") or 0)
+            if not guide.get("practice") or made_from < 200 or db is None or dry_run:
                 continue
             try:
                 result = db.apply_refined(correction_payload(row))
