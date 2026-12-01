@@ -1,6 +1,8 @@
 /**
  * 운영자 화면 — 2차 가공 규칙 편집 (/admin/rules)
- * 규칙은 Supabase refine_rules 에 있고, 파이프라인(pipeline/src/edu_data)과 이 화면이 같은 행을 읽고 쓴다.
+ * 규칙은 Supabase edu_refine_rules 에 있고, 이 화면이 그 행을 읽고 쓴다.
+ * 파이프라인의 규칙 추출(refine.py)은 코드로 고정돼 있고, 이 화면의 규칙 본문은 AI 2차 가공 단계의 지침으로 쓴다
+ * (지금 자동 단계는 규칙 추출만 한다 — docs/refine-rules.md).
  * 색인·광고 없음 (lib/ad-policy.ts 의 /admin 규칙, robots noindex).
  */
 import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";

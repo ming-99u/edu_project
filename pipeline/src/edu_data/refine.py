@@ -22,6 +22,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from . import quality
+
 GUIDE_VERSION = 1
 PRACTICE_VERSION = 1
 
@@ -279,7 +281,8 @@ def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = N
         guide.pop("quick", None)
     if not _checklist(targets):
         guide.pop("checklistMode", None)
-    return guide
+    # 공개 여부 판정 — 공고문을 읽고 만든 해설인지 여기서 한 번 본다(apply 단계가 이 값을 보고 거른다)
+    return quality.annotate(guide, attachment_chars=len(text))
 
 
 def columns_from_guide(guide: dict[str, Any]) -> dict[str, Any]:

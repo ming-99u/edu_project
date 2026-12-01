@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import normalize, refine
+from . import normalize, quality, refine
 from .models import NormalizedProgram
 from .supabase import Supabase
 
@@ -256,8 +256,13 @@ def refined_payload(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_run: bool = False) -> dict[str, int]:
-    counts = {"uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0}
+    counts = {"uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0, "rejected": 0}
     for row in rows:
+        # 검증을 통과하지 못한 해설은 DB 에 쓰지 않는다 — 사이트가 DB 를 읽으므로 여기서 막으면 공개도 막힌다.
+        # (이미 공개된 글은 DB 에 그대로 남는다 — 지우는 것이 아니라 새 글을 올리지 않는 것)
+        if not quality.publishable(row.get("guide")):
+            counts["rejected"] += 1
+            continue
         if dry_run or db is None:
             counts["uploaded"] += 1
             counts["refined"] += 1

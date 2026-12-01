@@ -1,6 +1,8 @@
 name: 매일 수집 (교육청 게시판 → Supabase)
 
 # 매일 06:40 KST (21:40 UTC 전날) — 게시판은 하루 한두 번 새 글이 올라온다.
+# 남길 글 20건을 먼저 정하고 그 글들에서 첨부를 읽은 뒤, 2차 가공·검증을 통과한 글만 DB에 올린다
+# (수집 직후 바로 공개하지 않는다 — docs/refine-rules.md 3항).
 on:
   schedule:
     - cron: "40 21 * * *"
@@ -11,7 +13,7 @@ on:
         default: "20"
       attachments:
         description: "첨부를 읽을 글 수 (0 이면 생략)"
-        default: "12"
+        default: "20"
 
 concurrency:
   group: edu-daily-collect
@@ -35,7 +37,15 @@ jobs:
       - name: 의존성
         run: pip install pypdf olefile
 
-      - name: 수집 + 첨부 추출 + 2차 가공
+      # 첨부 파일 캐시 — 같은 파일을 매일 다시 받지 않는다
+      - uses: actions/cache@v4
+        with:
+          path: pipeline/tmp/attachments
+          key: edu-attachments-${{ github.run_id }}
+          restore-keys: |
+            edu-attachments-
+
+      - name: 수집 + 첨부 추출 + 2차 가공 + 검증
         env:
           PYTHONPATH: src
         run: |
@@ -43,9 +53,10 @@ jobs:
             --source all \
             --pages 1 \
             --limit "${{ github.event.inputs.limit || '20' }}" \
-            --attachments "${{ github.event.inputs.attachments || '12' }}" \
+            --attachments "${{ github.event.inputs.attachments || '20' }}" \
             --attachment-files 2 \
             --store-chars 2500 \
+            --cache-dir tmp/attachments \
             --out data/programs.json
 
       # 복지모아와 같은 Supabase 프로젝트(테이블은 edu_ 접두사). 키가 없으면 반영만 건너뛴다 — 스냅샷은 아래에서 보관한다

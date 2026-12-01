@@ -27,7 +27,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import attachments, enrich, pipeline, refine
+from . import attachments, enrich, pipeline, quality, refine
 from .sources import SOURCES, adapter, list_sources
 from .supabase import Supabase, SupabaseError
 
@@ -77,6 +77,13 @@ def cmd_collect(args: argparse.Namespace) -> int:
         print(f"  → {len(collected)}건", flush=True)
         programs.extend(collected)
 
+    # 남길 글을 먼저 정하고 첨부를 받는다.
+    # (예전에는 수집 직후 앞쪽 12건에서 첨부를 받은 뒤 정렬·절단해서, 버려질 글에 첨부 비용을 쓰고
+    #  실제로 저장되는 글은 본문 없이 남았다 — 2026-12-01 실측 6/20건)
+    programs.sort(key=lambda p: (p.posted_at or "", p.views), reverse=True)
+    if args.limit:
+        programs = programs[: args.limit]
+
     if args.attachments:
         stats = enrich.enrich(
             programs,
@@ -87,10 +94,6 @@ def cmd_collect(args: argparse.Namespace) -> int:
         print(f"첨부: 시도 {stats.tried} · 성공 {stats.ok} · 실패 {stats.failed} · {stats.chars:,}자", flush=True)
         for warning in stats.warnings[:5]:
             print(f"  ! {warning}", flush=True)
-
-    programs.sort(key=lambda p: (p.posted_at or "", p.views), reverse=True)
-    if args.limit:
-        programs = programs[: args.limit]
 
     rows: list[dict] = []
     for program in programs:
@@ -192,6 +195,13 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
         raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다. --dry-run 으로 payload 만 확인할 수 있습니다.")
     counts = pipeline.apply_refined(rows, db, dry_run=args.dry_run)
     print(" ".join(f"{key}={value}" for key, value in counts.items()))
+    if counts.get("rejected"):
+        # 공개하지 않은 글은 이유를 남긴다 — 조용히 사라지면 왜 안 올라갔는지 알 수 없다
+        for row in rows:
+            if quality.publishable(row.get("guide")):
+                continue
+            name = str(row.get("name") or row.get("id") or "")[:40]
+            print(f"  · 보류 {name} — {quality.pending_reason(row.get('guide'))}")
     return 0 if counts["errors"] == 0 else 1
 
 
