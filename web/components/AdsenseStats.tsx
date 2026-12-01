@@ -7,6 +7,7 @@ import { Card as AxCard } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { AdMetrics, AdRow, AdSenseResult } from "@/lib/adsense-report";
+import { DEFAULT_SITE_DOMAIN } from "@/lib/adsense-report";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("ko-KR");
 const fmtKst = (iso: string) =>
@@ -32,7 +33,7 @@ export default function AdsenseStats({ ads }: { ads: AdSenseResult }) {
       <header className="mb-4">
         <Heading level={2} accessibilityLevel={2}>애드센스 수익·성과</Heading>
         <Text as="p" display="block" color="secondary" className="mt-1">
-          AdSense Management API · gov.mmiinngg.com 사이트 기준 · 예상 수익이라 마감 전 숫자는 바뀔 수 있어요
+          AdSense Management API · {DEFAULT_SITE_DOMAIN} 사이트 기준 · 예상 수익이라 마감 전 숫자는 바뀔 수 있어요
         </Text>
       </header>
 
@@ -63,7 +64,7 @@ function NotConfigured({ missing }: { missing: string[] }) {
         ))}
       </ul>
       <Text as="p" display="block" color="secondary" className="mt-3">
-        선택: <code className="text-[13px]">ADSENSE_ACCOUNT_ID</code>(accounts/pub-…), <code className="text-[13px]">ADSENSE_SITE_DOMAIN</code>(기본 gov.mmiinngg.com)
+        선택: <code className="text-[13px]">ADSENSE_ACCOUNT_ID</code>(accounts/pub-…), <code className="text-[13px]">ADSENSE_SITE_DOMAIN</code>(기본 {DEFAULT_SITE_DOMAIN})
       </Text>
     </AxCard>
   );

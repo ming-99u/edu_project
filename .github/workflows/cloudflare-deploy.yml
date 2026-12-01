@@ -8,12 +8,16 @@ name: Cloudflare 배포 (edu-project)
 #                                                   빌드 중에도 DB 를 읽으므로 없으면 빌드가 실패한다
 #   셋 중 하나라도 없으면 배포를 건너뛴다(빨간 X 아님) — 넣은 뒤 Run workflow 로 다시 돌린다
 #   AUTH_SECRET (선택)                            — 비워 두면 첫 배포 때 한 번 만들어 Worker 에만 넣는다
+#   PII_ENC_KEY · PII_INDEX_KEY (선택)             — 개인정보 암·복호화·이메일 조회 열쇠(base64 32바이트).
+#                                                   비워 두면 첫 배포 때 한 번 만들어 Worker 에만 넣는다.
+#                                                   ★ 이미 넣은 열쇠는 배포해도 바꾸지 않는다 — 바꾸면 쌓인 암호문을 못 푼다
 # 공개값은 Variables 로: NEXT_PUBLIC_URL(사이트 주소), NEXT_PUBLIC_OPERATOR_NAME, NEXT_PUBLIC_CONTACT_EMAIL,
 #   NEXT_PUBLIC_ADSENSE_ID … (없으면 아래 기본값)
 #
 # 이 워크플로가 대신 해 주는 것 — Cloudflare 화면에서 따로 할 필요가 없다
 #   · R2 버킷(edu-project-inc-cache)이 없으면 만든다
 #   · Worker 비밀값 SUPABASE_URL · SUPABASE_SERVICE_KEY · AUTH_SECRET 을 배포 뒤에 넣는다
+#   · 개인정보 열쇠 PII_ENC_KEY · PII_INDEX_KEY 도 배포 뒤에 넣는다(없을 때만 새로 만든다)
 on:
   push:
     branches: [main]
@@ -103,21 +107,28 @@ jobs:
       # 사이트가 켜져 있을 때 읽는 값은 GitHub 이 아니라 Worker 에 있어야 한다 — 배포 뒤에 넣는다.
       # AUTH_SECRET 은 GitHub Secret 이 있으면 그 값을, 없으면 Worker 에 아직 없을 때만 한 번 만들어 넣는다
       # (배포할 때마다 바꾸면 로그인한 사람이 모두 풀린다).
+      # PII_ENC_KEY · PII_INDEX_KEY 도 같다. 이 둘이 Worker 에 없으면 web/lib/pii.ts 가 던져서
+      # 이메일 중복확인·회원가입·로그인이 전부 500 으로 막힌다(2026-12-01).
+      # ★ 이미 있는 PII 열쇠는 덮어쓰지 않는다 — 바뀌면 그 열쇠로 저장된 암호문을 영영 못 푼다.
+      #   Worker 에 값이 이미 있으면 GitHub Secret 이 있어도 그대로 둔다.
       - name: Worker 비밀값 맞추기
         if: steps.check.outputs.ready == 'true'
         env:
           SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           AUTH_SECRET_VALUE: ${{ secrets.AUTH_SECRET }}
+          PII_ENC_KEY_VALUE: ${{ secrets.PII_ENC_KEY }}
+          PII_INDEX_KEY_VALUE: ${{ secrets.PII_INDEX_KEY }}
         run: |
           set -euo pipefail
           umask 077
           EXISTING="$(npx wrangler secret list --name "$WORKER_NAME" 2>/dev/null || true)"
-          HAS_AUTH=no
-          if printf '%s' "$EXISTING" | grep -q '"AUTH_SECRET"'; then HAS_AUTH=yes; fi
-          export HAS_AUTH
+          has() { if printf '%s' "$EXISTING" | grep -q "\"$1\""; then echo yes; else echo no; fi; }
+          HAS_AUTH="$(has AUTH_SECRET)"; export HAS_AUTH
+          export HAS_PII_ENC="$(has PII_ENC_KEY)"
+          export HAS_PII_INDEX="$(has PII_INDEX_KEY)"
           FILE="$RUNNER_TEMP/worker-secrets.json"
           python3 - "$FILE" <<'PY'
-          import json, os, secrets, sys
+          import base64, json, os, secrets, sys
           out = {"SUPABASE_URL": os.environ["SUPABASE_URL"]}
           if os.environ.get("SERVICE_KEY"):
               out["SUPABASE_SERVICE_KEY"] = os.environ["SERVICE_KEY"]
@@ -128,6 +139,30 @@ jobs:
           elif os.environ.get("HAS_AUTH") != "yes":
               out["AUTH_SECRET"] = secrets.token_urlsafe(48)
               print("AUTH_SECRET 이 없어 새로 만들어 Worker 에 넣습니다(값은 출력하지 않습니다).")
+
+          # 개인정보 열쇠 — AES-256-GCM 열쇠와 이메일 조회칸(HMAC) 열쇠, 둘 다 base64 32바이트다.
+          # 한 번 정해지면 바꾸지 않는 것이 원칙이다(바꾸면 이미 저장된 암호문·조회칸이 전부 깨진다).
+          for name, given, already in (
+              ("PII_ENC_KEY", os.environ.get("PII_ENC_KEY_VALUE"), os.environ.get("HAS_PII_ENC")),
+              ("PII_INDEX_KEY", os.environ.get("PII_INDEX_KEY_VALUE"), os.environ.get("HAS_PII_INDEX")),
+          ):
+              if already == "yes":
+                  if given:
+                      print(f"::notice::{name} 은 Worker 에 이미 있어 그대로 둡니다 — 이미 암호화된 값을 풀 수 없게 되므로 GitHub Secret 값으로 덮어쓰지 않습니다.")
+                  continue
+              if given:
+                  value = given.strip()
+                  try:
+                      if len(base64.b64decode(value, validate=True)) != 32:
+                          raise ValueError
+                  except Exception:
+                      print(f"::error::{name} GitHub Secret 이 base64 32바이트가 아닙니다. openssl rand -base64 32 로 다시 만드세요.")
+                      sys.exit(1)
+              else:
+                  value = base64.b64encode(secrets.token_bytes(32)).decode()
+                  print(f"{name} 이 없어 새로 만들어 Worker 에 넣습니다(값은 출력하지 않습니다).")
+              out[name] = value
+
           json.dump(out, open(sys.argv[1], "w"))
           print("넣을 비밀값:", ", ".join(sorted(out)))
           PY
