@@ -1,0 +1,135 @@
+name: Cloudflare 배포 (edu-project)
+
+# main 에 web/** 이 바뀌면 운영 Worker(edu-project)를 배포한다. 손으로도 돌릴 수 있다(Run workflow).
+#
+# 필요한 저장소 Secrets (Settings → Secrets and variables → Actions)
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   — 배포용
+#   SUPABASE_SERVICE_ROLE_KEY                     — 사이트가 DB 를 읽고 쓸 때 (복지모아와 같은 프로젝트의 키).
+#                                                   빌드 중에도 DB 를 읽으므로 없으면 빌드가 실패한다
+#   셋 중 하나라도 없으면 배포를 건너뛴다(빨간 X 아님) — 넣은 뒤 Run workflow 로 다시 돌린다
+#   AUTH_SECRET (선택)                            — 비워 두면 첫 배포 때 한 번 만들어 Worker 에만 넣는다
+# 공개값은 Variables 로: NEXT_PUBLIC_URL(사이트 주소), NEXT_PUBLIC_OPERATOR_NAME, NEXT_PUBLIC_CONTACT_EMAIL,
+#   NEXT_PUBLIC_ADSENSE_ID … (없으면 아래 기본값)
+#
+# 이 워크플로가 대신 해 주는 것 — Cloudflare 화면에서 따로 할 필요가 없다
+#   · R2 버킷(edu-project-inc-cache)이 없으면 만든다
+#   · Worker 비밀값 SUPABASE_URL · SUPABASE_SERVICE_KEY · AUTH_SECRET 을 배포 뒤에 넣는다
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/cloudflare-deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: edu-cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    env:
+      WORKER_NAME: edu-project
+      R2_BUCKET: edu-project-inc-cache
+      # 복지모아와 같은 Supabase 프로젝트를 쓴다(테이블은 edu_ 접두사). 주소는 비밀이 아니다
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 시크릿 확인
+        id: check
+        working-directory: .
+        env:
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$SERVICE_KEY" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID·SUPABASE_SERVICE_ROLE_KEY 중 없는 값이 있어 배포를 건너뜁니다. Secrets 를 넣은 뒤 Run workflow 로 다시 돌리세요."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+        if: steps.check.outputs.ready == 'true'
+
+      - name: 타입 검사·테스트
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          npx tsc --noEmit
+          npm test
+
+      - name: R2 버킷 준비 (없으면 만든다)
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          if npx wrangler r2 bucket list | grep -qE "(^|[^A-Za-z0-9-])${R2_BUCKET}($|[^A-Za-z0-9-])"; then
+            echo "R2 버킷 있음: ${R2_BUCKET}"
+          else
+            npx wrangler r2 bucket create "${R2_BUCKET}" \
+              || echo "::warning::R2 버킷을 만들지 못했습니다 — 이미 있거나 토큰에 R2 권한이 없습니다. 배포가 'bucket not found' 로 실패하면 Cloudflare → R2 에서 ${R2_BUCKET} 를 만들어 주세요."
+          fi
+
+      - name: 빌드·배포
+        if: steps.check.outputs.ready == 'true'
+        run: npm run cf:deploy
+        env:
+          NEXT_PUBLIC_URL: ${{ vars.NEXT_PUBLIC_URL || 'https://edu-project.bokji-alimi.workers.dev' }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_ADSENSE_ID: ${{ vars.NEXT_PUBLIC_ADSENSE_ID }}
+          NEXT_PUBLIC_GA_ID: ${{ vars.NEXT_PUBLIC_GA_ID }}
+          NEXT_PUBLIC_OPERATOR_NAME: ${{ vars.NEXT_PUBLIC_OPERATOR_NAME || '교원모아' }}
+          NEXT_PUBLIC_CONTACT_EMAIL: ${{ vars.NEXT_PUBLIC_CONTACT_EMAIL }}
+          NEXT_PUBLIC_NAVER_SITE_VERIFICATION: ${{ vars.NEXT_PUBLIC_NAVER_SITE_VERIFICATION }}
+          NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ vars.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }}
+          # 빌드 중에 DB 를 읽는 페이지가 있다 — 사이트 코드가 읽는 이름(SUPABASE_SERVICE_KEY)으로 넘긴다
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          NEXTAUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+
+      # 사이트가 켜져 있을 때 읽는 값은 GitHub 이 아니라 Worker 에 있어야 한다 — 배포 뒤에 넣는다.
+      # AUTH_SECRET 은 GitHub Secret 이 있으면 그 값을, 없으면 Worker 에 아직 없을 때만 한 번 만들어 넣는다
+      # (배포할 때마다 바꾸면 로그인한 사람이 모두 풀린다).
+      - name: Worker 비밀값 맞추기
+        if: steps.check.outputs.ready == 'true'
+        env:
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          AUTH_SECRET_VALUE: ${{ secrets.AUTH_SECRET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          EXISTING="$(npx wrangler secret list --name "$WORKER_NAME" 2>/dev/null || true)"
+          HAS_AUTH=no
+          if printf '%s' "$EXISTING" | grep -q '"AUTH_SECRET"'; then HAS_AUTH=yes; fi
+          export HAS_AUTH
+          FILE="$RUNNER_TEMP/worker-secrets.json"
+          python3 - "$FILE" <<'PY'
+          import json, os, secrets, sys
+          out = {"SUPABASE_URL": os.environ["SUPABASE_URL"]}
+          if os.environ.get("SERVICE_KEY"):
+              out["SUPABASE_SERVICE_KEY"] = os.environ["SERVICE_KEY"]
+          else:
+              print("::warning::SUPABASE_SERVICE_ROLE_KEY 가 없어 Worker 에 DB 키를 넣지 못했습니다 — 사이트가 DB 를 읽지 못합니다.")
+          if os.environ.get("AUTH_SECRET_VALUE"):
+              out["AUTH_SECRET"] = os.environ["AUTH_SECRET_VALUE"]
+          elif os.environ.get("HAS_AUTH") != "yes":
+              out["AUTH_SECRET"] = secrets.token_urlsafe(48)
+              print("AUTH_SECRET 이 없어 새로 만들어 Worker 에 넣습니다(값은 출력하지 않습니다).")
+          json.dump(out, open(sys.argv[1], "w"))
+          print("넣을 비밀값:", ", ".join(sorted(out)))
+          PY
+          npx wrangler secret bulk "$FILE" --name "$WORKER_NAME"
+          rm -f "$FILE"

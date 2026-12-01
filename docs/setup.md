@@ -6,13 +6,15 @@
 
 | 무엇 | 어디서 |
 |---|---|
-| Supabase 프로젝트 | https://supabase.com (무료 플랜으로 시작) |
+| Supabase 프로젝트 | **복지모아(gov_project)와 같은 프로젝트**를 쓴다 — 교원모아 테이블은 전부 `edu_` 접두사라 섞이지 않는다 |
 | Cloudflare 계정 | Workers 무료 플랜 |
 | GitHub 저장소 | `ming-99u/edu_project` (이 저장소) |
 
 ## 1. Supabase 스키마
 
-Supabase 대시보드 → **SQL Editor** 에서 순서대로 실행합니다 (여러 번 실행해도 됩니다).
+복지모아 Supabase 프로젝트의 **SQL Editor** 에서 순서대로 실행합니다 (여러 번 실행해도 됩니다).
+만드는 것은 전부 `edu_` 로 시작합니다(`edu_programs`·`edu_members`·`edu_community_posts` …).
+복지모아(`programs`·`members` …)·비즈모아(`biz_…`) 테이블은 건드리지 않습니다.
 
 1. `pipeline/sql/001_edu_schema.sql`
 2. `pipeline/sql/002_community.sql`
@@ -26,9 +28,9 @@ Supabase 대시보드 → **SQL Editor** 에서 순서대로 실행합니다 (�
 ### 확인
 
 ```sql
-select count(*) from programs;                 -- 0
-select * from refine_rules where is_current;   -- 초기 규칙 1행
-select proname from pg_proc where proname like 'edu_%';  -- edu_upsert_program, edu_apply_refined
+select count(*) from edu_programs;                 -- 0
+select * from edu_refine_rules where is_current;   -- 초기 규칙 1행
+select proname from pg_proc where proname like 'edu_%';  -- edu_upsert_program, edu_apply_refined, edu_program_stats
 ```
 
 ## 2. 첫 수집 (로컬)
@@ -58,13 +60,13 @@ PYTHONPATH=src python -m edu_data collect --source all --pages 1 --limit 20 --at
 
 ## 3. 웹 환경변수
 
-`web/.env.local` (로컬) 또는 Cloudflare/GitHub Variables·Secrets:
+`web/.env.local` (로컬). 배포는 4번의 GitHub Secrets·Variables 를 쓴다. 사이트 코드가 읽는 DB 값의 이름은
+`SUPABASE_URL`·`SUPABASE_SERVICE_KEY` 다(배포 워크플로가 `SUPABASE_SERVICE_ROLE_KEY` 를 이 이름으로 넘긴다):
 
 ```env
 NEXT_PUBLIC_URL=https://edu.mmiinngg.com
-NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
-SUPABASE_SERVICE_ROLE_KEY=<service role key>
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_SERVICE_KEY=<service role key>
 AUTH_SECRET=<openssl rand -base64 32>
 NEXT_PUBLIC_OPERATOR_NAME=<운영자 이름>
 NEXT_PUBLIC_CONTACT_EMAIL=<문의 이메일>
@@ -75,25 +77,25 @@ RESEND_API_KEY=...                         # 비밀번호 재설정 메일(선�
 
 소셜 로그인은 키를 넣은 것만 켜집니다 (`AUTH_KAKAO_ID/SECRET`, `AUTH_NAVER_ID/SECRET`, `AUTH_GOOGLE_ID/SECRET`).
 
-## 4. Cloudflare Workers
+## 4. 배포·수집 (GitHub Actions)
 
-1. `web/wrangler.jsonc` 의 `name` 을 `edu-project` 로 바꿉니다 (이미 되어 있음).
-2. 도메인 `edu.mmiinngg.com` 을 Worker 에 연결합니다 (Cloudflare → Workers → Custom Domains).
-3. `docs/workflows/cloudflare-deploy.yml` 을 `.github/workflows/` 로 옮깁니다 (웹에서 복사).
-4. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_SECRET`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-5. Actions → `Cloudflare 배포` 실행.
+워크플로는 이미 `.github/workflows/` 에 있다. 저장소 **Settings → Secrets and variables → Actions** 에
+Secrets 세 개만 넣으면 된다 — 자세한 표는 [`docs/workflows/README.md`](workflows/README.md).
 
-## 5. 매일 수집 예약
-
-`docs/workflows/daily-collect.yml` 을 `.github/workflows/` 로 옮기고 Secrets 에 `SUPABASE_URL`·`SUPABASE_SERVICE_ROLE_KEY` 를 넣습니다.
-매일 06:40 KST 에 `collect --source all` → `apply-refined` 가 돌아 새 글과 첨부 요약이 들어옵니다.
+1. `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `SUPABASE_SERVICE_ROLE_KEY` 를 넣는다.
+2. Actions → `Cloudflare 배포 (edu-project)` → Run workflow. R2 버킷과 Worker 비밀값은 워크플로가 만든다.
+   `web/wrangler.jsonc` 의 Worker·버킷 이름은 `edu-project`(`edu-project-inc-cache`)다 — 복지모아 이름(`gov-project`)을
+   넣으면 배포가 운영 복지모아를 덮어쓴다.
+3. Actions → `매일 수집 (교육청 게시판 → Supabase)` → Run workflow 로 첫 수집. 이후 매일 06:40 에 돈다.
+4. 도메인은 Cloudflare → Workers & Pages → `edu-project` → Domains & Routes 에서 붙이고,
+   Variables 의 `NEXT_PUBLIC_URL` 을 그 주소로 바꾼다.
 
 ## 6. 운영자 계정
 
 가입 후 Supabase 에서 한 번만:
 
 ```sql
-update members set is_admin = true where email = '<운영자 이메일>';
+update edu_members set is_admin = true where email = '<운영자 이메일>';
 ```
 
 `/admin` 에서 수집·가공 상태와 최근 변경, `/admin/analytics` 에서 애드센스 수익 지표를 봅니다.
