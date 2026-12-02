@@ -28,10 +28,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import AdGate from "@/components/AdGate";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
-import { findProgramForDetail, isExpired } from "@/lib/db";
+import { findProgramForDetail, isExpired, listDownloadRecommendations } from "@/lib/db";
 import { resolveDetailBlocks } from "@/lib/detail-blocks";
 import { downloadPath, otherForms, parseFormIndex, pickForm } from "@/lib/form-download";
 import { agencyLabel, contactText, sourceLabel } from "@/lib/program-contact";
+import { APPROVAL_LABEL } from "@/lib/practice";
 import { parseGuide } from "@/lib/program-guide";
 import { categoryPageByCategory, plainText } from "@/lib/site";
 
@@ -88,6 +89,14 @@ const loadDownload = cache(async (rawSlug: string, index: number) => {
   return { program, guide, forms: forms ?? [], form, slug: program.slug ?? slug };
 });
 
+/**
+ * 같은 교육청·같은 분야 자료 — 다운로드 페이지의 "이어서 볼 자료" (2026-12-02).
+ * 상세 페이지의 무거운 추천 조회 대신 6행만 읽는다(lib/db.ts listDownloadRecommendations).
+ */
+const loadRecommendations = cache(async (region: string | null, category: string | null, slug: string) => {
+  return listDownloadRecommendations({ region, category, excludeSlug: slug, limit: 5 }).catch(() => []);
+});
+
 export async function generateMetadata({
   params,
   searchParams,
@@ -140,6 +149,11 @@ export default async function FormDownloadPage({
   const docs = detail.docs.slice(0, 6);
   const pitfalls = detail.pitfalls.slice(0, 3);
   const summary = clip(program.summary, 400);
+  const recommendations = await loadRecommendations(program.region, program.category, postSlug);
+  const practice = guide?.practice;
+  // 행정 처리 순서 — 원문 첨부에서 뽑은 절차(guide.practice)가 있으면 그것을, 없으면 원문에 적힌
+  // 서류·주의점을 확인하는 일반 순서만 적는다(사업에 없는 절차를 만들어 넣지 않는다).
+  const steps = practice?.steps?.slice(0, 6) ?? [];
 
   const facts: { label: string; value: string }[] = [
     { label: "자료", value: program.name },
@@ -291,6 +305,67 @@ export default async function FormDownloadPage({
               </Card>
             )}
 
+            {/* 행정 처리 체크리스트 — 첨부 지침에서 뽑은 결재선·제출 순서(guide.practice).
+                파일을 받은 뒤 "어디에 내고 누구 결재를 받는지"가 남는 지점을 채운다. */}
+            <Card elevation="low" padding={6}>
+              <Heading level={2}>행정 처리 체크리스트</Heading>
+              {practice?.approvalNote && (
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text-subtle)]">
+                  결재선 · {APPROVAL_LABEL[practice.approvalPath]} — {practice.approvalNote}
+                </p>
+              )}
+              {steps.length > 0 ? (
+                <ol className="mt-3 space-y-2.5">
+                  {steps.map((step) => (
+                    <li key={`${step.n}-${step.action}`} className="flex gap-3 text-sm leading-relaxed">
+                      <span
+                        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                        style={{ backgroundColor: color }}
+                      >
+                        {step.n}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="font-medium text-[var(--text)]">{step.action}</span>
+                        {(step.actor || step.system) && (
+                          <span className="ml-1.5 text-[12.5px] text-[var(--text-subtle)]">
+                            {[step.actor, step.system].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
+                        {step.note && <span className="mt-0.5 block text-[13px] text-[var(--text-muted)]">{step.note}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <ol className="mt-3 space-y-2 text-sm leading-relaxed text-[var(--text-muted)]">
+                  <li>· ① 공고의 신청 기간·대상·제출처를 확인하세요. 기간이 지난 서식은 참고용입니다.</li>
+                  <li>· ② 서식과 함께 낼 서류를 미리 준비하고, 기관 양식이 따로 있으면 그 양식을 쓰세요.</li>
+                  <li>· ③ 학교(기관) 결재가 필요한지 복무·행정 담당자에게 확인한 뒤 제출하세요.</li>
+                </ol>
+              )}
+              {practice?.systems && practice.systems.length > 0 && (
+                <div className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3">
+                  <p className="text-[12.5px] font-semibold text-[var(--text)]">시스템 경로</p>
+                  <ul className="mt-1 space-y-1 text-[12.5px] text-[var(--text-muted)]">
+                    {practice.systems.map((system) => (
+                      <li key={`${system.system}-${system.path}`}>
+                        {system.system} {system.path ? `> ${system.path}` : ""} {system.note ? `— ${system.note}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {practice?.season?.note && (
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-subtle)]">{practice.season.note}</p>
+              )}
+              {!practice && (
+                <p className="mt-3 text-[12.5px] leading-relaxed text-[var(--text-subtle)]">
+                  이 자료의 첨부에서 처리 순서를 확인하지 못했어요. 위 순서는 일반 안내이니, 실제 제출처·결재선은
+                  공고 원문과 담당 부서에 확인하세요.
+                </p>
+              )}
+            </Card>
+
             {pitfalls.length > 0 && (
               <Card elevation="low" padding={6}>
                 <Heading level={2}>작성·제출할 때 자주 놓치는 점</Heading>
@@ -329,6 +404,30 @@ export default async function FormDownloadPage({
                         >
                           공식 파일 바로 받기 ↗
                         </a>
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+
+            {recommendations.length > 0 && (
+              <Card elevation="low" padding={6}>
+                <Heading level={2}>같은 {program.region && program.region !== "전국" ? `${program.region}교육청` : "분야"}의 다른 자료</Heading>
+                <p className="mt-1 text-[13px] text-[var(--text-subtle)]">
+                  서식과 함께 보면 도움이 되는 자료예요. 신청 기간·자격이 다른 자료이니 제목을 보고 골라 주세요.
+                </p>
+                <ul className="mt-3 divide-y divide-[var(--border)]">
+                  {recommendations.map((item) => (
+                    <li key={item.id} className="py-2.5">
+                      <Link
+                        href={`/post/${encodeURIComponent(item.fields.슬러그 ?? "")}`}
+                        className="text-sm font-medium leading-snug text-[var(--accent-dark)] underline underline-offset-2"
+                      >
+                        {item.fields.사업명}
+                      </Link>
+                      <p className="mt-0.5 text-[12.5px] text-[var(--text-subtle)]">
+                        {[item.fields.시도, item.fields.카테고리].filter(Boolean).join(" · ")}
                       </p>
                     </li>
                   ))}

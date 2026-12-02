@@ -12,6 +12,7 @@
   python -m edu_data refine --in pending_refine.json --out refined.json
   python -m edu_data apply-refined --in refined.json            # SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 필요
   python -m edu_data apply-refined --in refined.json --dry-run   # 키 없이 payload 확인
+  python -m edu_data indexnow --in refined.json --dry-run        # 새·바뀐 주소만 확인 (INDEXNOW_KEY 필요)
 
   스냅샷에 바로 해설까지 넣기(웹이 읽는 파일):
   python -m edu_data refine --in ../web/data/programs.json --out ../web/data/programs.json --flat
@@ -30,10 +31,12 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
+import urllib.parse
 from pathlib import Path
 
-from . import attachments, calc_rules, enrich, pipeline, quality, refine, reviews
+from . import attachments, calc_rules, enrich, indexnow, pipeline, quality, refine, reviews
 from .sources import SOURCES, adapter, list_sources, list_url_of
 from .supabase import Supabase, SupabaseError
 
@@ -229,7 +232,38 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
                 continue
             name = str(row.get("name") or row.get("id") or "")[:40]
             print(f"  · 보류 {name} — {quality.pending_reason(row.get('guide'))}")
+    # 반영이 끝난 자리에서 새·바뀐 주소를 검색 엔진에 알린다 (IndexNow).
+    # 열쇠가 없으면 조용히 건너뛴다 — 처음 붙일 때 워크플로를 빨간 X 로 만들지 않는다.
+    if not args.dry_run and not args.no_indexnow:
+        notify_indexnow(rows)
     return 0 if counts["errors"] == 0 else 1
+
+
+def notify_indexnow(rows: list[dict], *, site_url: str | None = None, dry_run: bool = False) -> dict:
+    """반영한 글의 공개 주소를 IndexNow 로 보낸다. 실패해도 예외를 올리지 않는다."""
+    site = (site_url or os.environ.get("SITE_URL") or os.environ.get("NEXT_PUBLIC_URL") or "https://edu.mmooaa.com").rstrip("/")
+    key = (os.environ.get("INDEXNOW_KEY") or "").strip()
+    urls = indexnow.program_urls(rows, site)
+    if dry_run:
+        print(f"IndexNow 대상 {len(urls)}건 (dry-run)")
+        for url in urls[:10]:
+            print(f"  · {url}")
+        return {"submitted": 0, "status": -1, "ok": False, "error": "dry-run"}
+    if not key:
+        print("  (IndexNow 열쇠(INDEXNOW_KEY)가 없어 검색 알림을 건너뜁니다)")
+        return {"submitted": 0, "status": -1, "ok": False, "error": "no key"}
+    host = urllib.parse.urlsplit(site).netloc
+    result = indexnow.submit(urls, host=host, key=key, key_location=f"{site}/{key}.txt")
+    state = "ok" if result.get("ok") else f"실패({result.get('error') or result.get('status')})"
+    print(f"IndexNow {result.get('submitted', 0)}건 → {state}")
+    return result
+
+
+def cmd_indexnow(args: argparse.Namespace) -> int:
+    """새·바뀐 주소를 IndexNow 로 보낸다 (apply-refined 가 자동으로 부르는 것과 같은 경로)."""
+    rows = pipeline.load_rows(args.input)
+    result = notify_indexnow(rows, site_url=args.site or None, dry_run=args.dry_run)
+    return 0 if result.get("ok") or args.dry_run or result.get("error") in ("no key",) else 1
 
 
 # ── 계산기 기준값 ────────────────────────────────────────────
@@ -467,7 +501,14 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd = sub.add_parser("apply-refined", help="가공 결과 반영")
     apply_cmd.add_argument("--in", dest="input", required=True)
     apply_cmd.add_argument("--dry-run", action="store_true")
+    apply_cmd.add_argument("--no-indexnow", action="store_true", help="반영 뒤 검색 엔진 알림(IndexNow)을 보내지 않는다")
     apply_cmd.set_defaults(func=cmd_apply_refined)
+
+    indexnow_cmd = sub.add_parser("indexnow", help="새·바뀐 주소를 검색 엔진에 알린다(IndexNow)")
+    indexnow_cmd.add_argument("--in", dest="input", required=True, help="공개 글 목록(programs.json·refined.json)")
+    indexnow_cmd.add_argument("--site", default="", help="사이트 주소 (기본: SITE_URL·NEXT_PUBLIC_URL)")
+    indexnow_cmd.add_argument("--dry-run", action="store_true", help="보낼 주소만 확인한다")
+    indexnow_cmd.set_defaults(func=cmd_indexnow)
 
     calc = sub.add_parser("calc-rules", help="맞춤형복지 계산기 기준값 후보 → DB(004)")
     calc.add_argument("--in", dest="input", required=True, help="collect --calc-out 결과 또는 data/programs.json")

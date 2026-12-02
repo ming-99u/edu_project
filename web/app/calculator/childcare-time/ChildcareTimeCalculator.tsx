@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 type DateValue = React.ComponentProps<typeof DateInput>["value"];
 import AdGate from "@/components/AdGate";
+import { buildChildcareQuery, parseChildcareParams } from "@/lib/calc-params";
 import { track } from "@/lib/track";
 import { CHILDCARE_ASSUMPTIONS, CHILDCARE_BASIS, calcChildcare } from "@/lib/calc-childcare";
 
@@ -50,6 +51,31 @@ export default function ChildcareTimeCalculator({ today }: { today: string }) {
       track("calc_submit", { calc: "childcare-time" });
     }
   }, [result]);
+
+  // 주소 파라미터 프리필 — /calculator/childcare-time?birth=2021-05-01&used=12 로 열면 채워진다.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const p = parseChildcareParams(new URLSearchParams(window.location.search));
+    if (p.birthDate) setBirthDate(p.birthDate as DateValue);
+    if (p.usedMonths !== undefined) setUsedMonths(String(p.usedMonths));
+    if (p.workDays !== undefined) setWorkDays(String(p.workDays));
+    if (p.mode) setMode(p.mode);
+    if (p.weekly !== undefined) setWeekly(String(p.weekly));
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    const query = buildChildcareQuery({
+      birthDate: typeof birthDate === "string" ? birthDate : "",
+      usedMonths: usedMonths === "" ? 0 : Number(usedMonths),
+      workDays: workDays === "" ? 22 : Number(workDays),
+      mode,
+      weekly: weekly === "" ? 0 : Number(weekly),
+    });
+    window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
+  }, [ready, birthDate, usedMonths, workDays, mode, weekly]);
 
   return (
     <div className="min-h-screen bg-[var(--bg)]">

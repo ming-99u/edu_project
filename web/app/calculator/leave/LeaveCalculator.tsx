@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 type DateValue = React.ComponentProps<typeof DateInput>["value"];
 import AdGate from "@/components/AdGate";
+import { buildLeaveQuery, parseLeaveParams } from "@/lib/calc-params";
 import { track } from "@/lib/track";
 import {
   LEAVE_ASSUMPTIONS,
@@ -67,6 +68,36 @@ export default function LeaveCalculator({ today }: { today: string }) {
       track("calc_submit", { calc: "leave" });
     }
   }, [result]);
+
+  // 주소 파라미터 프리필 — /calculator/leave?hired=2019-03-01&used=6 로 열면 그 값이 채워진다.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const p = parseLeaveParams(new URLSearchParams(window.location.search));
+    if (p.kind) setKind(p.kind);
+    if (p.hiredAt) setHiredAt(p.hiredAt as DateValue);
+    if (p.used !== undefined) setUsed(String(p.used));
+    if (p.weekly !== undefined) setWeekly(String(p.weekly));
+    if (p.similar !== undefined) setSimilar(p.similar);
+    if (p.noAbsence !== undefined) setNoAbsence(p.noAbsence);
+    if (p.noSick !== undefined) setNoSick(p.noSick);
+    setReady(true);
+  }, []);
+
+  // 입력이 바뀌면 주소를 함께 고친다 — 같은 조건을 링크로 공유할 수 있게
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    const query = buildLeaveQuery({
+      kind,
+      hiredAt: typeof hiredAt === "string" ? hiredAt : "",
+      used: used === "" ? 0 : Number(used),
+      weekly: weekly === "" ? 0 : Number(weekly),
+      similar,
+      noAbsence,
+      noSick,
+    });
+    window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
+  }, [ready, kind, hiredAt, used, weekly, similar, noAbsence, noSick]);
 
   const weeks = months === null ? "" : months >= 12 ? `${Math.floor(months / 12)}년 ${months % 12}개월` : `${months}개월`;
 

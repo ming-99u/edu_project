@@ -2,6 +2,8 @@ import { fetchProgramStats, listProgramsForLlms } from "@/lib/db";
 import { CATEGORY_PAGES, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SIDO_LIST, plainText } from "@/lib/site";
 import { isThinListing } from "@/lib/ad-policy";
 import { normalizeSido } from "@/lib/regions";
+import { COMPARE_PAGES } from "@/lib/compare-pages";
+import { CALCULATOR_SEO } from "@/lib/calc-seo";
 
 // AI 검색(ChatGPT·Claude·Perplexity 등)이 사이트 구조를 빠르게 파악하도록 하는 안내문 (llmstxt.org 형식)
 export const revalidate = 3600; // 1시간마다 새로 만듦
@@ -31,6 +33,34 @@ export async function GET() {
     `- [전체 자료](${SITE_URL}/): 교육청·분야별 검색`,
     `- [새로 올라온 자료·마감 임박](${SITE_URL}/latest): 최근 7일 새 자료와 신청 기한이 가까운 자료`,
     `- [실무 팁·공유](${SITE_URL}/community): 교직원이 남긴 행정 절차의 막힌 곳과 해결법, 건의`,
+    `- [시즌 타임라인](${SITE_URL}/timeline): 신학기·방학·연말에 몰리는 복지·복무 일정`,
+    "",
+    "## 계산기",
+    "",
+    "계산은 브라우저에서만 하고 입력값을 저장하지 않습니다. 주소에 파라미터를 붙이면 같은 조건으로 열립니다.",
+    "",
+    `- [맞춤형복지 점수 계산기](${SITE_URL}/calculator/welfare): ${CALCULATOR_SEO.welfare.description}`,
+    `  - 파라미터: \`office\`(서울·경기·인천…17개 시도), \`years\`(근속연수 0~60), \`spouse\`(1/0), \`dependents\`(직계존속 수), \`children\`(자녀 수), \`hire\`(올해 발령 월 1~12, 이전 발령은 \`before\`), \`fixed\`(기간제 1/0), \`months\`(계약 개월 1~12), \`health\`(건강검진 1/0), \`optout\`(단체보험 면제 점수)`,
+    `  - 예: ${SITE_URL}/calculator/welfare?office=경기&years=12&spouse=1&children=2`,
+    `  - 지표: 1점 = 1,000원. 서울·경기교육청은 2026년 지침 원문 확인값, 나머지 교육청은 국가 기준 참고값(verified=false).`,
+    `- [연가 일수 계산기](${SITE_URL}/calculator/leave): ${CALCULATOR_SEO.leave.description}`,
+    `  - 파라미터: \`hired\`(임용일 YYYY-MM-DD), \`kind\`(official·teacher·staff), \`used\`(사용 연가), \`weekly\`(시간선택제 주당 시간), \`similar\`·\`noabsence\`·\`nosick\`(1/0)`,
+    `  - 예: ${SITE_URL}/calculator/leave?hired=2019-03-01&used=6`,
+    `  - 기준표(재직기간별 일수): 1년 미만 11일 · 1~3년 15일 · 3~4년 16일 · 4~5년 17일 · 5~6년 20일 · 6년 이상 21일 (「지방공무원 복무규정」 제7조)`,
+    `- [육아시간 계산기](${SITE_URL}/calculator/childcare-time): ${CALCULATOR_SEO.childcare.description}`,
+    `  - 파라미터: \`birth\`(자녀 생년월일 YYYY-MM-DD), \`used\`(사용 개월 0~36), \`days\`(월 평균 근무일), \`mode\`(full·part), \`weekly\`(주당 근무시간)`,
+    `  - 예: ${SITE_URL}/calculator/childcare-time?birth=2021-05-01&used=12`,
+    "",
+    "## 비교",
+    "",
+    "법령·교육청 지침 원문에서 확인한 값만 표로 정리했습니다. 확인하지 못한 칸은 '확인 필요·참고'로 표시합니다.",
+    "",
+    ...COMPARE_PAGES.map((page) => `- [${page.title}](${SITE_URL}/compare/${page.slug}): ${page.description}`),
+    "",
+    "## 첨부 서식·공고문",
+    "",
+    `자료의 첨부 파일은 교육청 원문 주소로 바로 보내지 않고, 안내 페이지를 한 번 거쳐 내려받습니다: ${SITE_URL}/post/{슬러그}/download?i={서식번호}`,
+    "안내 페이지에는 파일 정보·형식, 함께 준비할 서류, 행정 처리 순서, 자주 놓치는 점, 같은 교육청·분야 자료가 함께 있습니다.",
     "",
     "## 분야별",
     "",

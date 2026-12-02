@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { countVisibleProgramsByCategory, fetchProgramStats, listPublishedPosts, listSitemapPrograms } from "@/lib/db";
+import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { isThinListing } from "@/lib/ad-policy";
 import { normalizeSido } from "@/lib/regions";
 import { SITE_URL, SIDO_LIST, CATEGORY_PAGES, TRUST_PAGES } from "@/lib/site";
@@ -44,8 +45,17 @@ export async function GET() {
     // 시즌 타임라인·계산기 — 근거가 확인된 일정·법령 표로 만든 화면 (2026-11-30 추가)
     { url: `${SITE_URL}/timeline`, priority: "0.6", changefreq: "monthly", lastmod: today },
     { url: `${SITE_URL}/calculator`, priority: "0.7", changefreq: "monthly", lastmod: today },
+    { url: `${SITE_URL}/calculator/welfare`, priority: "0.7", changefreq: "monthly", lastmod: today },
     { url: `${SITE_URL}/calculator/leave`, priority: "0.6", changefreq: "yearly", lastmod: today },
     { url: `${SITE_URL}/calculator/childcare-time`, priority: "0.6", changefreq: "yearly", lastmod: today },
+    // 비교 페이지 — 표·FAQ 로 만든 영구 유입 자산 (2026-12-02)
+    { url: `${SITE_URL}/compare`, priority: "0.7", changefreq: "monthly", lastmod: today },
+    ...COMPARE_PAGES.map((page) => ({
+      url: `${SITE_URL}/compare/${page.slug}`,
+      priority: "0.7",
+      changefreq: "monthly" as const,
+      lastmod: page.updated,
+    })),
     // 실무 팁·공유 게시판 — 검색 유입 입구
     { url: `${SITE_URL}/community`, priority: "0.5", changefreq: "daily", lastmod: today },
     ...TRUST_PAGES.map((p) => ({ url: `${SITE_URL}${p.href}`, priority: "0.3", changefreq: "yearly" })),

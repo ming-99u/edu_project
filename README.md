@@ -18,7 +18,8 @@
 | 교육청 | `/region/[sido]` | 17개 시·도교육청 (전국 공통 자료는 지역을 골라도 함께) |
 | 자료 상세 | `/post/[slug]` | 요약·대상·기간·서류·문의, **실무 체크포인트**(결재선·단계·서류·NEIS 경로), 첨부 서식 다운로드 안내(`/post/[slug]/download`) |
 | 시즌 타임라인 | `/timeline` | 승급·정근수당·명절휴가비·청구 마감 — 근거가 확인된 공식 일정만 |
-| 계산기 | `/calculator` | 연가 일수(`/calculator/leave`) · 육아시간(`/calculator/childcare-time`) · 맞춤형복지 점수(`/calculator/welfare`) |
+| 계산기 | `/calculator` | 연가 일수(`/calculator/leave`) · 육아시간(`/calculator/childcare-time`) · 맞춤형복지 점수(`/calculator/welfare`) — 주소 파라미터로 조건 프리필·공유, 기준표를 초기 HTML 로 |
+| 비교 | `/compare` | 교육청별 복지 점수(`welfare-score`) · 정규 vs 기간제(`regular-vs-fixed-term`) · 연가 vs 병가(`leave-vs-sick-leave`) — 표·FAQ 구조화 데이터 |
 | 실무 팁·공유 | `/community` | 회원 실무 팁·공유(전체 공개) + 공고에 붙은 **현장 후기·신청 팁**, 건의·제보는 작성자·관리자만 |
 | 찜 | `/mypage` | 로그인 계정 또는 브라우저에 저장 |
 | 운영자 | `/admin`, `/admin/analytics` | 수집·가공 상태, 애드센스 수익 지표 |
@@ -46,7 +47,8 @@ edu_project/
 │   │   ├── hwp5.py                 HWP5 레코드 파서 (표를 행 단위로)
 │   │   ├── enrich.py               첨부 내려받기 가드 + 추출
 │   │   ├── refine.py               요약·대상·기간·서류·서식(guide) + 실무 체크포인트(guide.practice)
-│   │   └── pipeline.py             collect → pending → refine → apply
+│   │   ├── pipeline.py             collect → pending → refine → apply
+│   │   └── indexnow.py             새·바뀐 주소를 검색 엔진에 알림(apply-refined 끝)
 │   ├── data/practice_seed.json     사람이 원문을 확인한 실무 절차 시드
 │   ├── sql/001_edu_schema.sql      Supabase 스키마 + RLS + RPC
 │   ├── sql/002_community.sql       게시판 테이블
@@ -56,6 +58,7 @@ edu_project/
 └── docs/
     ├── setup.md                    처음 설정 순서
     ├── collection-sources.md       수집 소스 표 (검증일·결과)
+    ├── compare.md                  비교 페이지의 숫자·근거 출처
     └── workflows/                  GitHub Actions 초안 + 웹에서 옮기는 방법
 ```
 
