@@ -255,16 +255,52 @@ def refined_payload(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def correction_payload(row: dict[str, Any]) -> dict[str, Any]:
-    """이미 공개된 글의 해설만 바로잡는 payload — 절차·해설(guide)만 바꾸고 요약·서류·함정 칸은 그대로 둔다."""
+def correction_payload(row: dict[str, Any], *, previous_guide: dict[str, Any] | None = None, include_guide: bool = True) -> dict[str, Any]:
+    """이미 공개된 글의 해설·함정 칸만 바로잡는 payload — 요약·서류 칸은 그대로 둔다.
+
+    함정(`pitfalls`)은 늘 싣는다 — 추출 규칙을 고쳤을 때 옛 조문·정의 문장이 공개 글에 남지 않게.
+    화면은 `programs.pitfalls` 가 비면 `guide.mistakes` 로 내려가므로(`lib/detail-blocks.ts`),
+    `guide` 도 같이 보내 `mistakes` 를 새 결과로 맞춘다. 새로 뽑은 절차가 없으면
+    `previous_guide`(DB의 지금 해설)의 절차를 남기는 `merge_guide` 를 거친다.
+    """
     guide = dict(row.get("guide") or {})
     guide.setdefault("attachment_hash", row.get("attachment_hash") or "")
-    return {
+    guide["mistakes"] = list(row.get("pitfalls") or [])
+    if previous_guide:
+        guide = merge_guide(previous_guide, guide)
+    payload = {
         "id": row.get("id") or "",
         "content_hash": row.get("content_hash") or "",
         "attachment_hash": row.get("attachment_hash") or "",
-        "guide": guide,
+        "pitfalls": list(row.get("pitfalls") or []),
     }
+    if include_guide:
+        payload["guide"] = guide
+    return payload
+
+
+def merge_guide(previous: dict[str, Any] | None, fresh: dict[str, Any] | None) -> dict[str, Any]:
+    """옛 해설(DB)과 새 해설을 합친다 — 새로 뽑은 값이 이기되, 새로 못 뽑은 절차는 옛 것을 남긴다.
+
+    함정(`mistakes`)은 새 결과를 그대로 쓴다. 빈 목록이면 옛 조문이 남지 않도록 비운다.
+    2026-12-02: 첨부 본문을 2,500자만 저장하므로 다시 뽑으면 실무 절차가 비는 글이 있다.
+    그때 옛 절차를 지키지 않으면 정정이 아니라 퇴행이다(PR #8 과 같은 이유).
+    """
+    old = dict(previous or {})
+    new = dict(fresh or {})
+    merged = {**old, **new}
+    merged["mistakes"] = list(new.get("mistakes") or [])
+    if not has_practice(new) and has_practice(old):
+        merged["practice"] = old["practice"]
+    return merged
+
+
+def has_practice(guide: dict[str, Any] | None) -> bool:
+    """화면에 그릴 실무 절차가 있는가 — confidence none/빈 단계만 있는 해설은 절차가 아니다."""
+    practice = (guide or {}).get("practice")
+    if not isinstance(practice, dict):
+        return False
+    return bool(practice.get("steps") or practice.get("approvalNote"))
 
 
 def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_run: bool = False) -> dict[str, int]:
@@ -273,20 +309,34 @@ def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_ru
         # 검증을 통과하지 못한 해설은 새 글로는 올리지 않는다 — 사이트가 DB 를 읽으므로 여기서 막으면 공개도 막힌다.
         if not quality.publishable(row.get("guide")):
             counts["rejected"] += 1
-            # 다만 이미 공개된 글은 옛 해설이 화면에 그대로 남는다. 새 기준에 못 미치더라도 해설(절차)은 정정한다.
+            # 다만 이미 공개된 글은 옛 해설·함정이 화면에 그대로 남는다. 새 기준에 못 미치더라도 그 칸은 정정한다.
             # DB 에 없는 글은 'missing' 이 돌아와 아무 일도 일어나지 않으므로 새 글 공개 기준은 그대로다.
             guide = row.get("guide") or {}
             # 해설을 실제로 만든 원문이 있어야 쓴다 — 첨부를 못 읽은 채(0자) 만든 해설은 정정이 아니라 퇴행이다
             # (DB 대기열에서 돌 때 첨부 본문이 비어 오는 경우가 있다 — 2026-12-02 확인)
             made_from = int((guide.get("quality") or {}).get("attachment_chars") or 0)
-            if not guide.get("practice") or made_from < 200 or db is None or dry_run:
+            if made_from < 200 or db is None or dry_run:
                 continue
+            # 새로 뽑은 절차가 없으면 DB 의 지금 해설을 읽어 옛 절차를 지킨 채 함정만 고친다.
+            # 읽지 못했을 때는 옛 절차를 지울 수 있으므로 함정 칸만 보낸다(guide 는 건드리지 않는다).
+            previous: dict[str, Any] = {}
+            include_guide = has_practice(guide)
+            if not include_guide:
+                try:
+                    previous = dict((db.program_guide(str(row.get("id") or "")) or {}).get("guide") or {})
+                    include_guide = True
+                except Exception:  # noqa: BLE001 - 읽기 실패는 치명적이지 않다(함정 칸만 정정)
+                    previous = {}
             try:
-                result = db.apply_refined(correction_payload(row))
+                result = db.apply_refined(
+                    correction_payload(row, previous_guide=previous, include_guide=include_guide)
+                )
                 if result == "stale":
                     # 본문이 바뀐 글 — 메타를 먼저 맞춘 뒤(guide 는 upsert 가 건드리지 않는다) 다시 해설을 쓴다
                     db.upsert_program(upsert_payload(row))
-                    result = db.apply_refined(correction_payload(row))
+                    result = db.apply_refined(
+                        correction_payload(row, previous_guide=previous, include_guide=include_guide)
+                    )
             except Exception:  # noqa: BLE001 - 호출부에서 요약해 보고한다
                 counts["errors"] += 1
                 continue

@@ -36,6 +36,44 @@ _PLACEHOLDER = {
 }
 _FORM_EXT = (".hwp", ".hwpx", ".hml", ".pdf", ".docx", ".xlsx", ".pptx", ".zip", ".alz")
 
+# ── 함정(mistakes) 판정 ─────────────────────────────────────
+# 낱말이 아니라 문장 모양을 본다. 조문·정의·목차·표 조각은 낱말('제외'·'반드시')이 있어도 함정이 아니다.
+_STATUTE_HINT = re.compile(r"제\s*\d+\s*(?:조|항|호)|각\s*호|「[^」]{2,30}」")
+_TOC_LINE = re.compile(r"[·.]{3,}|\s\d{1,3}\s*$")
+_QA_LINE = re.compile(r"^(?:문|Q|질문|답변)\s*\d*\s*[.．):：]")
+_PITFALL_DEF = re.compile(
+    r"(?:을|를)\s*말한다|(?:로|으로)\s*(?:계산|산정|나누)한다|(?:을|를)\s*(?:정한다|규정한다)|"
+    r"(?:을|를)\s*명할\s*수\s*있다|에?\s*따른다"
+)
+# 문장이 끝난 모양 — "…등을 제외한"·"…통상임금으" 처럼 잘린 표 조각을 거른다
+_PITFALL_END = re.compile(
+    r"(?:다|요|함|음|됨|불가|가능|없음|있음|필요|유의|주의|바람|것|습니다|입니다|됩니다|아님|않음|권고|요망|금지|제한)[.。]?$"
+)
+# 놓치면 손해가 되는 낱말만 — 기한·이월·환수·중복·미사용·불인정·감액·증빙 누락·대상 제외
+_PITFALL_CUES = re.compile(
+    r"마감|기한\s*(?:내|까지)|이월|미사용|불용|환수|회수금|"
+    r"중복\s*(?:지급|가입|보상|수급|배정|청구|신청)|"
+    r"불인정|인정되지\s*않|감액|삭감|초과\s*사용|"
+    r"(?:적용|대상|지급|지원|청구)\s*제외|"
+    r"지급\s*불가|사용\s*불가|청구\s*불가|신청\s*불가|인정\s*불가|"
+    r"(?:서류|서식|서명|날인|기재|제출|첨부|증빙)[^.!?]{0,10}누락|누락[^.!?]{0,10}(?:서류|서식|기재|제출)"
+)
+# 막아 주는 문장("삭감하여서는 아니 된다")은 함정이 아니다
+_PITFALL_PROTECT = re.compile(
+    r"(?:마감|이월|환수|중복|미사용|불용|불인정|감액|삭감|제외|제한)[^.!?]{0,12}"
+    r"(?:하지\s*아니한다|하지\s*않는다|하여서는\s*아니|되지\s*않는다|아니\s*된다)"
+)
+# 문장이 중간에서 잘려 시작하는 표 조각
+_FRAGMENT_START = re.compile(r"^(?:여|며|서|로|을|를|에서|으로|등을|등의|및|또는|하며|하고|되어)\s|[가-힣]{2,4}(?:하거나|하며|하고|되거나)\s*[,，]")
+# 기관·처분의 의무를 적은 제도 설명 문장 — 교직원이 놓칠 함정이 아니다
+_RULE_SUBJECT = re.compile(r"^(?:교육청|사용자|허가권자|위원회|사업주|기관|조합|노동조합|감봉|징계|파면|해임|면직)\s*[은는이가]\s")
+# 막아 주거나 권리를 주는 문장("등록은 불요"·"이월하여 사용 가능")은 함정이 아니다
+_PITFALL_SOFT = re.compile(r"불요|이월(?:하여|해서)?\s*사용\s*(?:가능|할\s*수\s*있)")
+# `자율항목 복지점수 청구 마감: 2026. 12. 15.` 처럼 라벨:값 꼴은 기한일 때만 함정으로 본다
+_PITFALL_LABEL = re.compile(r"^([^:：]{2,40})[:：]\s*\S")
+_DEADLINE = re.compile(r"마감|기한\s*(?:내|까지)")
+_EXPIRY = re.compile(r"이월|미사용|불용|환수|초과\s*사용")
+
 
 def _clean(value: object) -> str:
     return _SPACES.sub(" ", str(value or "")).strip()
@@ -164,17 +202,67 @@ def _documents(text: str) -> list[str]:
 
 
 def _mistakes(text: str) -> list[str]:
-    out: list[str] = []
-    for line in _lines(text):
+    """'자주 막히는 함정' 칸 — 기한·이월·환수·중복·미사용·불인정·감액·증빙 누락만.
+
+    낱말 하나('제외'·'반드시')로 조문·정의·목차를 끌어오던 규칙을 문장 모양까지 보게 바꿨다.
+    2026-12-02 실제 수집분: 충북 「단체협약 해설」·교육부 가이드라인·경기 복무안내의
+    "임금은 근속수당을 제외한 통상임금으로 지급한다."·"(적용 예외) … 적용 제외"·"문 1. …" 같은
+    조문·정의·질문 문장이 함정 칸에 올라 화면에 그대로 보였다.
+    """
+    picked: list[tuple[int, int, str]] = []
+    seen: set[str] = set()
+    for index, line in enumerate(_lines(text)):
         plain = _strip_bullet(line)
-        if len(plain) < 10 or len(plain) > 160 or "|" in plain:
+        if not _is_pitfall(plain):
             continue
-        if any(word in plain for word in ("이월되지 않", "이월 불가", "환수", "중복", "마감", "반드시", "미사용", "기한 내", "제외")):
-            if plain not in out:
-                out.append(plain)
-        if len(out) >= 4:
-            break
-    return out
+        # 같은 문장이 표·본문에 두 번 적힌 경우(각사 분담 보상건 …) — 띄어쓰기만 다른 중복은 하나로
+        key = re.sub(r"[\s.,·…]+", "", plain)
+        if key in seen:
+            continue
+        seen.add(key)
+        picked.append((-_pitfall_rank(plain), index, plain[:160]))
+    picked.sort(key=lambda row: (row[0], row[1]))
+    return [plain for _, _, plain in picked[:4]]
+
+
+def _pitfall_body(plain: str) -> str:
+    """꼬리 괄호·꺾쇠는 설명이라 본문에서 뺀다 — '초과할 수 없음(휴게시간 제외)' 의 '제외' 로 함정이 되지 않게."""
+    body = re.sub(r"\s*\([^()]*\)\s*$", "", plain).strip()
+    return re.sub(r"\s*<[^<>]*>\s*$", "", body).strip()
+
+
+def _is_pitfall(plain: str) -> bool:
+    """이 줄이 '놓치면 손해'인 문장인가 — 조문·정의·목차·질문·표 조각은 아니다."""
+    if len(plain) < 10 or len(plain) > 120 or "|" in plain:
+        return False
+    label = _PITFALL_LABEL.match(plain)
+    if label and _DEADLINE.search(label.group(1)):
+        return True
+    if _TOC_LINE.search(plain):
+        return False
+    if _QA_LINE.match(plain) or plain.rstrip().endswith(("?", "？")):
+        return False
+    if _STATUTE_HINT.search(plain) or _PITFALL_DEF.search(plain) or _RULE_SUBJECT.match(plain):
+        return False
+    if _FRAGMENT_START.match(plain):
+        return False
+    body = _pitfall_body(plain)
+    if _PITFALL_SOFT.search(body):
+        return False
+    if not _PITFALL_END.search(body):
+        return False
+    if not _PITFALL_CUES.search(body):
+        return False
+    return not _PITFALL_PROTECT.search(body)
+
+
+def _pitfall_rank(plain: str) -> int:
+    """화면 위쪽에 둘 함정 — 기한이 먼저, 그다음 이월·환수·미사용."""
+    if _DEADLINE.search(plain):
+        return 3
+    if _EXPIRY.search(plain):
+        return 2
+    return 1
 
 
 def _contact(text: str) -> str:
@@ -305,11 +393,11 @@ _PRACTICE_LABELS = ("추진절차", "처리절차", "신청절차", "업무절�
 _FORM_NO = re.compile(r"(붙임\s*\d+(?:-\d+)?|서식\s*\d+|별지\s*제?\s*\d+\s*호?\s*서식)")
 _SYSTEM_IN_LINE = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)")
 _SYSTEM_PATH = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)\s*[>＞›]\s*([^|]{2,60})")
-# 절차가 아닌 줄을 걸러 내는 표식 — ①~⑳ 은 절차 번호로도 쓰이지만 법령 조문 번호로도 쓰인다.
+# 절차·함정이 아닌 줄을 걸러 내는 표식 — ①~⑳ 은 절차 번호로도 쓰이지만 법령 조문 번호로도 쓰인다.
 # 2026-12-02 실제 수집분: 부산 「장기재직휴가 운영지침」·충북 「단체협약 해설」의 ①②③ 은
 # 절차가 아니라 「지방공무원 복무규정」·협약 조문이라, 그대로 단계로 올리면 화면에
 # "1. 공무원의 재직기간은 …" 같은 법 조문이 '이 순서로 하세요' 로 보인다.
-_STATUTE_HINT = re.compile(r"제\s*\d+\s*(?:조|항|호)|각\s*호|「[^」]{2,30}」")
+# (_STATUTE_HINT 자체는 위 함정 판정에서 정의한다 — 실무 절차와 함정이 같은 기준을 쓴다)
 # 단계로 볼 수 있는 낱말 — 신청·결재·제출처럼 '무엇을 하는지'가 있는 줄만 남긴다
 _ACTION_WORDS = (
     "신청", "작성", "제출", "결재", "승인", "확인", "청구", "등록", "입력", "완료",

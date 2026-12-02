@@ -118,10 +118,14 @@ class ApplyGateTest(unittest.TestCase):
 class _FakeDb:
     """edu_apply_refined / edu_upsert_program 의 반환 코드만 흡사하게 흉내낸다."""
 
-    def __init__(self, *, exists: dict[str, str] | None = None):
+    def __init__(self, *, exists: dict[str, str] | None = None, guides: dict[str, dict] | None = None):
         self.exists = exists or {}
+        self.guides = guides or {}
         self.upserts: list[dict] = []
         self.applied: list[dict] = []
+
+    def program_guide(self, program_id):
+        return {"id": program_id, "guide": self.guides.get(str(program_id)) or {}}
 
     def upsert_program(self, payload):
         self.upserts.append(payload)
@@ -159,9 +163,10 @@ class PublishedCorrectionTest(unittest.TestCase):
         self.assertEqual(counts["rejected"], 1)
         self.assertEqual(counts["corrected"], 1)
         self.assertEqual(counts["uploaded"], 0)
-        self.assertEqual(db.applied[0]["guide"]["practice"]["confidence"], "none")
-        # 해설만 쓴다 — 요약·서류·함정 칸은 payload 에 없다(DB 값이 유지된다)
-        self.assertNotIn("pitfalls", db.applied[0])
+        # 함정 칸도 같이 고친다 — 옛 조문이 programs.pitfalls 와 guide.mistakes 에 남지 않게
+        self.assertEqual(db.applied[0]["pitfalls"], [])
+        self.assertEqual(db.applied[0]["guide"]["mistakes"], [])
+        # 요약·서류 칸은 payload 에 없다(DB 값이 유지된다)
         self.assertNotIn("attachment_summary", db.applied[0])
         self.assertEqual(db.upserts, [])
 
@@ -186,6 +191,30 @@ class PublishedCorrectionTest(unittest.TestCase):
         counts = pipeline.apply_refined([_rejected_row()], db, dry_run=True)
         self.assertEqual(counts["corrected"], 0)
         self.assertEqual(db.applied, [])
+
+    def test_old_procedure_survives_when_new_guide_has_none(self):
+        """첨부를 2,500자만 저장해 다시 뽑으면 절차가 빈다 — 그때 옛 절차를 지운 해설로 덮으면 퇴행이다."""
+        old = {
+            "headline": "옛 해설",
+            "practice": {"version": 1, "approvalPath": "school", "steps": [{"n": 1, "action": "신청서 제출"}], "confidence": "high"},
+            "mistakes": ["임금은 근속수당을 제외한 통상임금으로 지급한다."],
+        }
+        db = _FakeDb(exists={"cbe_labor:1581361": "new"}, guides={"cbe_labor:1581361": old})
+        counts = pipeline.apply_refined([_rejected_row()], db)
+        self.assertEqual(counts["corrected"], 1)
+        written = db.applied[0]["guide"]
+        self.assertEqual(written["practice"]["steps"][0]["action"], "신청서 제출", "옛 절차는 남는다")
+        self.assertEqual(written["mistakes"], [], "함정은 새 결과대로 비운다")
+        self.assertEqual(db.applied[0]["pitfalls"], [])
+
+    def test_new_pitfalls_replace_old_ones(self):
+        old = {"mistakes": ["(적용 예외) 아래의 경우에는 적용 제외"]}
+        db = _FakeDb(exists={"goegn_help:1413768": "new"}, guides={"goegn_help:1413768": old})
+        row = _rejected_row("goegn_help:1413768")
+        row["pitfalls"] = ["자율항목 복지점수 청구 마감: 2026. 12. 15."]
+        pipeline.apply_refined([row], db)
+        self.assertEqual(db.applied[0]["pitfalls"], ["자율항목 복지점수 청구 마감: 2026. 12. 15."])
+        self.assertEqual(db.applied[0]["guide"]["mistakes"], ["자율항목 복지점수 청구 마감: 2026. 12. 15."])
 
     def test_guide_built_without_attachment_is_not_written(self):
         # DB 대기열처럼 첨부 본문 없이(0자) 만든 해설은 정정이 아니다 — 공개된 해설을 지우면 안 된다
