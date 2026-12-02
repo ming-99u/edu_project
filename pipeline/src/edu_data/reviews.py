@@ -400,7 +400,6 @@ def _score(sentence: str, topic: ReviewTopic) -> int:
     return score
 
 
-_PAST = re.compile(r"(았|었|였|했|됐|봤|줬|냈|갔|왔|챘|켰|셨|렸|쳤|겼|놨|줬)$")
 # 서술형 어미 → 말투. 확실한 것만 바꾸고, 모르는 어미는 문장을 버린다(깨진 한국어를 내보내지 않는다).
 _END_MAP = {
     "해요체": {

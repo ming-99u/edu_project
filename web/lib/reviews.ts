@@ -36,7 +36,6 @@ export const REVIEW_TOPIC_LABELS: Record<string, string> = {
   "long-service-leave": "장기재직휴가",
   "study-leave": "학습휴가",
   "annual-leave": "연가",
-  "childage-hours": "육아시간",
   "childcare-hours": "육아시간",
   "fixed-term": "기간제교원",
 };
