@@ -55,4 +55,27 @@ assert.equal(orphan[0].programSlug, null);
 const plain = post({ programSlug: null, programName: null, programId: null });
 assert.equal(dropDeadProgramSlugs([plain], new Map())[0], plain);
 
+// ── 현장 팁(후기)도 같은 규칙 — 카드의 program_slug 가 죽은 링크를 만들지 않는다 ──
+// 2026-12-02 라이브: 게시판 글을 고친 뒤에도 /community '현장 후기·신청 팁' 카드가
+// /post/goe-press-2383700(404) 으로 링크됐다 — 후기 행에 남은 program_slug 때문.
+const { dropDeadReviewSlugs } = mod.exports;
+const tip = (over = {}) => ({
+  id: 'r1',
+  program_id: 'prog-1',
+  program_name: '경기도교육청 소송비용 지원',
+  program_slug: 'goe-press-2383700',
+  headline: '제목',
+  body: '',
+  ...over,
+});
+
+assert.equal(dropDeadReviewSlugs([tip()], new Map([['prog-1', 'goe-press-2383700']]))[0].program_slug, 'goe-press-2383700');
+const deadTip = dropDeadReviewSlugs([tip()], new Map())[0];
+assert.equal(deadTip.program_slug, null, '내려간 자료 링크는 지운다');
+assert.equal(deadTip.program_name, '경기도교육청 소송비용 지원', '자료명은 글자로 남긴다');
+assert.equal(dropDeadReviewSlugs([tip()], new Map([['prog-1', 'goe-press-9999999']]))[0].program_slug, 'goe-press-9999999');
+assert.equal(dropDeadReviewSlugs([tip({ program_id: null })], new Map([['prog-1', 'goe-press-2383700']]))[0].program_slug, null);
+const plainTip = tip({ program_slug: null });
+assert.equal(dropDeadReviewSlugs([plainTip], new Map())[0], plainTip, '링크 없던 팁은 그대로');
+
 console.log('community program link checks passed');

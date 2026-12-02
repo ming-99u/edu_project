@@ -20,3 +20,21 @@ export function dropDeadProgramSlugs(
     return slug === post.programSlug ? post : { ...post, programSlug: slug };
   });
 }
+
+/**
+ * 같은 규칙을 현장 팁(후기)에 적용한다 — 후기 행도 `program_slug` 를 복사해 두고,
+ * 자료가 내려간 뒤에도 그대로 남아 `/community` 의 '현장 후기·신청 팁' 카드가 404 로 열린다
+ * (2026-12-02 라이브에서 확인 — 게시판 글만 고친 뒤에도 팁 카드에 같은 죽은 링크가 남아 있었다).
+ *
+ * 후기 칸은 snake_case(program_id·program_slug)라 따로 둔다. 순수 함수.
+ */
+export function dropDeadReviewSlugs<T extends { program_id?: string | null; program_slug?: string | null }>(
+  rows: T[],
+  live: { get(id: string): string | null | undefined },
+): T[] {
+  return rows.map((row) => {
+    if (!row.program_slug) return row;
+    const slug = row.program_id ? live.get(row.program_id) ?? null : null;
+    return slug === row.program_slug ? row : { ...row, program_slug: slug };
+  });
+}

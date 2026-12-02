@@ -9,6 +9,7 @@
  *  3) 글은 파이프라인이 쓴다. 화면은 읽기만 한다(회원 글은 /community 게시판 쪽).
  */
 import { publicDb, PUBLIC_REVALIDATE, REVIEW_REVALIDATE } from "./supabase";
+import { dropDeadReviewSlugs } from "./community-links";
 
 export interface ProgramReview {
   id: string;
@@ -92,7 +93,25 @@ export async function listLatestReviews(limit = 8): Promise<ProgramReview[]> {
     else console.warn("[reviews] 현장 팁 조회 실패:", error.message);
     return [];
   }
-  return (data ?? []) as unknown as ProgramReview[];
+  return withLiveReviewSlugs((data ?? []) as unknown as ProgramReview[]);
+}
+
+/**
+ * 내려간 자료를 가리키는 팁 링크(`/post/<slug>`)를 지운다.
+ *
+ * 2026-12-02 라이브: 게시판 글의 죽은 링크를 고친 뒤에도 `/community` 의 '현장 후기·신청 팁' 카드가
+ * 이미 내려간 자료(`goe-press-2383700`)로 링크해 404 가 열렸다 — 후기 행에 복사해 둔 program_slug 는
+ * 자료가 내려가도 남기 때문이다. 자료명은 글자로 남기고 링크만 지운다.
+ * 조회가 실패하면 원래 값을 그대로 둔다 — 링크 하나 때문에 팁 목록을 깨뜨리지 않는다.
+ */
+async function withLiveReviewSlugs(rows: ProgramReview[]): Promise<ProgramReview[]> {
+  if (!rows.some((row) => row.program_slug)) return rows;
+  const ids = Array.from(new Set(rows.map((row) => row.program_id).filter((id): id is string => Boolean(id)))).slice(0, 60);
+  if (!ids.length) return dropDeadReviewSlugs(rows, new Map<string, string | null>());
+  const { data, error } = await publicDb(REVIEW_REVALIDATE).from("edu_programs").select("id,slug").in("id", ids);
+  if (error || !data) return rows;
+  const live = new Map((data as { id: string; slug: string | null }[]).map((row) => [row.id, row.slug]));
+  return dropDeadReviewSlugs(rows, live);
 }
 
 /** 목록 카드의 `현장 팁 N` 배지 — 공고 id 여러 개를 한 번에 센다 */
