@@ -345,7 +345,9 @@ def merge_guide(previous: dict[str, Any] | None, fresh: dict[str, Any] | None) -
     merged = {**old, **new}
     merged["mistakes"] = list(new.get("mistakes") or [])
     if not has_practice(new) and has_practice(old):
-        merged["practice"] = old["practice"]
+        # 다만 "일정표라서 절차가 아니다" 처럼 규칙이 확인한 경우는 되살리지 않는다
+        if not (new.get("practice") or {}).get("reason"):
+            merged["practice"] = old["practice"]
     return merged
 
 
