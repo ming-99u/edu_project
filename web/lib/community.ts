@@ -13,6 +13,7 @@
  *     후기·게시판 공개 읽기만 REVIEW_REVALIDATE(5분) 캐시를 쓴다 — 공고(30분)와 주기를 나눈다.
  */
 import { db, publicDb, REVIEW_REVALIDATE } from "./supabase";
+import { dropDeadProgramSlugs } from "./community-links";
 import {
   canReadPost,
   excerpt,
@@ -238,6 +239,21 @@ export async function countReviewsByProgram(
 }
 
 // ── 전체 게시판 ───────────────────────────────────────────────
+/**
+ * 스냅샷된 자료 링크가 아직 살아 있는지 — 없는 자료를 링크하면 /post/… 가 404 로 열린다(2026-12-02).
+ *
+ * 글을 쓸 때 program_slug 를 복사해 두므로, 그 뒤 자료가 내려가면(품질 검증 미달·마감 정리)
+ * 게시판에 깨진 링크가 남는다. 목록·상세에서 한 번에 확인해, 없는 자료의 링크만 지운다.
+ * 조회에 실패하면 원래 값을 그대로 둔다 — 링크 하나 때문에 목록·글을 깨뜨리지 않는다.
+ */
+async function withLiveProgramSlugs(posts: CommunityPost[], sb: ReturnType<typeof client>): Promise<CommunityPost[]> {
+  const ids = Array.from(new Set(posts.map((p) => p.programId).filter((id): id is string => Boolean(id)))).slice(0, 60);
+  if (!ids.length || !posts.some((p) => p.programSlug)) return posts;
+  const { data, error } = await sb.from("edu_programs").select("id,slug").in("id", ids);
+  if (error || !data) return posts;
+  const live = new Map((data as { id: string; slug: string | null }[]).map((r) => [r.id, r.slug]));
+  return dropDeadProgramSlugs(posts, live);
+}
 /** /community 목록 — 누구나 전문. (목록 카드가 줄 수로 접어 보여 주는 것은 화면의 일이다) */
 export async function listBoardPosts(
   opts: { category?: CommunityCategory | null; limit?: number; offset?: number },
@@ -277,7 +293,7 @@ export async function listBoardPosts(
     throw new Error(`게시판 글 조회 실패: ${error.message}`);
   }
   const rows = (data ?? []) as unknown as PostRow[];
-  const items = rows.map((r) => toPost(r, viewer));
+  const items = await withLiveProgramSlugs(rows.map((r) => toPost(r, viewer)), client(viewer));
   return { items, lockedCount: 0, total: count ?? rows.length, ready: true };
 }
 
@@ -324,7 +340,8 @@ export async function getCommunityPost(id: string, viewer: Viewer): Promise<Post
   if (!canReadPost({ category, memberId: row.member_id }, viewer)) {
     return { post: null, restricted: true, hasComments: 0 };
   }
-  return { post: toPost(row, viewer), restricted: false, hasComments: row.comment_count ?? 0 };
+  const [post] = await withLiveProgramSlugs([toPost(row, viewer)], client(viewer));
+  return { post, restricted: false, hasComments: row.comment_count ?? 0 };
 }
 
 // ── 쓰기 ─────────────────────────────────────────────────────
