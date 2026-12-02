@@ -95,6 +95,15 @@ class Supabase:
         result = self._request("POST", "rpc/edu_upsert_review", {"payload": payload})
         return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
 
+    def upsert_calc_rule(self, payload: dict[str, Any]) -> str:
+        """계산기 기준값 1벌 적재(004) — 'inserted' | 'updated' | 'unchanged' | 'missing'.
+
+        004_calc_rules.sql 을 실행하지 않은 DB 라면 RPC 가 없어 SupabaseError 가 난다.
+        호출부(calc-rules --db)가 그 오류를 그대로 보고한다(계산기는 코드 기본값으로 계속 돈다).
+        """
+        result = self._request("POST", "rpc/edu_upsert_calc_rule", {"payload": payload})
+        return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+
     def log_run(self, row: dict[str, Any]) -> None:
         try:
             self._request("POST", "edu_collect_runs", row, prefer="return=minimal")
@@ -124,6 +133,20 @@ class Supabase:
         if isinstance(rows, list) and rows and isinstance(rows[0], dict):
             return rows[0]
         return {}
+
+    def calc_rules(self, status: str = "applied") -> dict[str, dict[str, Any]]:
+        """지금 적용 중인 계산기 기준값 — code → row (004). 표가 없으면 빈 값.
+
+        "새 지침이 지금 값보다 새 연도인가"를 비교하려고 읽는다.
+        """
+        query = urllib.parse.urlencode({"select": "code,payload,year,verified,status", "status": f"eq.{status}"})
+        try:
+            rows = self._request("GET", f"edu_calc_rules?{query}")
+        except SupabaseError:
+            return {}
+        if not isinstance(rows, list):
+            return {}
+        return {str(row.get("code")): row for row in rows if isinstance(row, dict) and row.get("code")}
 
     def program_guide(self, program_id: str) -> dict[str, Any]:
         """글 하나의 지금 해설·함정 — 공개된 글을 정정할 때 옛 절차를 지키려고 읽는다.

@@ -158,6 +158,140 @@ export function officeRule(code: string): WelfareOffice {
   return WELFARE_OFFICES.find((o) => o.code === code) ?? WELFARE_OFFICES[0];
 }
 
+// ── DB 기준값 덮어쓰기 (pipeline/sql/004_calc_rules.sql) ─────────────
+//
+// 파이프라인이 교육청 지침 글에서 뽑은 배정 점수는 DB(edu_calc_rules_public)로 들어오고,
+// 이 파일의 기본값 위에 **뽑힌 칸만** 덮는다. 표가 없거나 값이 수상하면(범위 밖·형식 오류)
+// 기본값을 그대로 쓴다 — 계산기가 조용히 틀린 숫자를 보여 주는 것보다 낫다.
+// 이 함수는 import 없는 순수 함수다(tests/calc-welfare.test.cjs 가 그대로 실행한다).
+
+export interface OfficeRuleOverride {
+  /** 교육청 코드 (WELFARE_OFFICES 의 code) */
+  code: string;
+  /** DB payload — WelfareOffice 의 일부 칸만 있어도 된다 */
+  payload: unknown;
+  year?: number | null;
+  verified?: boolean | null;
+}
+
+function numOr(value: unknown, min: number, max: number): number | null {
+  const num = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(num)) return null;
+  const rounded = Math.round(num);
+  return rounded >= min && rounded <= max ? rounded : null;
+}
+
+function textOr(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text && text.length <= max ? text : null;
+}
+
+function urlish(value: unknown): string | null {
+  const text = textOr(value, 400);
+  return text && /^https?:\/\//i.test(text) ? text : null;
+}
+
+function objectOf(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+/** 저경력 점수 — {1: 100, …} 또는 DB jsonb 의 문자열 키 {"1": 100} 둘 다 받는다 */
+function lowCareerOf(value: unknown): Record<number, number> | null {
+  const source = objectOf(value);
+  if (!source) return null;
+  const out: Record<number, number> = {};
+  for (const [key, raw] of Object.entries(source)) {
+    const year = Number(key);
+    const points = numOr(raw, 1, 5000);
+    if (Number.isInteger(year) && year >= 1 && year <= 5 && points !== null) out[year] = points;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+export function applyOfficeRule(base: WelfareOffice, override: OfficeRuleOverride): WelfareOffice {
+  const payload = objectOf(override.payload);
+  if (!payload) return base;
+
+  const next: WelfareOffice = {
+    ...base,
+    seniority: base.seniority ? { ...base.seniority } : null,
+    family: base.family ? { ...base.family } : null,
+    extra: { ...base.extra, lowCareer: base.extra.lowCareer ? { ...base.extra.lowCareer } : undefined },
+    basis: { ...base.basis },
+  };
+
+  const baseScore = numOr(payload.base, 100, 20000);
+  if (baseScore !== null) next.base = baseScore;
+
+  const seniority = objectOf(payload.seniority);
+  if (seniority) {
+    const rule: WelfareSeniorityRule = {
+      flatYears: numOr(seniority.flatYears, 0, 40) ?? next.seniority?.flatYears ?? 0,
+      flat: numOr(seniority.flat, 0, 2000) ?? next.seniority?.flat ?? 0,
+      perYearAfter: numOr(seniority.perYearAfter, 1, 100) ?? next.seniority?.perYearAfter ?? 0,
+      max: numOr(seniority.max, 0, 5000) ?? next.seniority?.max ?? 0,
+    };
+    if (rule.perYearAfter > 0) next.seniority = rule;
+  }
+
+  const family = objectOf(payload.family);
+  if (family) {
+    const rule: WelfareFamilyRule = {
+      spouse: numOr(family.spouse, 0, 3000) ?? next.family?.spouse ?? 0,
+      ascendant: numOr(family.ascendant, 0, 3000) ?? next.family?.ascendant ?? 0,
+      child1: numOr(family.child1, 0, 3000) ?? next.family?.child1 ?? 0,
+      child2: numOr(family.child2, 0, 3000) ?? next.family?.child2 ?? 0,
+      child3plus: numOr(family.child3plus, 0, 3000) ?? next.family?.child3plus ?? 0,
+      maxDependents: numOr(family.maxDependents, 0, 10) ?? next.family?.maxDependents ?? 4,
+    };
+    if (rule.spouse + rule.ascendant + rule.child1 > 0) next.family = rule;
+  }
+
+  const extra = objectOf(payload.extra);
+  if (extra) {
+    const newHire = numOr(extra.newHire, 1, 3000);
+    if (newHire !== null) next.extra.newHire = newHire;
+    const health = numOr(extra.health, 1, 3000);
+    if (health !== null) next.extra.health = health;
+    const lowCareer = lowCareerOf(extra.lowCareer);
+    if (lowCareer) next.extra.lowCareer = lowCareer;
+  }
+
+  next.year = numOr(payload.year, 2000, 2100) ?? numOr(override.year, 2000, 2100) ?? base.year;
+
+  const basis = objectOf(payload.basis);
+  const basisUrl = urlish(basis?.url) ?? urlish(base.basis.url);
+  const basisLabel = textOr(basis?.label, 200) ?? base.basis.label;
+  next.basis = { label: basisLabel, url: basisUrl ?? base.basis.url };
+
+  const period = textOr(payload.period, 80);
+  if (period) next.period = period;
+  const claimDeadline = textOr(payload.claimDeadline, 40);
+  if (claimDeadline) next.claimDeadline = claimDeadline;
+
+  // 지침 원문에서 뽑은 값이면 "확인 필요" 안내를 지운다 — 남의 안내가 그대로 남으면 화면이 거짓말을 한다
+  const verified = payload.verified === true || override.verified === true;
+  const note = payload.note === null ? null : textOr(payload.note, 300);
+  if (note) next.note = note;
+  else if (verified && !base.verified) next.note = undefined;
+  if (verified) next.verified = true;
+
+  return next;
+}
+
+/** 기본값 17개 교육청 위에 DB 값(있는 교육청만)을 덮는다 — 순서는 기본값 그대로 */
+export function applyOfficeRules(defaults: WelfareOffice[], overrides: OfficeRuleOverride[]): WelfareOffice[] {
+  const byCode = new Map<string, OfficeRuleOverride>();
+  for (const override of overrides) {
+    if (override && typeof override.code === "string" && override.code) byCode.set(override.code, override);
+  }
+  return defaults.map((office) => {
+    const override = byCode.get(office.code);
+    return override ? applyOfficeRule(office, override) : office;
+  });
+}
+
 /** 근속 점수 — 확인된 산식 그대로 (연차가 음수·소수여도 표 밖의 값을 만들지 않는다) */
 export function seniorityScore(rule: WelfareSeniorityRule | null, years: number): number {
   if (!rule) return 0;
@@ -241,8 +375,8 @@ function floor2(value: number): number {
   return Math.floor(value * 100) / 100;
 }
 
-export function calcWelfare(input: WelfareInput): WelfareResult {
-  const office = officeRule(input.office);
+export function calcWelfare(input: WelfareInput, offices: WelfareOffice[] = WELFARE_OFFICES): WelfareResult {
+  const office = offices.find((o) => o.code === input.office) ?? offices[0] ?? WELFARE_OFFICES[0];
   const base = office.base ?? 0;
   const seniority = seniorityScore(office.seniority, input.serviceYears);
   const family = familyScore(office.family, input);

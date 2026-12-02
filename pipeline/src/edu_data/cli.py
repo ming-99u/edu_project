@@ -16,6 +16,11 @@
   스냅샷에 바로 해설까지 넣기(웹이 읽는 파일):
   python -m edu_data refine --in ../web/data/programs.json --out ../web/data/programs.json --flat
 
+  계산기 기준값(맞춤형복지 배정 점수 → DB 004):
+  python -m edu_data collect --source all --calc-out data/calc_rules.json --out data/programs.json
+  python -m edu_data calc-rules --in data/calc_rules.json          # SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 필요
+  python -m edu_data calc-rules --in data/calc_rules.json --dry-run  # 후보·판정만 본다
+
 환경변수: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (2차 가공 반영에만 쓴다).
 수집은 인증키가 필요 없다 — 공개 게시판만 읽는다.
 """
@@ -28,7 +33,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import attachments, enrich, pipeline, quality, refine, reviews
+from . import attachments, calc_rules, enrich, pipeline, quality, refine, reviews
 from .sources import SOURCES, adapter, list_sources, list_url_of
 from .supabase import Supabase, SupabaseError
 
@@ -81,9 +86,8 @@ def cmd_collect(args: argparse.Namespace) -> int:
     # 남길 글을 먼저 정하고 첨부를 받는다.
     # (예전에는 수집 직후 앞쪽 12건에서 첨부를 받은 뒤 정렬·절단해서, 버려질 글에 첨부 비용을 쓰고
     #  실제로 저장되는 글은 본문 없이 남았다 — 2026-12-01 실측 6/20건)
-    programs.sort(key=lambda p: (p.posted_at or "", p.views), reverse=True)
-    if args.limit:
-        programs = programs[: args.limit]
+    # 소스마다 최소 --per-source 건은 남긴다 — 신규 게시판이 최신순 컷에서 0건이 되지 않게.
+    programs = pipeline.pick_balanced(programs, args.limit, per_source=args.per_source)
 
     if args.attachments:
         stats = enrich.enrich(
@@ -107,6 +111,13 @@ def cmd_collect(args: argparse.Namespace) -> int:
         if args.store_chars and len(text) > args.store_chars:
             row["attachment_text"] = text[: args.store_chars].rstrip() + "…"
         rows.append(row)
+
+    # 계산기 기준값(맞춤형복지 배정 점수) 후보 — 저장되는 첨부 본문은 잘리므로(store-chars)
+    # 전문을 들고 있는 지금 뽑아 둔다. 반영은 `calc-rules --in … --db` 가 한다(같은 규칙·같은 결과).
+    if args.calc_out:
+        candidates = calc_rules.detect_rows(programs_rows_for_calc(programs, rows))
+        _write(Path(args.calc_out), {"version": 1, "count": len(candidates), "items": candidates})
+        print(f"계산기 기준값 후보 {len(candidates)}건 → {args.calc_out}", flush=True)
 
     if args.out:
         _write(Path(args.out), rows)
@@ -219,6 +230,53 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
             name = str(row.get("name") or row.get("id") or "")[:40]
             print(f"  · 보류 {name} — {quality.pending_reason(row.get('guide'))}")
     return 0 if counts["errors"] == 0 else 1
+
+
+# ── 계산기 기준값 ────────────────────────────────────────────
+def programs_rows_for_calc(programs, rows: list[dict]) -> list[dict]:
+    """탐지용 글 목록 — 저장용 행(첨부 2,500자)에 수집 때 들고 있던 첨부 전문을 다시 채운다."""
+    full = {program.id: program.attachment_text for program in programs}
+    out: list[dict] = []
+    for row, program in zip(rows, programs):
+        item = dict(row)
+        item["attachment_text"] = full.get(program.id) or str(row.get("attachment_text") or "")
+        out.append(item)
+    return out
+
+
+def _calc_candidates(path: str) -> list[dict]:
+    """탐지 결과 파일(calc_rules.json) 또는 글 목록(programs.json) → 후보."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict) and data.get("items") and all(isinstance(item, dict) and item.get("kind") for item in data["items"]):
+        return list(data["items"])
+    rows = pipeline.load_rows(path)
+    return calc_rules.detect_rows(rows)
+
+
+def cmd_calc_rules(args: argparse.Namespace) -> int:
+    """맞춤형복지 배정 점수 후보 → edu_calc_rules (004). 어떤 워크플로·에이전트가 돌려도 같은 결과."""
+    candidates = _calc_candidates(args.input)
+    db = None
+    applied: dict[str, dict] = {}
+    if not args.dry_run:
+        db = Supabase.from_env()
+        if db is None:
+            raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다. --dry-run 으로 후보만 볼 수 있습니다.")
+        # 004 를 실행하지 않은 DB 라면 RPC 가 없다 — 수집을 빨간 X 로 만들지 않고 안내만 한다
+        try:
+            db.upsert_calc_rule({"kind": calc_rules.KIND, "code": "", "status": "pending", "payload": {}})
+        except SupabaseError as error:
+            if "edu_upsert_calc_rule" in str(error) or "PGRST202" in str(error):
+                print("! 004_calc_rules.sql 을 먼저 실행해야 합니다 — 계산기는 지금 코드 기본값으로 동작합니다.", file=sys.stderr)
+                return 0
+            raise
+        applied = db.calc_rules("applied")
+    planned = calc_rules.plan(candidates, applied)
+    if any(item["status"] == "applied" for item in planned) and not args.dry_run and not applied:
+        print("  (적용 중인 기준값이 없습니다 — 004_calc_rules.sql 을 실행했는지 확인하세요)", file=sys.stderr)
+    counts = calc_rules.apply_candidates(planned, db, dry_run=args.dry_run)
+    print(" ".join(f"{key}={value}" for key, value in counts.items()))
+    return 0 if counts.get("errors", 0) == 0 else 1
 
 
 # ── 후기·팁(블로그 수집 → 1인칭 각색) ─────────────────────────
@@ -352,6 +410,7 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--source", default="all", help="소스 코드(쉼표) 또는 all")
     collect.add_argument("--pages", type=int, default=1)
     collect.add_argument("--limit", type=int, default=0)
+    collect.add_argument("--per-source", type=int, default=1, help="최신순 컷에서 소스마다 남길 최소 건수(0 이면 순수 최신순)")
     collect.add_argument("--out", default="")
     collect.add_argument("--no-detail", action="store_true", help="목록만 읽는다(상세·첨부 없이)")
     collect.add_argument("--no-refine", action="store_true")
@@ -362,6 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--budget", type=float, default=240)
     collect.add_argument("--cache-dir", default="")
     collect.add_argument("--store-chars", type=int, default=1_500)
+    collect.add_argument("--calc-out", default="", help="계산기 기준값(맞춤형복지 배정 점수) 후보를 남길 파일")
     collect.add_argument("--timeout", type=float, default=30)
     collect.set_defaults(func=cmd_collect)
 
@@ -409,6 +469,11 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd.add_argument("--dry-run", action="store_true")
     apply_cmd.set_defaults(func=cmd_apply_refined)
 
+    calc = sub.add_parser("calc-rules", help="맞춤형복지 계산기 기준값 후보 → DB(004)")
+    calc.add_argument("--in", dest="input", required=True, help="collect --calc-out 결과 또는 data/programs.json")
+    calc.add_argument("--dry-run", action="store_true")
+    calc.set_defaults(func=cmd_calc_rules)
+
     reviews_cmd = sub.add_parser("reviews", help="교직원 후기·팁 후보 수집 + 1인칭 각색")
     reviews_cmd.add_argument("--topic", default="all", help="주제 코드(쉼표) 또는 all")
     reviews_cmd.add_argument("--limit", type=int, default=3, help="주제당 후기 수")
@@ -432,7 +497,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "apply-refined" or args.command == "reviews-apply":
+    if args.command in ("apply-refined", "reviews-apply", "calc-rules"):
         try:
             return args.func(args)
         except SupabaseError as error:

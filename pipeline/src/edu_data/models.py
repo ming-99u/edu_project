@@ -10,6 +10,8 @@ import json
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from . import normalize
+
 # 첨부 본문에서 뽑은 텍스트의 저장 길이 한도 — 스냅샷·DB 가 커지지 않게
 MAX_ATTACHMENT_CHARS = 8_000
 
@@ -66,7 +68,8 @@ class NormalizedProgram:
             data["attachment_text"] = data["attachment_text"][:MAX_ATTACHMENT_CHARS].rstrip() + "…"
         if len(data.get("practice_text") or "") > MAX_PRACTICE_CHARS:
             data["practice_text"] = data["practice_text"][:MAX_PRACTICE_CHARS].rstrip() + "…"
-        return data
+        # 첨부·본문에서 온 제어문자(\x00)는 DB text 칸이 받지 못한다 — 저장 모양에서 지운다
+        return normalize.deep_strip(data)
 
     def attachment_hash(self) -> str:
         """첨부 본문 해시 — 첨부가 바뀌면 2차 가공을 다시 돌리라는 신호."""

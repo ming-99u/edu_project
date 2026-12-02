@@ -75,6 +75,35 @@ class QueueTest(unittest.TestCase):
         self.assertIn("guide", merged[2])
 
 
+class BalanceTest(unittest.TestCase):
+    def test_old_source_survives_the_recency_cut(self):
+        """신규 게시판(서울·경남)의 최신 글이 오래됐다고 통째로 0건이 되면 안 된다."""
+        programs = [program(source="goe_press", source_id=str(i), posted_at=f"2026-12-0{i + 1}") for i in range(5)]
+        programs.append(program(source="sen_welfare", source_id="w1", posted_at="2026-03-24"))
+        picked = pipeline.pick_balanced(programs, 3)
+        self.assertEqual(len(picked), 3)
+        self.assertIn("sen_welfare", [p.source for p in picked], "오래된 지침 글도 소스 대표로 남는다")
+        self.assertEqual([p.source for p in picked][0], "goe_press", "화면 순서는 최신순")
+
+    def test_limit_fills_by_recency_after_reserving_one(self):
+        programs = [program(source="a", source_id=str(i), posted_at=f"2026-12-0{i + 1}") for i in range(4)]
+        programs.append(program(source="b", source_id="b1", posted_at="2025-01-01"))
+        picked = pipeline.pick_balanced(programs, 3)
+        self.assertEqual(len(picked), 3)
+        self.assertEqual(sum(1 for p in picked if p.source == "a"), 2)
+        self.assertEqual([p.source for p in picked], ["a", "a", "b"], "최신순 정렬")
+
+    def test_per_source_zero_keeps_old_behaviour(self):
+        programs = [program(source="a", source_id=str(i), posted_at=f"2026-12-0{i + 1}") for i in range(3)]
+        programs.append(program(source="b", source_id="b1", posted_at="2025-01-01"))
+        picked = pipeline.pick_balanced(programs, 2, per_source=0)
+        self.assertEqual([p.source for p in picked], ["a", "a"])
+
+    def test_no_limit_returns_everything_newest_first(self):
+        programs = [program(source="a", source_id="1", posted_at="2026-01-01"), program(source="b", source_id="2", posted_at="2026-05-05")]
+        self.assertEqual([p.source for p in pipeline.pick_balanced(programs, 0)], ["b", "a"])
+
+
 class PayloadTest(unittest.TestCase):
     def test_upsert_payload_has_db_keys(self):
         row = pipeline.program_to_row(program())
@@ -89,6 +118,28 @@ class PayloadTest(unittest.TestCase):
         payload = pipeline.refined_payload(refined)
         self.assertEqual(payload["guide"]["attachment_hash"], row["attachment_hash"])
         self.assertIn("documents", payload)
+
+    def test_payload_drops_nul_characters(self):
+        """HWP·PDF 에서 온 \\x00 이 payload 에 남으면 edu_upsert_program 이 HTTP 400 (22P05) 으로 실패한다.
+
+        2026-12-02 jbe_budget:1030923 실패 원인 — errors=1 로 빨개졌는데 로그에 이유가 없었다
+        (PR #11 이 id·단계·예외를 남기게 고쳤고, 그 로그로 이 원인을 찾았다).
+        """
+        row = pipeline.program_to_row(
+            program(name="2026년 맞춤형복지\x00 운영계획", attachment_text="복지점수 1,000점\x00\n근속 10점")
+        )
+        row["guide"] = {"headline": "기본\x00 점수", "documents": ["서식\x001"]}
+        row["extra"] = {"body_text": "본문\x00"}
+        payload = pipeline.upsert_payload(row)
+        refined = pipeline.refined_payload(row)
+        self.assertNotIn("\x00", payload["name"])
+        self.assertNotIn("\x00", payload["attachment_text"])
+        self.assertNotIn("\x00", payload["content_html"])
+        self.assertNotIn("\x00", payload["extra"]["body_text"])
+        self.assertNotIn("\x00", refined["guide"]["headline"])
+        self.assertNotIn("\x00", refined["guide"]["documents"][0])
+        self.assertEqual(payload["name"], "2026년 맞춤형복지 운영계획")
+        self.assertIn("\n", payload["attachment_text"], "줄바꿈은 남긴다")
 
 
 if __name__ == "__main__":
