@@ -227,3 +227,32 @@ class PublishedCorrectionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _FailingDb(_FakeDb):
+    """한 글만 DB 호출이 터지는 상황 — 왜 실패했는지 로그로 알 수 있어야 한다."""
+
+    def upsert_program(self, payload):
+        raise RuntimeError("HTTP 409 duplicate key")
+
+
+class ErrorReportTest(unittest.TestCase):
+    """반영이 실패한 글은 어느 글의 어느 단계에서 무엇이 났는지 남긴다(조용히 삼키지 않는다)."""
+
+    def test_failed_row_reports_id_stage_and_error(self):
+        row = pipeline.program_to_row(pipeline.row_to_program(program()), guide=refine.build_guide(program()))
+        seen: list[tuple[str, str, Exception]] = []
+        counts = pipeline.apply_refined(
+            [row], _FailingDb(), on_error=lambda row_id, stage, error: seen.append((row_id, stage, error))
+        )
+        self.assertEqual(counts["errors"], 1)
+        self.assertEqual(counts["uploaded"], 0)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0], row["id"])
+        self.assertEqual(seen[0][1], "반영")
+        self.assertIn("409", str(seen[0][2]))
+
+    def test_on_error_is_optional(self):
+        row = pipeline.program_to_row(pipeline.row_to_program(program()), guide=refine.build_guide(program()))
+        counts = pipeline.apply_refined([row], _FailingDb())
+        self.assertEqual(counts["errors"], 1)

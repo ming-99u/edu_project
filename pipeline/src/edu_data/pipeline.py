@@ -15,7 +15,7 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from . import normalize, plain, quality, refine
 from .models import NormalizedProgram
@@ -316,7 +316,13 @@ def has_practice(guide: dict[str, Any] | None) -> bool:
     return bool(practice.get("steps") or practice.get("approvalNote"))
 
 
-def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_run: bool = False) -> dict[str, int]:
+def apply_refined(
+    rows: Iterable[dict[str, Any]],
+    db: Supabase | None,
+    *,
+    dry_run: bool = False,
+    on_error: Callable[[str, str, Exception], None] | None = None,
+) -> dict[str, int]:
     counts = {"uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0, "rejected": 0, "corrected": 0}
     for row in rows:
         # 검증을 통과하지 못한 해설은 새 글로는 올리지 않는다 — 사이트가 DB 를 읽으므로 여기서 막으면 공개도 막힌다.
@@ -350,8 +356,10 @@ def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_ru
                     result = db.apply_refined(
                         correction_payload(row, previous_guide=previous, include_guide=include_guide)
                     )
-            except Exception:  # noqa: BLE001 - 호출부에서 요약해 보고한다
+            except Exception as error:  # noqa: BLE001 - 호출부에서 요약해 보고한다
                 counts["errors"] += 1
+                if on_error:
+                    on_error(str(row.get("id") or ""), "정정", error)
                 continue
             if result == "applied":
                 counts["corrected"] += 1
@@ -363,8 +371,10 @@ def apply_refined(rows: Iterable[dict[str, Any]], db: Supabase | None, *, dry_ru
         try:
             db.upsert_program(upsert_payload(row))
             result = db.apply_refined(refined_payload(row))
-        except Exception:  # noqa: BLE001 - 호출부에서 요약해 보고한다
+        except Exception as error:  # noqa: BLE001 - 호출부에서 요약해 보고한다
             counts["errors"] += 1
+            if on_error:
+                on_error(str(row.get("id") or ""), "반영", error)
             continue
         counts["uploaded"] += 1
         if result == "applied":
