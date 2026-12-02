@@ -46,4 +46,10 @@ for (const key of ['welfare', 'leave', 'childcare']) {
   assert.equal(faq.mainEntity[0].acceptedAnswer['@type'], 'Answer');
 }
 
+// ── 결과 아래 "내 교육청 자료" 안내 문구는 계산기가 고른 교육청을 따라간다 ──
+// 2026-12-02 라이브: ?office=경기로 들어가도 "서울교육청의 운영지침…" 이라고 나왔다(초기값 사용).
+const relatedSrc = fs.readFileSync(path.join(__dirname, '../components/CalcRelatedPrograms.tsx'), 'utf8');
+assert.ok(relatedSrc.includes('office ?? picked'), '계산기가 고른 교육청(office)이 기준이어야 한다');
+assert.ok(!/\{picked \? .*교육청/.test(relatedSrc), '안내 문구가 selected 초기값(picked)을 쓰면 안 된다');
+
 console.log('calc-seo: ok');

@@ -50,6 +50,9 @@ export default function CalcRelatedPrograms({
   const [loading, setLoading] = useState(false);
   const first = useRef(true);
 
+  /** 계산기가 고른 교육청이 있으면 그 값이 화면 기준이다 — picked 는 계산기 없이 직접 고를 때만 쓴다 */
+  const shownOffice = office ?? picked;
+
   useEffect(() => {
     const target = office ?? picked;
     if (first.current && target === initialOffice) {
@@ -101,12 +104,12 @@ export default function CalcRelatedPrograms({
         )}
       </div>
       <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-subtle)]">
-        {picked ? `${picked}교육청` : "전국"}의 운영지침·안내 자료예요. 계산 결과를 원문으로 확인해 보세요.
+        {shownOffice ? `${shownOffice}교육청` : "전국"}의 운영지침·안내 자료예요. 계산 결과를 원문으로 확인해 보세요.
       </p>
 
       {items.length === 0 ? (
         <p className="mt-3 text-sm text-[var(--text-muted)]">
-          {loading ? "자료를 찾는 중이에요." : "이 교육청의 자료가 아직 없어요. 분야별 자료에서 다른 교육청 자료를 볼 수 있어요."}
+          {loading ? "자료를 찾는 중이에요." : `${shownOffice || "전국"} 자료가 아직 없어요. 분야별 자료에서 다른 교육청 자료를 볼 수 있어요.`}
         </p>
       ) : (
         <ul className={`mt-3 divide-y divide-[var(--border)] ${loading ? "opacity-60" : ""}`}>
