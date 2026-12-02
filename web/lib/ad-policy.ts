@@ -88,6 +88,9 @@ export function allowedSurfaces(pathname: string): AdSurface[] {
   //    항목이 5건 미만이면 페이지가 <NoAds /> 로 거두고 noindex 한다(isThinListing).
   if (pathname === "/timeline") return ["grid", "side", "footer"];
 
+  // ── 비교 페이지 — 표·FAQ 로 긴 글이라 본문 중간 한 곳 + 레일 + 푸터 (2026-12-02)
+  if (pathname === "/compare" || pathname.startsWith("/compare/")) return ["in-article", "side", "footer"];
+
   // ── 목록 ──────────────────────────────────────────────
   if (pathname === "/" || pathname === "/latest" || pathname.startsWith("/region/") || pathname.startsWith("/category/")) return ["grid", "side", "footer"];
 

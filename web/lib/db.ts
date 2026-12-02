@@ -398,6 +398,119 @@ export async function listDetailRelated(args: {
   return { same, related };
 }
 
+/**
+ * 계산기 결과 아래 "내 교육청 자료 3~5건" — 가벼운 컬럼만 골라 읽는다.
+ *
+ * 계산기 페이지는 ISR(5분)이고 API(/api/calc/related)가 교육청이 바뀔 때만 부른다.
+ * 80행을 읽어 정렬하던 상세용 조회(listSameRegionPrograms)와 달리, 여기서는 6행만 읽는다
+ * — Workers 무료 플랜 CPU 를 아끼려는 것(계산기 초기 렌더는 서버 표만 그린다).
+ */
+export interface CalcRelatedProgram {
+  name: string;
+  slug: string;
+  category: string | null;
+  region: string | null;
+  summary: string | null;
+  applicationEnd: string | null;
+}
+
+export async function listCalcRelatedPrograms(args: {
+  office?: string | null;
+  categories: string[];
+  limit?: number;
+}): Promise<CalcRelatedProgram[]> {
+  const categories = args.categories.filter(Boolean);
+  if (!categories.length) return [];
+  const limit = Math.min(Math.max(args.limit ?? 5, 1), 8);
+  const columns = "name,slug,category,region,summary,application_end";
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const rows: CalcRelatedProgram[] = [];
+  const seen = new Set<string>();
+
+  const collect = (data: unknown) => {
+    for (const row of (data ?? []) as (CalcRelatedProgram & { application_end?: string | null })[]) {
+      if (!row.slug || seen.has(row.slug)) continue;
+      const end = row.application_end ?? row.applicationEnd ?? null;
+      if (end && end.slice(0, 10) < today) continue;
+      seen.add(row.slug);
+      rows.push({ ...row, applicationEnd: end });
+      if (rows.length >= limit) return;
+    }
+  };
+
+  // ① 내 교육청 자료 — 지역 표기가 여러 가지라 별칭으로 묶는다
+  const sido = args.office ? normalizeSido(args.office) : null;
+  if (sido && sido !== "전국") {
+    const { data } = await publicDb()
+      .from("edu_programs")
+      .select(columns)
+      .in("category", categories)
+      .in("region", sidoAliases(sido))
+      .in("status", VISIBLE_STATUS)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    collect(data);
+  }
+
+  // ② 모자라면 전국 공통·다른 교육청 자료로 채운다 — 빈 칸으로 두면 계산기 아래가 허전하다
+  if (rows.length < limit) {
+    const { data } = await publicDb()
+      .from("edu_programs")
+      .select(columns)
+      .in("category", categories)
+      .in("status", VISIBLE_STATUS)
+      .order("created_at", { ascending: false })
+      .limit(limit * 3);
+    collect(data);
+  }
+  return rows.slice(0, limit);
+}
+
+/**
+ * 서식 다운로드 페이지의 "같은 교육청·같은 분야 자료" — 상세 페이지의 무거운 조회와 별개로,
+ * 카드 3~5장에 필요한 컬럼만 읽는다.
+ */
+export async function listDownloadRecommendations(args: {
+  region?: string | null;
+  category?: string | null;
+  excludeSlug: string;
+  limit?: number;
+}): Promise<ProgramRecord[]> {
+  const limit = Math.min(Math.max(args.limit ?? 5, 1), 6);
+  const rows: ProgramRecord[] = [];
+  const seen = new Set<string>([args.excludeSlug]);
+  const collect = (data: unknown) => {
+    for (const row of (data ?? []) as ProgramRow[]) {
+      if (!row.slug || seen.has(row.slug)) continue;
+      seen.add(row.slug);
+      rows.push(toProgramRecord(row));
+      if (rows.length >= limit) return;
+    }
+  };
+  const sido = args.region ? normalizeSido(args.region) : null;
+  if (sido && sido !== "전국") {
+    const { data } = await publicDb()
+      .from("edu_programs")
+      .select(PROGRAM_LIST_COLUMNS)
+      .in("region", sidoAliases(sido))
+      .in("status", VISIBLE_STATUS)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    collect(data);
+  }
+  if (rows.length < limit && args.category) {
+    const { data } = await publicDb()
+      .from("edu_programs")
+      .select(PROGRAM_LIST_COLUMNS)
+      .eq("category", args.category)
+      .in("status", VISIBLE_STATUS)
+      .order("created_at", { ascending: false })
+      .limit(limit * 2);
+    collect(data);
+  }
+  return rows;
+}
+
 export async function listRelatedPrograms(
   category: string,
   excludeSlug: string,

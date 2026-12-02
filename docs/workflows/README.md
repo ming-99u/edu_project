@@ -9,7 +9,7 @@
 | `ci.yml` | push·PR | `tsc`, `eslint`, `npm test`, `unittest` |
 | `daily-collect.yml` | 매일 21:40 UTC (06:40 KST) | 게시판 수집 + 첨부 추출 + 가공 + **검증(통과분만)** Supabase 반영 |
 | `refine.yml` | 손으로 | DB 대기열 → `refined.json` artifact |
-| `apply-refined.yml` | 손으로 | `refined.json` artifact → Supabase 반영 |
+| `apply-refined.yml` | 손으로 | `refined.json` artifact → Supabase 반영 (+ IndexNow 알림) |
 | `cloudflare-deploy.yml` | main push(web 변경)·손으로 | R2 버킷 준비 → 빌드·배포 → Worker 비밀값 넣기 |
 
 ## 넣어야 하는 값 (Settings → Secrets and variables → Actions)
@@ -21,6 +21,7 @@
 | `CLOUDFLARE_API_TOKEN` | Cloudflare → My Profile → API Tokens → 템플릿 `Edit Cloudflare Workers` (복지모아와 같은 토큰을 써도 된다) |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 대시보드 주소창의 32자리 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 복지모아 Supabase 프로젝트 → Settings → API → `service_role` |
+| `INDEXNOW_KEY` (선택) | 새 글 주소를 검색 엔진에 알리는 열쇠(IndexNow). 값은 `web/public/<키>.txt` 파일 이름과 같아야 한다 — 지금 저장소에 있는 키 `08f4741497752f14f7e6daa1c90f28f5`. 없으면 알림만 건너뛴다 |
 
 - 없으면 배포·DB 반영은 **건너뛴다**(빨간 X 가 아니라 안내만 남는다). 넣은 뒤 Actions → Run workflow.
 - `AUTH_SECRET` 은 선택이다. 비워 두면 첫 배포 때 한 번 만들어 Worker 에만 넣는다.

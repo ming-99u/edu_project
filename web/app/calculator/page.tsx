@@ -85,6 +85,18 @@ export default function CalculatorPage() {
           ))}
         </VStack>
 
+        <Card variant="muted" padding={5} className="mt-8">
+          <VStack gap={2}>
+            <Heading level={2}>숫자를 비교해 보기</Heading>
+            <Text as="p" display="block" color="secondary" className="text-sm">
+              교육청별 배정 점수, 정규·기간제교원 차이, 연가와 병가 기준을 표로 비교한 페이지가 있어요.
+            </Text>
+            <Link href="/compare" className="text-sm font-semibold text-[var(--accent-dark)] underline underline-offset-2">
+              복지·복무 비교 페이지 보기 →
+            </Link>
+          </VStack>
+        </Card>
+
         <section className="mt-10" aria-labelledby="upcoming">
           <Heading level={2} id="upcoming" className="mb-3">준비 중인 계산기</Heading>
           <VStack gap={2}>

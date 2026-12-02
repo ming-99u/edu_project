@@ -19,6 +19,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useState } from "react";
 import { useEffect, useRef } from "react";
 import AdGate from "@/components/AdGate";
+import CalcRelatedPrograms, { type CalcRelatedItem } from "@/components/CalcRelatedPrograms";
+import { buildWelfareQuery, parseWelfareParams } from "@/lib/calc-params";
 import { track } from "@/lib/track";
 import {
   WELFARE_OFFICES,
@@ -34,7 +36,14 @@ function digits(raw: string, max = 2): string {
   return raw.replace(/[^0-9]/g, "").slice(0, max);
 }
 
-export default function WelfareCalculator({ offices = WELFARE_OFFICES }: { offices?: WelfareOffice[] }) {
+export default function WelfareCalculator({
+  offices = WELFARE_OFFICES,
+  initialRelated = [],
+}: {
+  offices?: WelfareOffice[];
+  /** 서버가 그려 둔 "내 교육청 자료"(기본 서울) — 교육청을 바꾸면 브라우저가 다시 받는다 */
+  initialRelated?: CalcRelatedItem[];
+}) {
   const [office, setOffice] = useState("서울");
   const [years, setYears] = useState("");
   const [spouse, setSpouse] = useState(false);
@@ -71,6 +80,45 @@ export default function WelfareCalculator({ offices = WELFARE_OFFICES }: { offic
       track("calc_submit", { calc: "welfare" });
     }
   }, []);
+
+  // 주소 파라미터 프리필 — /calculator/welfare?office=경기&years=12&children=2 로 열면 그 값이 채워진다.
+  // 서버 렌더 결과는 기본값 그대로 두고(ISR 유지) 브라우저에서 한 번만 읽는다 — hydration 불일치 없음.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const p = parseWelfareParams(new URLSearchParams(window.location.search), offices.map((o) => o.code));
+    if (p.office) setOffice(p.office);
+    if (p.years !== undefined) setYears(String(p.years));
+    if (p.spouse !== undefined) setSpouse(p.spouse);
+    if (p.dependents !== undefined) setDependents(String(p.dependents));
+    if (p.children !== undefined) setChildren(String(p.children));
+    if (p.hireMonth !== undefined) setHireMonth(p.hireMonth === null ? "before" : String(p.hireMonth));
+    if (p.fixedTerm !== undefined) setFixedTerm(p.fixedTerm);
+    if (p.contractMonths !== undefined) setContractMonths(String(p.contractMonths));
+    if (p.healthCheckup !== undefined) setHealthCheckup(p.healthCheckup);
+    if (p.optOut !== undefined) setOptOut(String(p.optOut));
+    setReady(true);
+    // 처음 한 번만 — 이후 사용자 입력을 덮지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 입력이 바뀌면 주소를 함께 고친다 — 같은 조건을 링크로 공유하고, 새로고침해도 유지된다
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    const query = buildWelfareQuery({
+      office,
+      years: years === "" ? 0 : Number(years),
+      spouse,
+      dependents: dependents === "" ? 0 : Number(dependents),
+      children: children === "" ? 0 : Number(children),
+      hireMonth: hireMonth === "before" ? null : Number(hireMonth),
+      fixedTerm,
+      contractMonths: contractMonths === "" ? 0 : Number(contractMonths),
+      healthCheckup,
+      optOut: optOut === "" ? 0 : Number(optOut),
+    });
+    window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
+  }, [ready, office, years, spouse, dependents, children, hireMonth, fixedTerm, contractMonths, healthCheckup, optOut]);
 
   return (
     <div className="min-h-screen bg-[var(--bg)]">
@@ -279,6 +327,17 @@ export default function WelfareCalculator({ offices = WELFARE_OFFICES }: { offic
             </VStack>
           </Card>
         </VStack>
+
+        {/* 선택한 교육청의 운영지침·안내 자료 — 결과를 원문으로 확인하는 길 */}
+        <div className="mt-4">
+          <CalcRelatedPrograms
+            kind="welfare"
+            office={office}
+            officeLocked
+            initialOffice="서울"
+            initialItems={initialRelated}
+          />
+        </div>
 
         <div className="mt-6 text-center">
           <Button variant="ghost" label="연가 일수 계산기 →" href="/calculator/leave" />

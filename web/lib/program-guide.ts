@@ -10,6 +10,11 @@ import { parsePractice, type ProgramPractice } from "./practice";
 export interface ProgramGuide {
   /** 상단 4문장 — 누가 · 얼마 · 언제 · 어디서 */
   quick?: { who?: string; amount?: string; when?: string; where?: string };
+  /**
+   * 첨부(공고문·지침)에서 뽑은 요약 — 게시판 본문이 "붙임 참고" 한 줄인 글에서 내용을 보여 준다.
+   * (파이프라인 refine.build_guide 의 attachment_summary)
+   */
+  attachmentSummary?: string;
   /** 자격 체크리스트 (질문형) */
   checklist?: string[];
   /**
@@ -204,8 +209,10 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   const modeRaw = g.checklist_mode ?? g.checklistMode;
   const checklistMode: "all" | "any" = modeRaw === "any" ? "any" : "all";
 
+  const attachmentSummary = str(g.attachment_summary, 400);
   const guide: ProgramGuide = {
     ...(hasQuick ? { quick } : {}),
+    ...(attachmentSummary ? { attachmentSummary } : {}),
     checklist,
     ...(checklist ? { checklistMode } : {}),
     documents: list(g.documents, 10, 120),

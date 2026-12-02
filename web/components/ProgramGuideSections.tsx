@@ -72,6 +72,17 @@ export default function ProgramGuideSections({
   const interactivePitfalls = !!detail && detail.pitfalls.length > 0;
   return (
     <>
+      {/* 첨부 지침 요약 — 본문이 "붙임 참고"뿐인 글에서 첨부에서 읽은 내용을 먼저 보여 준다 */}
+      {guide.attachmentSummary && (
+        <section><Card variant="muted" padding={5}>
+          <SectionHeading color={color}>첨부 지침에서 확인한 내용</SectionHeading>
+          <p className="text-sm leading-relaxed text-[var(--text-muted)]">{guide.attachmentSummary}</p>
+          <p className="mt-2 text-[12.5px] text-[var(--text-subtle)]">
+            교육청이 올린 첨부 파일(한글·PDF)에서 읽은 내용이에요. 원문 전체는 아래 첨부 파일로 확인하세요.
+          </p>
+        </Card></section>
+      )}
+
       {/* 항목이 하나뿐이면 체크리스트로 보여 줄 게 없다 — 본문의 대상 설명으로 충분 */}
       {guide.checklist && guide.checklist.length >= 2 && (
         <section><Card elevation="low" padding={6}>

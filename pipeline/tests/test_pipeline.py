@@ -42,6 +42,32 @@ class RowTest(unittest.TestCase):
         row = pipeline.program_to_row(program(apply_end="2020-01-01"))
         self.assertEqual(row["status"], "expired")
 
+    def test_attachment_only_post_gets_body_and_summary(self):
+        """게시판 본문이 "붙임 참고" 한 줄인 글 — 첨부에서 읽은 글자로 본문·요약을 채운다.
+
+        경남·부산 지침 글은 본문이 거의 없고 첨부(hwpx)에 내용이 있다. 예전에는 본문이 빈 글도
+        요약이 비어 목록 카드에 아무 설명이 없었다.
+        """
+        from edu_data import refine  # 순환 import 를 피해 여기서
+
+        attach = (
+            "[지침.hwpx]\n"
+            "2026년 맞춤형복지제도 운영계획\n"
+            "적용 대상\n❍ 교육감 소속 공무원\n"
+            "기본복지점수는 1,100점이며 근속 10년까지 100점을 더한다.\n"
+        )
+        item = program(summary="", attachment_text=attach)
+        item.extra = {**item.extra, "body_text": "붙임 참고"}
+        guide = refine.build_guide(item.to_dict())
+        row = pipeline.program_to_row(item, guide=guide)
+        self.assertIn("맞춤형복지제도 운영계획", row["content_html"], "첨부 글자가 본문이 된다")
+        self.assertTrue(row["summary"].strip(), "요약이 비지 않는다")
+
+    def test_short_summary_is_kept_when_attachment_missing(self):
+        item = program(summary="지침", attachment_text="")
+        row = pipeline.program_to_row(item)
+        self.assertEqual(row["summary"], "지침")
+
     def test_slug_handles_odd_ids(self):
         self.assertEqual(pipeline.slug_for("goe_press", "2383478"), "goe-press-2383478")
         self.assertEqual(pipeline.slug_for("소스", ""), "edu-post")

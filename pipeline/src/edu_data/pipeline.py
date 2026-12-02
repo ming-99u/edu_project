@@ -139,7 +139,17 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     else:
         row["status"] = "published"
     row["slug"] = slug_for(program.source, program.source_id)
-    row["content_html"] = paragraphs_html(program.extra.get("body_text") or program.summary or "")
+    # 본문 — 게시판 본문이 거의 없고 첨부(공고문·지침)에만 내용이 있는 글이 많다.
+    # 그런 글은 첨부에서 읽은 글자로 본문을 만든다 (예전에는 빈 본문이 그대로 나왔다).
+    body_text = str(program.extra.get("body_text") or "")
+    if len(body_text.strip()) < 200 and program.attachment_text.strip():
+        body_text = program.attachment_text
+    row["content_html"] = paragraphs_html(body_text or program.summary or "")
+    # 요약 — 본문이 "붙임 참고" 한 줄뿐이면 첨부에서 뽑은 요약(guide.attachment_summary)을 쓴다
+    if guide is not None and len(str(row.get("summary") or "").strip()) < 40:
+        attachment_summary = str(guide.get("attachment_summary") or "").strip()
+        if attachment_summary:
+            row["summary"] = attachment_summary[:300]
     row["provider_name"] = program.provider
     row["managing_agency"] = program.agency
     row["benefit_type"] = program.extra.get("benefit_type", "")

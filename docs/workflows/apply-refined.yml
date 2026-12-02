@@ -39,4 +39,8 @@ jobs:
           PYTHONPATH: src
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # 반영이 끝나면 새·바뀐 주소를 IndexNow 로 알린다. 열쇠가 없으면 CLI 가 건너뛴다.
+          SITE_URL: ${{ vars.SITE_URL || 'https://edu.mmooaa.com' }}
+          # IndexNow 열쇠는 공개 값이다(열쇠 파일이 사이트에 공개된다) — 비밀값이 없어도 바로 동작하게 기본값을 둔다
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY || '08f4741497752f14f7e6daa1c90f28f5' }}
         run: python -m edu_data apply-refined --in data/refined.json

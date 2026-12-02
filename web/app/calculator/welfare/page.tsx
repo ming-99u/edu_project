@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import WelfareCalculator from "./WelfareCalculator";
+import WelfareScoreTable from "@/components/WelfareScoreTable";
+import { Card } from "@astryxdesign/core/Card";
+import { Heading } from "@astryxdesign/core/Heading";
 import { loadWelfareOffices } from "@/lib/calc-rules";
+import { calculatorJsonLd } from "@/lib/calc-seo";
+import { listCalcRelatedPrograms } from "@/lib/db";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const TITLE = "교직원 맞춤형복지 점수 계산기 — 교육청 배정 기준으로 내 복지점수 계산";
@@ -20,5 +25,28 @@ export const revalidate = 300;
 
 export default async function Page() {
   const offices = await loadWelfareOffices();
-  return <WelfareCalculator offices={offices} />;
+  // 계산기 아래 "내 교육청 자료"의 첫 목록 — 기본 교육청(서울) 기준. 교육청을 바꾸면 브라우저가
+  // /api/calc/related 로 그 교육청 자료를 받아 바꾼다(계산기 화면은 ISR 그대로).
+  const initialRelated = await listCalcRelatedPrograms({ office: "서울", categories: ["맞춤형복지"], limit: 5 }).catch(() => []);
+  return (
+    <div className="min-h-screen bg-[var(--bg)]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(calculatorJsonLd("welfare", { url: SITE_URL, name: SITE_NAME })) }}
+      />
+      <WelfareCalculator offices={offices} initialRelated={initialRelated} />
+      {/* 정적 기준표 — 외부 에이전트(ClaudeBot·GPTBot)와 첫 방문자가 자바스크립트 없이도 읽는 표.
+          계산기 결과와 같은 자료(lib/calc-welfare.ts + DB 004)를 쓴다. */}
+      <div className="mx-auto max-w-2xl px-4 pb-12">
+        <Card elevation="low" padding={5}>
+          <Heading level={2} className="mb-1">교육청별 배정 점수표 (2026)</Heading>
+          <p className="mb-3 text-[13.5px] leading-relaxed text-[var(--text-subtle)]">
+            지침 원문에서 확인한 서울·경기와 국가 기준을 나란히 놓았어요. 나머지 교육청은 참고값이며,
+            정확한 배정 점수는 맞춤형복지포털에서 확인하세요.
+          </p>
+          <WelfareScoreTable offices={offices} />
+        </Card>
+      </div>
+    </div>
+  );
 }

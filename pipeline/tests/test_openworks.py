@@ -101,10 +101,25 @@ class OpenworksParseTest(unittest.TestCase):
 
     def test_url_shapes(self):
         board = adapter("gne_biz")
-        self.assertIn("BD_selectBbsList.do?q_bbsSn=1464", board.list_url(1))
-        self.assertEqual(board.list_url(2), "", "페이지 번호는 폼으로만 받는다 — 2쪽은 비운다")
+        self.assertIn("BD_selectBbsList.do?", board.list_url(1))
+        self.assertIn("q_bbsSn=1464", board.list_url(1))
+        # 노사협력과 자료실 파라미터 — 이게 빠지면 사이트 기본 게시판이 와서 복지 지침이 0건이 된다
+        self.assertIn("q_lwrkCdId=15", board.list_url(1))
+        self.assertIn("q_clsfNo=1", board.list_url(1))
+        # 2쪽 — 화면이 함께 보내는 파라미터가 있으면 주소로도 쪽을 넘길 수 있다(2026-12-02 실측)
+        self.assertIn("q_currPage=2", board.list_url(2))
+        self.assertIn("q_bbsSn=1464", board.list_url(2))
         self.assertIn("BD_selectBbs.do?q_bbsSn=1464", board.detail_url("123"))
         self.assertIn("q_bbsDocNo=123", board.detail_url("123"))
+
+    def test_paging_needs_list_params(self):
+        """파라미터 없이 만든 주소에 q_currPage 만 붙이면 서버가 '잘못된 URL' 을 준다 — 2쪽은 비운다."""
+        plain = OpenworksSource(
+            code="x", label="x", base_url=BASE, bbs_sn="9", org="x", region="경남"
+        )
+        board = OpenworksBoard(plain)
+        self.assertIn("q_bbsSn=9", board.list_url(1))
+        self.assertEqual(board.list_url(2), "")
 
     def test_registered_source_uses_openworks_adapter(self):
         self.assertIn("gne_biz", SOURCES)

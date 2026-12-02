@@ -51,6 +51,13 @@ class OpenworksSource:
     list_path: str = "/user/bbs/BD_selectBbsList.do"
     notes: str = ""
     title_keywords: tuple[str, ...] = ()
+    # 목록 조회에 함께 보내야 하는 게시판 파라미터 — (이름, 값) 쌍.
+    # 오픈웍스 화면은 「부서 누리집 > 자료실」 메뉴(q_lwrkCdId)와 분류(q_clsfNo)를 주소에 함께 보내야
+    # **그 부서의 자료실**을 보여 준다. 이 값이 없으면 같은 q_bbsSn 이라도 사이트 기본 게시판
+    # (전체 공지)을 돌려주고, 자료실 글은 다른 부서 글이 섞여 최신 10건 밖으로 밀린다.
+    # 2026-12-02 경남: q_lwrkCdId=15 를 빼면 최신 10건이 모두 총무과·정보공개 글이라
+    # 맞춤형복지 지침 글이 한 건도 잡히지 않았다(0건).
+    list_params: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass
@@ -159,13 +166,28 @@ class OpenworksBoard:
         self.timeout = timeout
 
     def list_url(self, page: int = 1) -> str:
-        # 오픈웍스 목록은 페이지 번호를 폼(hidden input)으로 보낸다 — GET 에 q_currPage 만 붙이면
-        # 서버가 빈 페이지를 돌려준다(2026-12-02 확인: gne 370바이트). 첫 페이지는 파라미터 없이 열고,
-        # 그 뒤 페이지는 불러오지 않는다(매일 도는 수집이라 게시판 최신 10건이면 충분하다).
-        if page > 1:
-            return ""
-        params = {"q_bbsSn": self.source.bbs_sn}
-        return http.build_url(urllib.parse.urljoin(self.source.base_url, self.source.list_path), params)
+        # 오픈웍스 목록은 화면이 hidden input 을 폼으로 보낸다. GET 으로는 q_currPage 만 던지면
+        # "잘못된 URL 입니다"(370바이트)가 오지만, 화면이 늘 함께 보내는 파라미터(q_clsfNo·q_lwrkCdId·
+        # q_rowPerPage …)를 같이 붙이면 페이지·검색이 그대로 동작한다(2026-12-02 경남 2쪽 실측).
+        # 그래서 list_params 가 있는 게시판은 쪽 번호까지 주소로 만든다.
+        base = urllib.parse.urljoin(self.source.base_url, self.source.list_path)
+        if not self.source.list_params:
+            if page > 1:
+                return ""
+            return http.build_url(base, {"q_bbsSn": self.source.bbs_sn})
+        params: dict[str, str] = {
+            "q_bbsDocNo": "",
+            "q_bbsSn": self.source.bbs_sn,
+            "q_currPage": str(max(1, page)),
+            "q_ctgryCd": "",
+            "q_menu": "",
+            "q_searchKeyTy": "",
+            "q_searchVal": "",
+        }
+        params.update(dict(self.source.list_params))
+        if not params.get("q_rowPerPage"):
+            params["q_rowPerPage"] = "10"
+        return http.build_url(base, params)
 
     def detail_url(self, ntt_sn: str) -> str:
         params = {"q_bbsSn": self.source.bbs_sn, "q_bbsDocNo": ntt_sn}
