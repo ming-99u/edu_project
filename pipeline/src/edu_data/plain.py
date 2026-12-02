@@ -70,7 +70,9 @@ _PHRASES = (
 
 # 문장 사이 군더더기
 _FILLER = (
-    (re.compile(r"^\s*[-–—•·※]\s*"), ""),
+    (re.compile(r"^\s*[-–—•·※☞]\s*"), ""),
+    (re.compile(r"^\s*(?:예시|예)\s*[)．.]\s*"), ""),
+    (re.compile(r"^\s*\d{1,2}[.)]\s+"), ""),
     (re.compile(r"\s*\(\s*\)\s*"), " "),
     (re.compile(r"\s*,\s*,\s*"), ", "),
     (re.compile(r"\s{2,}"), " "),

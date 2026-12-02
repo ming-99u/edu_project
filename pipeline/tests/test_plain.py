@@ -28,6 +28,11 @@ class PlainTest(unittest.TestCase):
         self.assertEqual(plain.plainify("귀 기관에서는 협조하여 주시기 바랍니다."), "소속 기관에서는 협조해 주세요.")
         self.assertEqual(plain.plainify("차년도 계획"), "다음 연도 계획")
 
+    def test_labels(self):
+        self.assertEqual(plain.plainify("예시) 지원금액: 50,000,000원"), "지원금액: 50,000,000원")
+        self.assertEqual(plain.plainify("☞ 제출서류를 확인하세요"), "제출서류를 확인하세요")
+        self.assertEqual(plain.plainify("1. 신청서 제출"), "신청서 제출")
+
     def test_empty(self):
         self.assertEqual(plain.plainify(""), "")
         self.assertEqual(plain.plain_title(None), "")
