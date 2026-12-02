@@ -16,6 +16,17 @@ function seniorityText(office: WelfareOffice): string {
   return `${won(s.flat)} (1~${s.flatYears}년) · 이후 1년당 ${s.perYearAfter}점 (최대 ${won(s.max)})`;
 }
 
+/** 저경력 점수 — 있으면 1~5년차 값을 그대로, 없으면 "—" */
+function lowCareerText(office: WelfareOffice | undefined): string {
+  const rule = office?.extra?.lowCareer;
+  if (!rule) return "—";
+  const values = [1, 2, 3, 4, 5].map((year) => rule[year]).filter((v): v is number => typeof v === "number");
+  if (!values.length) return "—";
+  const distinct = [...new Set(values)];
+  if (distinct.length === 1) return `1~${values.length}년차 각 ${won(distinct[0])}`;
+  return `${values.map((v) => v.toLocaleString("ko-KR")).join("·")}점 (1~${values.length}년차)`;
+}
+
 function familyText(office: WelfareOffice): string {
   const f = office.family;
   if (!f) return "—";
@@ -45,7 +56,7 @@ export default function WelfareScoreTable({
     },
     {
       label: "저경력 (1~5년차)",
-      cells: [seoul, gyeonggi].map((o) => (o?.extra?.lowCareer ? "1~5년차에 저경력 점수" : "—")).concat("—"),
+      cells: [lowCareerText(seoul), lowCareerText(gyeonggi), "—"],
     },
     { label: "건강검진 (격년)", cells: [seoul?.extra?.health, gyeonggi?.extra?.health, undefined].map((v) => (v ? won(v) : "—")) },
     { label: "운영 기간", cells: [seoul?.period ?? "—", gyeonggi?.period ?? "—", "—"] },
