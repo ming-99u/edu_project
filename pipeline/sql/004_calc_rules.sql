@@ -25,7 +25,7 @@
 --   · 이 파일을 실행하지 않아도 사이트는 그대로 돈다 — lib/calc-rules.ts 가 "표 없음"을 코드 기본값으로 읽는다.
 --   · 멱등: if not exists / or replace — 다시 실행해도 무해.
 
-create extension if not exists pgcrypto;
+-- pgcrypto 불필요 — 이 표는 uuid 를 만들지 않고 (kind, code, status) 복합 키를 쓴다.
 
 create table if not exists public.edu_calc_rules (
   kind              text not null default 'welfare',
@@ -67,6 +67,9 @@ security definer
 set search_path = public
 as $$
 declare
+  -- 파라미터 이름(payload)이 표의 열 이름과 같아 UPDATE 안에서 모호해진다(42702).
+  -- 지역 변수로 한 번 복사해 두고 그것만 쓴다.
+  v_in       jsonb := payload;
   v_kind     text := coalesce(nullif(payload->>'kind', ''), 'welfare');
   v_code     text := nullif(payload->>'code', '');
   v_status   text := coalesce(nullif(payload->>'status', ''), 'applied');
@@ -86,28 +89,28 @@ begin
   end if;
 
   select * into v_existing
-    from public.edu_calc_rules
-   where kind = v_kind and code = v_code and status = v_status;
+    from public.edu_calc_rules t
+   where t.kind = v_kind and t.code = v_code and t.status = v_status;
 
   if found then
     -- 같은 값으로 다시 돌았으면 아무것도 쓰지 않는다 (매일 도는 파이프라인)
     if v_existing.payload = v_payload
        and v_existing.year is not distinct from v_year
        and v_existing.verified = v_verified
-       and coalesce(v_existing.source_program_id, '') = coalesce(nullif(payload->>'source_program_id', ''), '')
+       and coalesce(v_existing.source_program_id, '') = coalesce(nullif(v_in->>'source_program_id', ''), '')
     then
       return 'unchanged';
     end if;
-    update public.edu_calc_rules set
+    update public.edu_calc_rules t set
       payload           = v_payload,
       year              = v_year,
       verified          = v_verified,
-      source_program_id = coalesce(nullif(payload->>'source_program_id', ''), source_program_id),
-      source_label      = coalesce(nullif(payload->>'source_label', ''), source_label),
-      source_url        = coalesce(nullif(payload->>'source_url', ''), source_url),
-      updated_by        = coalesce(nullif(payload->>'updated_by', ''), updated_by),
+      source_program_id = coalesce(nullif(v_in->>'source_program_id', ''), t.source_program_id),
+      source_label      = coalesce(nullif(v_in->>'source_label', ''), t.source_label),
+      source_url        = coalesce(nullif(v_in->>'source_url', ''), t.source_url),
+      updated_by        = coalesce(nullif(v_in->>'updated_by', ''), t.updated_by),
       updated_at        = now()
-    where kind = v_kind and code = v_code and status = v_status;
+    where t.kind = v_kind and t.code = v_code and t.status = v_status;
     return 'updated';
   end if;
 
@@ -116,10 +119,10 @@ begin
     source_program_id, source_label, source_url, updated_by, updated_at
   ) values (
     v_kind, v_code, v_status, v_payload, v_year, v_verified,
-    nullif(payload->>'source_program_id', ''),
-    nullif(payload->>'source_label', ''),
-    nullif(payload->>'source_url', ''),
-    nullif(payload->>'updated_by', ''),
+    nullif(v_in->>'source_program_id', ''),
+    nullif(v_in->>'source_label', ''),
+    nullif(v_in->>'source_url', ''),
+    nullif(v_in->>'updated_by', ''),
     now()
   );
   return 'inserted';
