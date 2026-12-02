@@ -1,0 +1,107 @@
+"""전북 CMS(/board/list.jbe) 어댑터 — 목록·상세 HTML 모양을 고정해 둔다 (네트워크 없이)."""
+
+from __future__ import annotations
+
+import unittest
+
+from edu_data.sources import SOURCES, adapter
+from edu_data.sources.jbe import JbeBoard, JbeSource, parse_detail, parse_list
+
+BASE = "https://www.jbe.go.kr"
+
+LIST_HTML = """
+<table class="bbs_list_t">
+  <thead><tr><th>번호</th><th>제목</th><th>파일</th><th>작성자</th><th>작성일</th><th>조회</th></tr></thead>
+  <tbody>
+    <tr>
+      <td data-cell-header="번호" >405</td>
+      <td data-cell-header="제목 :" class="title"><a href="/board/view.jbe?boardId=BBS_0000191&amp;menuCd=DOM_000000717003000000&amp;orderBy=REGISTER_DATE:DESC&amp;paging=ok&amp;startPage=1&amp;searchOperation=AND&amp;categoryCode1=R&amp;categoryCode2=R_01&amp;dataSid=1211190" title="2026년 하반기 전북특별자치도교육청공무원주택임차임차지원기금운용심의위원회 심의 결과 공개">2026년 하반기 전북특별자치도교육청공무원주택임차임차지원기금운용심의위원회 심의 결과 공개</a></td>
+      <td data-cell-header="파일 :"><a href="/board/download.jbe?boardId=BBS_0000191&amp;dataSid=1211190&amp;fileSid=740210"><img src="/images/bbs/icon_file.gif" alt="첨부파일"></a></td>
+      <td data-cell-header="작성자 :">재무과</td>
+      <td data-cell-header="작성일 :">2026-11-11</td>
+      <td data-cell-header="조회 :">133</td>
+    </tr>
+    <tr>
+      <td data-cell-header="번호" >404</td>
+      <td data-cell-header="제목 :" class="title"><a href="/board/view.jbe?boardId=BBS_0000191&amp;dataSid=1204565" title="2025년도 맞춤형복지제도 업무처리 세부지침">2025년도 맞춤형복지제도 업무처리 세부지침</a></td>
+      <td data-cell-header="파일 :"></td>
+      <td data-cell-header="작성자 :">재무과</td>
+      <td data-cell-header="작성일 :">2025-02-12</td>
+      <td data-cell-header="조회 :">8,093</td>
+    </tr>
+  </tbody>
+</table>
+"""
+
+DETAIL_HTML = """
+<div class="bbs_skin">
+  <div class="bbs_view">
+    <div class="bbs_vtop">
+      <h4>2025년도 맞춤형복지제도 업무처리 세부지침</h4>
+      <ul class="col">
+        <li><strong>작성자</strong> : 재무과(장민주)</li>
+        <li><strong>작성일</strong> : 2025-02-12</li>
+        <li><strong>조회수</strong> : 8093</li>
+      </ul>
+    </div>
+    <div class="bbs_con">
+      <p>2025년도 맞춤형복지제도 업무처리 세부지침을 붙임과 같이 안내하오니 업무에 참고해주시기 바랍니다.</p>
+    </div>
+    <p class="bbs_filedown">
+      <a href="/office/board/download.jbe?boardId=BBS_0000191&amp;dataSid=1204565&amp;fileSid=1&amp;token=abc" title="2025년도맞춤형복지제도업무처리세부지침(시행).hwpx" class="ico_file">2025년도맞춤형복지제도업무처리세부지침(시행).hwpx (1128 kb)</a>
+      <a href="/office/board/SynapViewer.jbe?boardId=BBS_0000191&amp;fileSid=1" title="뷰어" target="_blank">미리보기</a>
+    </p>
+  </div>
+</div>
+"""
+
+
+class JbeParseTest(unittest.TestCase):
+    def test_parse_list(self):
+        entries = parse_list(LIST_HTML, BASE)
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries[0].ntt_sn, "1211190")
+        self.assertTrue(entries[0].title.startswith("2026년 하반기"))
+        self.assertEqual(entries[0].posted_at, "2026-11-11")
+        self.assertEqual(entries[0].author, "재무과")
+        self.assertEqual(entries[1].views, 8093)
+
+    def test_parse_detail(self):
+        detail = parse_detail(DETAIL_HTML, BASE)
+        self.assertEqual(detail["title"], "2025년도 맞춤형복지제도 업무처리 세부지침")
+        self.assertIn("붙임과 같이 안내", detail["body_text"])
+        self.assertEqual(len(detail["attachments"]), 1, "뷰어 링크는 첨부가 아니다")
+        self.assertEqual(detail["attachments"][0]["name"], "2025년도맞춤형복지제도업무처리세부지침(시행).hwpx")
+        self.assertTrue(detail["attachments"][0]["url"].startswith("https://www.jbe.go.kr/office/board/download.jbe"))
+
+    def test_to_program(self):
+        source = JbeSource(
+            code="jbe_budget",
+            label="전북특별자치도교육청 재무과 부서자료실",
+            base_url=BASE,
+            board_id="BBS_0000191",
+            menu_cd="DOM_000000717003000000",
+            org="전북특별자치도교육청",
+            region="전북",
+        )
+        board = JbeBoard(source)
+        program = board.to_program(parse_list(LIST_HTML, BASE)[1], parse_detail(DETAIL_HTML, BASE))
+        self.assertEqual(program.id, "jbe_budget:1204565")
+        self.assertEqual(program.region, "전북")
+        self.assertEqual(program.posted_at, "2025-02-12")
+        self.assertIn("dataSid=1204565", program.url)
+
+    def test_url_shapes(self):
+        board = adapter("jbe_budget")
+        self.assertIn("/office/board/list.jbe?boardId=BBS_0000191", board.list_url(1))
+        detail = board.detail_url("1204565")
+        self.assertIn("/board/view.jbe?", detail)
+        self.assertIn("dataSid=1204565", detail)
+
+    def test_registered_source(self):
+        self.assertIn("jbe_budget", SOURCES)
+        self.assertIsInstance(adapter("jbe_budget"), JbeBoard)
+
+
+if __name__ == "__main__":
+    unittest.main()

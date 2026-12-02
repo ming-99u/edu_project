@@ -10,8 +10,12 @@
  */
 import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
 import type { Metadata } from "next";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
 import CommunityBoard from "@/components/CommunityBoard";
+import { FieldTipCard } from "@/components/FieldTips";
 import { listBoardPosts } from "@/lib/community";
+import { FIELD_TIPS_NOTE, listLatestReviews } from "@/lib/reviews";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 // 5분마다 새로 만들고 그 사이에는 만들어 둔 페이지를 보낸다 (ISR)
@@ -35,6 +39,8 @@ export default async function CommunityPage() {
   const initial = await listBoardPosts({ limit: 20 }, { memberId: null }).catch(() => ({
     items: [], lockedCount: 0, total: 0, ready: false,
   }));
+  // 현장 팁 — 공고에 붙은 팁 중 최신 몇 건. 003 이전 DB면 빈 목록이라 이 칸이 뜨지 않는다.
+  const fieldTips = await listLatestReviews(6).catch(() => []);
 
   return (
     <div className="min-h-screen bg-[var(--bg)]">
@@ -45,6 +51,19 @@ export default async function CommunityPage() {
 <BreadcrumbItem isCurrent>실무 팁·건의</BreadcrumbItem>
         </Breadcrumbs>
         </div>
+        {fieldTips.length > 0 && (
+          <section aria-labelledby="field-tips-board" className="mb-8">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <Heading level={2} id="field-tips-board">현장 후기·신청 팁</Heading>
+              <Text as="p" size="sm" color="secondary">공고마다 붙은 팁을 모았어요</Text>
+            </div>
+            <div className="space-y-3">
+              {fieldTips.map((review) => <FieldTipCard key={review.id} review={review} />)}
+            </div>
+            <Text as="p" display="block" size="sm" color="secondary" className="mt-2">{FIELD_TIPS_NOTE}</Text>
+          </section>
+        )}
+
         <CommunityBoard initial={initial} />
       </div>
     </div>

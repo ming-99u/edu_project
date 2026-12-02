@@ -32,9 +32,14 @@ export interface HomeInitial {
   records: Program[];
   next?: string;
   stats: ProgramStats | null;
-  /** 최근 7일 새 자료·7일 안 마감 건수 — 첫 화면 오른쪽 "이번 주" 칸 */
-  week?: { fresh: number; closing: number } | null;
-  /** 이번 달 챙길 것 3개 — 근거가 확인된 시즌 일정(data/season-events.ts) */
+  /** 최근 7일 새 자료·7일 안 마감 건수 + 먼저 보여 줄 항목 — 첫 화면 오른쪽 "이번 주" 칸 */
+  week?: {
+    fresh: number;
+    closing: number;
+    /** 마감 임박 공고 → 새로 올라온 자료 순서 (최대 3건) */
+    urgent?: { kind: "closing" | "new"; title: string; when: string; href: string }[];
+  } | null;
+  /** 가장 가까운 시즌 일정 1건 — 근거가 확인된 일정(data/season-events.ts) */
   month?: { title: string; when: string; dday: string }[];
 }
 
@@ -173,20 +178,28 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
             <div><dt>7일 안에 마감</dt><dd className={initial.week.closing ? "is-soon" : undefined}>{initial.week.closing}건</dd></div>
           </dl>
         ) : <p>새로 올라온 자료와 신청 기한이 가까운 자료를 모아 봤어요.</p>}
+        {initial?.week?.urgent && initial.week.urgent.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {initial.week.urgent.map((u) => (
+              <li key={`${u.kind}-${u.href}`} className="flex items-start justify-between gap-2 text-[13px]">
+                <Link href={u.href} className="min-w-0 truncate text-[var(--text)] underline-offset-2 hover:underline">{u.title}</Link>
+                <span className={u.kind === "closing" ? "shrink-0 font-semibold text-[var(--danger)]" : "shrink-0 font-semibold text-[var(--text-subtle)]"}>{u.when}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <Link href="/latest" className="week-link"><span>이번 주 목록 </span>보기</Link>
         {initial?.month && initial.month.length > 0 && (
           <div className="mt-4 border-t border-[var(--border)] pt-3">
             <Link href="/timeline" className="text-[13px] font-semibold text-[var(--accent-dark)] underline-offset-2 hover:underline">
-              이번 달 챙길 것 →
+              시즌 일정 →
             </Link>
-            <ul className="mt-2 space-y-1.5">
-              {initial.month.map((m) => (
-                <li key={`${m.title}-${m.when}`} className="flex items-start justify-between gap-2 text-[13px]">
-                  <span className="min-w-0 text-[var(--text-muted)]">{m.title}</span>
-                  <span className="shrink-0 font-semibold text-[var(--text-subtle)]">{m.when}</span>
-                </li>
-              ))}
-            </ul>
+            {initial.month.slice(0, 1).map((m) => (
+              <p key={`${m.title}-${m.when}`} className="mt-2 flex items-start justify-between gap-2 text-[13px]">
+                <span className="min-w-0 text-[var(--text-muted)]">{m.title}</span>
+                <span className="shrink-0 font-semibold text-[var(--text-subtle)]">{m.when} · {m.dday}</span>
+              </p>
+            ))}
           </div>
         )}
       </aside>
@@ -225,7 +238,7 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
     <section className="home-pathways">
       <div className="section-heading"><div><Heading level={2}>자주 찾는 것</Heading></div><Link href="/community">실무 팁 보기 →</Link></div>
       <div className="pathway-links">
-        <Link href="/category/welfare"><span className="pathway-symbol">✓</span><div><Heading level={3}>내 복지점수는 얼마인가요</Heading><p>기본·근속·가족 점수와 단체보험 청구 방법을 교육청 기준으로 확인해요.</p></div><span>↗</span></Link>
+        <Link href="/calculator/welfare"><span className="pathway-symbol">✓</span><div><Heading level={3}>내 복지점수는 얼마인가요</Heading><p>교육청·근속·가족 수를 넣으면 올해 배정 점수를 바로 계산해요.</p></div><span>↗</span></Link>
         <Link href="/category/leave"><span className="pathway-symbol">☷</span><div><Heading level={3}>휴가·휴직 신청 서류</Heading><p>연가·병가·육아휴직·가족돌봄휴가의 증빙서류와 절차를 모았어요.</p></div><span>↗</span></Link>
         <Link href="/category/contract"><span className="pathway-symbol">▤</span><div><Heading level={3}>기간제·교육공무직 지침</Heading><p>복지·복무·임금 지침과 단체협약 해설을 한곳에서 찾아요.</p></div><span>↗</span></Link>
       </div>

@@ -13,7 +13,7 @@ export function isEmailConfigured(): boolean {
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key) return false;
-  const from = process.env.MAIL_FROM || "교원모아 <no-reply@mmiinngg.com>";
+  const from = process.env.MAIL_FROM || "교원모아 <no-reply@mmooaa.com>";
   try {
     const response = await fetch(RESEND_ENDPOINT, {
       method: "POST",

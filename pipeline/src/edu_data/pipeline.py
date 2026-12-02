@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import normalize, quality, refine
+from . import normalize, plain, quality, refine
 from .models import NormalizedProgram
 from .supabase import Supabase
 
@@ -95,6 +95,12 @@ def row_to_program(row: dict[str, Any]) -> NormalizedProgram:
 
 def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None = None) -> dict[str, Any]:
     row = program.to_dict()
+    # 제목의 공문투("…(안) 송부", "…에 관한 건")를 걷어낸다 — 목록 카드·검색 결과가 교직원 말로 보이게.
+    # 원문 제목은 extra.title_raw 에 남겨 두고, content_hash 는 원문 제목으로 계산해 둔 값이라 그대로다.
+    plain_name = plain.plain_title(program.name)
+    if plain_name and plain_name != program.name:
+        row["extra"] = {**dict(row.get("extra") or {}), "title_raw": program.name}
+        row["name"] = plain_name
     # 웹(lib/program-status.ts)의 상태 값으로 맞춘다 — 신청 기간이 지난 글은 'expired'
     today = dt.date.today().isoformat()
     if program.apply_end and program.apply_end < today:
@@ -162,10 +168,15 @@ def export_pending(
     return picked[:limit] if limit else picked
 
 
-def refine_items(items: Iterable[dict[str, Any]], *, generated_at: dt.datetime | None = None) -> list[dict[str, Any]]:
+def refine_items(
+    items: Iterable[dict[str, Any]],
+    *,
+    generated_at: dt.datetime | None = None,
+    rules: "refine.RefineRules | None" = None,
+) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for item in items:
-        guide = refine.build_guide(item, generated_at=generated_at)
+        guide = refine.build_guide(item, generated_at=generated_at, rules=rules)
         guide["attachment_hash"] = str(item.get("attachment_hash") or "")
         row = {key: item.get(key) for key in QUEUE_FIELDS if key in item}
         row.update(refine.columns_from_guide(guide))
@@ -224,9 +235,11 @@ def upsert_payload(row: dict[str, Any]) -> dict[str, Any]:
         "posted_at": row.get("posted_at") or "",
         "author": row.get("author") or "",
         "hashtags": list(row.get("hashtags") or []),
-        "attachments": list(row.get("attachments") or []),
+        # 빈 배열을 보내면 DB 의 기존 첨부를 [] 로 덮어쓴다(2026-12-02 확인).
+        # 첨부를 못 읽은 글을 다시 올릴 때 첨부 목록이 사라지지 않게, 없으면 키를 싣지 않는다.
+        **({"attachments": list(row.get("attachments"))} if row.get("attachments") else {}),
         "attachment_text": row.get("attachment_text") or "",
-        "attachment_meta": list(row.get("attachment_meta") or []),
+        **({"attachment_meta": list(row.get("attachment_meta"))} if row.get("attachment_meta") else {}),
         "attachment_hash": row.get("attachment_hash") or "",
         "content_hash": row.get("content_hash") or "",
         "content_html": row.get("content_html") or "",

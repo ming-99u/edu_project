@@ -166,6 +166,9 @@ export default async function RootLayout({
                     <li>
                       <AxLink href="/calculator" size="sm" color="secondary" weight="semibold">교직원 계산기</AxLink>
                     </li>
+                    <li>
+                      <AxLink href="/calculator/welfare" size="sm" color="secondary" weight="semibold">맞춤형복지 점수 계산</AxLink>
+                    </li>
                     {CATEGORY_PAGES.map((c) => (
                       <li key={c.slug}>
                         <AxLink href={`/category/${c.slug}`} size="sm" color="secondary">{c.label}</AxLink>

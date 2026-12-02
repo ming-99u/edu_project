@@ -26,9 +26,9 @@ import zipfile
 from dataclasses import dataclass, field
 from xml.etree import ElementTree
 
-from . import hwp5
+from . import http, hwp5
 
-USER_AGENT = "biz-data/0.2 (+https://mmooaa.com)"
+USER_AGENT = "edu-data/0.2 (+https://edu.mmooaa.com)"
 MAX_TEXT_CHARS = 60_000
 DEFAULT_MAX_BYTES = 8_000_000
 _PRIVATE_USE = re.compile("[\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]")
@@ -131,7 +131,7 @@ def fetch_attachment(
         headers["Referer"] = referer
     request = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with http.open_request(request, timeout=timeout) as response:
             declared = response.headers.get("Content-Length")
             if declared and declared.isdigit() and int(declared) > max_bytes:
                 raise AttachmentError(f"첨부 용량이 큽니다({int(declared):,} bytes > {max_bytes:,}) — {safe}")

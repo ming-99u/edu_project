@@ -1,11 +1,11 @@
 /**
  * 계산기 허브 (/calculator).
  *
- * 교직원 전용 계산기만 둔다 — 법령(전국 공통)으로 정확히 계산되는 것부터.
- *  - 연가 일수  : 「지방공무원 복무규정」 제7조 표
- *  - 육아시간   : 같은 규정 제7조의7⑧
- * 맞춤형복지 포인트는 교육청·직종·연도별 산식이 달라 지금은 열지 않는다(규칙표가 확인된 교육청부터).
- * 교육청별 값은 /calculator/welfare-points 로 붙일 자리만 남겨 둔다.
+ * 교직원 전용 계산기만 둔다.
+ *  - 연가 일수  : 「지방공무원 복무규정」 제7조 표 (전국 공통 법령)
+ *  - 육아시간   : 같은 규정 제7조의7⑧ (전국 공통 법령)
+ *  - 맞춤형복지 점수 : 교육청 지침의 배정 기준 — 원문을 확인한 교육청(서울·경기)은 그 값으로,
+ *    나머지는 국가 기준 참고값으로 계산하고 화면에 "참고값"이라고 적는다(lib/calc-welfare.ts).
  */
 import { Breadcrumbs, BreadcrumbItem } from "@astryxdesign/core/Breadcrumbs";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -17,9 +17,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-const TITLE = "교직원 계산기 — 연가 일수·육아시간";
+const TITLE = "교직원 계산기 — 연가 일수·육아시간·맞춤형복지 점수";
 const DESCRIPTION =
-  "교직원이 자주 찾는 계산 두 가지를 법령 근거와 함께 제공해요. 재직기간으로 연가 일수와 연가보상 가능 일수, 자녀 나이로 남은 육아시간(36개월·1일 2시간)을 계산합니다.";
+  "교직원이 자주 찾는 계산 세 가지를 근거와 함께 제공해요. 재직기간으로 연가 일수, 자녀 나이로 남은 육아시간, 교육청 배정 기준으로 올해 맞춤형복지 점수를 계산합니다.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -43,10 +43,16 @@ const CALCULATORS = [
     basis: "같은 규정 제7조의7⑧",
     tag: "1일 최대 2시간",
   },
+  {
+    href: "/calculator/welfare",
+    title: "맞춤형복지 점수 계산기",
+    desc: "교육청·근속연수·부양가족·발령 시기로 올해 복지점수(1점=1,000원)를 계산해요.",
+    basis: "교육청 맞춤형복지 업무처리 지침 (서울·경기 확인)",
+    tag: "17개 교육청",
+  },
 ];
 
 const UPCOMING = [
-  { title: "맞춤형복지 포인트", desc: "교육청·직종마다 산식이 달라, 확인된 교육청 규칙표부터 차례로 엽니다." },
   { title: "호봉 승급일·정근수당", desc: "승급일(매월 1일)과 지급월(1·7월)만 먼저 정리할 예정이에요." },
 ];
 

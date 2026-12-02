@@ -31,7 +31,7 @@
 
 | 이름 | 기본값 |
 |---|---|
-| `NEXT_PUBLIC_URL` | `https://edu-project.bokji-alimi.workers.dev` — 도메인을 붙이면 그 주소로 바꾼다 |
+| `NEXT_PUBLIC_URL` | `https://edu.mmooaa.com` — 도메인을 붙이면 그 주소로 바꾼다 |
 | `NEXT_PUBLIC_OPERATOR_NAME` | `교원모아` |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | 없음 |
 | `NEXT_PUBLIC_ADSENSE_ID`, `NEXT_PUBLIC_GA_ID`, 사이트 인증 값 | 없음 |

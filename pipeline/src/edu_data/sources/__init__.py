@@ -1,16 +1,38 @@
 """수집 소스 목록 — 실제로 200 OK 와 첨부 추출까지 확인한 게시판만 등록한다.
 
-모두 전자정부 표준프레임워크 기본 게시판(selectNttList.do / selectNttInfo.do)이다.
-새 교육청을 붙일 때는 `BoardSource` 한 줄만 추가하면 된다 (어댑터는 그대로).
+교육청 게시판은 CMS 가 세 가지다. 어댑터는 셋이고, 새 게시판은 그 CMS 에 맞는 항목 한 줄만 더하면 된다.
 
-확인일: 2026-11-30 (목록·상세·첨부 내려받기·HWPX/PDF 텍스트 추출)
+  * 전자정부 표준프레임워크 `selectNttList.do`     → egov_board.EgovBoard
+  * 오픈워크스 `BD_selectBbsList.do`              → openworks.OpenworksBoard (경남·서울 부서 홈페이지)
+  * 전북 자체 CMS `/board/list.jbe`                → jbe.JbeBoard (전북교육청)
+
+확인일: 2026-11-30 (전자정부 7곳) · 2026-12-02 (경남·서울·전북 추가)
 """
 
 from __future__ import annotations
 
-from .egov_board import BoardSource, EgovBoard
+from typing import Any, Protocol
 
-SOURCES: dict[str, BoardSource] = {
+from .egov_board import BoardSource, EgovBoard
+from .jbe import JbeBoard, JbeSource
+from .openworks import OpenworksBoard, OpenworksSource
+
+
+class BoardAdapter(Protocol):
+    """어댑터가 공통으로 갖는 메서드 — CLI·verify_sources 가 이 이름만 쓴다."""
+
+    source: Any
+
+    def entries(self, page: int = 1) -> list[Any]: ...
+
+    def detail(self, ntt_sn: str) -> Any: ...
+
+    def to_program(self, entry: Any, detail: Any | None = None) -> Any: ...
+
+    def collect(self, **kwargs: Any) -> list[Any]: ...
+
+
+SOURCES: dict[str, Any] = {
     "cbe_welfare": BoardSource(
         code="cbe_welfare",
         label="충청북도교육청 노사정책과 맞춤형복지",
@@ -96,6 +118,43 @@ SOURCES: dict[str, BoardSource] = {
         default_category="기간제·공무직",
         notes="교육공무직원 급여·복무·맞춤형복지 업무 매뉴얼",
     ),
+    # ── 오픈워크스 CMS (2026-12-02 라이브 확인) ──────────────────
+    "gne_biz": OpenworksSource(
+        code="gne_biz",
+        label="경상남도교육청 알림마당 업무자료실",
+        base_url="https://www.gne.go.kr",
+        bbs_sn="1464",
+        org="경상남도교육청",
+        region="경남",
+        default_category="맞춤형복지",
+        list_path="/user/bbs/BD_selectBbsList.do",
+        notes="맞춤형복지 업무 처리기준(공무원·교육공무직원), 단체보험 사전선택",
+        title_keywords=("복지", "복무", "수당", "휴가", "휴직", "급여", "보험", "연수", "교직원", "교육공무직", "기간제", "건강검진", "연가", "육아"),
+    ),
+    "sen_welfare": OpenworksSource(
+        code="sen_welfare",
+        label="서울특별시교육청 노사협력담당관 맞춤형 복지제도 운영",
+        base_url="https://buseo.sen.go.kr",
+        bbs_sn="1233",
+        org="서울특별시교육청",
+        region="서울",
+        default_category="맞춤형복지",
+        list_path="/buseo/bu08/user/bbs/BD_selectBbsList.do",
+        notes="공무원·기간제교원·교육공무직원 맞춤형복지 업무처리 지침, 단체보험 청구",
+    ),
+    # ── 전북 자체 CMS (2026-12-02 라이브 확인) ───────────────────
+    "jbe_budget": JbeSource(
+        code="jbe_budget",
+        label="전북특별자치도교육청 재무과 부서자료실",
+        base_url="https://www.jbe.go.kr",
+        board_id="BBS_0000191",
+        menu_cd="DOM_000000717003000000",
+        org="전북특별자치도교육청",
+        region="전북",
+        default_category="맞춤형복지",
+        notes="맞춤형복지제도 업무처리 세부지침, 단체보험 약관·청구서식",
+        title_keywords=("복지", "복무", "수당", "휴가", "휴직", "급여", "보험", "교직원", "교육공무직", "기간제", "건강검진", "임차", "주택"),
+    ),
 }
 
 # 17개 시·도교육청 + 전국 — `region` 값과 화면 필터가 같은 표기를 쓴다
@@ -105,16 +164,40 @@ EDU_REGIONS = (
 )
 
 
-def adapter(code: str, *, timeout: float = 30) -> EgovBoard:
+def adapter(code: str, *, timeout: float = 30) -> BoardAdapter:
+    """소스 코드 → 어댑터. CMS 가 다른 소스는 각자의 클래스로 돌려준다."""
     try:
         source = SOURCES[code]
     except KeyError as error:
         raise KeyError(f"모르는 소스입니다: {code} (가능: {', '.join(SOURCES)})") from error
+    if isinstance(source, OpenworksSource):
+        return OpenworksBoard(source, timeout=timeout)
+    if isinstance(source, JbeSource):
+        return JbeBoard(source, timeout=timeout)
     return EgovBoard(source, timeout=timeout)
+
+
+def list_url_of(source: Any) -> str:
+    """화면·로그에 보여 줄 목록 주소 — CMS 마다 파라미터 이름이 달라 여기서 하나로 만든다."""
+    if isinstance(source, OpenworksSource):
+        return f"{source.base_url}{source.list_path}?q_bbsSn={source.bbs_sn}"
+    if isinstance(source, JbeSource):
+        return f"{source.base_url}{source.list_path}?boardId={source.board_id}&menuCd={source.menu_cd}"
+    return f"{source.base_url}{source.list_path}?bbsId={source.bbs_id}&mi={source.mi}"
 
 
 def list_sources() -> list[BoardSource]:
     return list(SOURCES.values())
 
 
-__all__ = ["SOURCES", "EDU_REGIONS", "adapter", "list_sources", "BoardSource", "EgovBoard"]
+__all__ = [
+    "SOURCES",
+    "EDU_REGIONS",
+    "adapter",
+    "list_sources",
+    "list_url_of",
+    "BoardSource",
+    "EgovBoard",
+    "OpenworksSource",
+    "JbeSource",
+]

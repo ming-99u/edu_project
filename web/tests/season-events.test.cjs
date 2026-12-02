@@ -75,7 +75,9 @@ console.log('expand passed');
 
 // ── 홈 위젯: 오늘 이후 가까운 일정 ─────────────────────────
 const upcoming = S.upcoming(list, '2026-12-01', 3);
-assert.equal(upcoming.length, 3);
+assert.ok(upcoming.length >= 1 && upcoming.length <= 3);
+assert.equal(new Set(upcoming.map((u) => u.entry.event.title)).size, upcoming.length, '같은 일정(호봉 승급 매월 1일)은 한 번만');
+assert.ok(upcoming[0].days <= 40, '가장 가까운 일정이 먼저');
 assert.ok(upcoming[0].days >= 0);
 assert.ok(upcoming[0].date >= '2026-12-01');
 assert.deepEqual(

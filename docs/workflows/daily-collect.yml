@@ -1,3 +1,4 @@
+# GitHub 웹에서 Actions 탭 → 이 파일을 그대로 붙여넣을 수 있도록 .github 쪽과 같은 내용을 둔다.
 name: 매일 수집 (교육청 게시판 → Supabase)
 
 # 매일 06:40 KST (21:40 UTC 전날) — 게시판은 하루 한두 번 새 글이 올라온다.
@@ -71,10 +72,27 @@ jobs:
             exit 0
           fi
           python -m edu_data export-pending --in data/programs.json --limit 60 --out data/pending_refine.json
-          python -m edu_data refine --in data/pending_refine.json --out data/refined.json
+          python -m edu_data refine --in data/pending_refine.json --out data/refined.json --db-rules
           python -m edu_data apply-refined --in data/refined.json
           # 수집 결과 자체도 DB 에 올린다 (가공 대기열에 안 걸린 새 글 포함)
           python -m edu_data apply-refined --in data/programs.json
+
+      # 교직원 후기·신청 팁 — 공개 블로그 글을 읽고 1인칭으로 다시 써서 공고·게시판에 붙인다.
+      # 키(NAVER_SEARCH_CLIENT_ID/SECRET)가 없으면 CLI 가 스스로 건너뛴다(수집·가공은 계속).
+      - name: 후기·팁 수집 (블로그 → 각색 → DB)
+        env:
+          PYTHONPATH: src
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NAVER_SEARCH_CLIENT_ID: ${{ secrets.NAVER_SEARCH_CLIENT_ID }}
+          NAVER_SEARCH_CLIENT_SECRET: ${{ secrets.NAVER_SEARCH_CLIENT_SECRET }}
+        run: |
+          python -m edu_data reviews --programs data/programs.json --limit 2 --out data/reviews.json
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::SUPABASE_SERVICE_ROLE_KEY 가 없어 후기 반영을 건너뜁니다."
+            exit 0
+          fi
+          python -m edu_data reviews-apply --in data/reviews.json || true
 
       - name: 스냅샷 보관
         uses: actions/upload-artifact@v4
@@ -83,4 +101,5 @@ jobs:
           path: |
             pipeline/data/programs.json
             pipeline/data/refined.json
+            pipeline/data/reviews.json
           retention-days: 14
