@@ -131,14 +131,15 @@ grant execute on function public.edu_upsert_calc_rule(jsonb) to service_role;
 
 -- ── 운영자 화면용: 지금 어떤 계산기 기준값이 적용돼 있는지 ─────────────
 create or replace function public.edu_calc_rule_stats()
-returns table (code text, year integer, verified boolean, status text, updated_at timestamptz)
+returns table (code text, year integer, verified boolean, rule_status text, updated_at timestamptz)
 language sql
+stable
 security definer
 set search_path = public
 as $$
-  select code, year, verified, status, updated_at
-    from public.edu_calc_rules
-   order by status, code
+  select r.code, r.year, r.verified, r.status, r.updated_at
+    from public.edu_calc_rules r
+   order by r.status, r.code
 $$;
 
 revoke all on function public.edu_calc_rule_stats() from public, anon, authenticated;
