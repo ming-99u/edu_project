@@ -104,4 +104,86 @@ assert.equal(W.formatWon(1000), '100만원');
 assert.equal(W.formatWon(12.5), '1만 2,500원');
 assert.equal(W.formatWon(0.5), '500원');
 
+// ── DB 기준값 덮어쓰기 (004_calc_rules.sql) ──────────────────
+// 지키려는 것
+//  1) 파이프라인이 지침에서 뽑은 값만 덮고, 안 뽑힌 칸은 코드 기본값을 그대로 쓴다
+//  2) 범위 밖 숫자·형식 오류는 버린다 (계산기가 조용히 틀린 값을 보여 주지 않게)
+//  3) 확인된 값으로 바뀌면 "확인 필요" 안내(note)를 지운다
+{
+  // 충북 공무원 지침(2026)에서 뽑은 값 — 코드 기본값(국가 기준 400점)을 덮는다
+  const chungbuk = W.WELFARE_OFFICES.find((o) => o.code === '충북');
+  assert.equal(chungbuk.verified, false, '기본값은 아직 참고값');
+  const merged = W.applyOfficeRules(W.WELFARE_OFFICES, [
+    {
+      code: '충북',
+      year: 2026,
+      verified: true,
+      payload: {
+        base: 1000,
+        seniority: { flatYears: 0, flat: 0, perYearAfter: 10, max: 300 },
+        family: { spouse: 100, ascendant: 50, child1: 50, child2: 100, child3plus: 200, maxDependents: 4 },
+        extra: { health: 200 },
+        verified: true,
+        year: 2026,
+        basis: { label: '2026년 공무원 맞춤형복지제도 운영계획', url: 'https://cutis.cbe.go.kr/x' },
+      },
+    },
+  ]);
+  assert.equal(merged.length, 17, '교육청 17개는 그대로');
+  assert.deepEqual(merged.map((o) => o.code), W.WELFARE_OFFICES.map((o) => o.code), '순서도 그대로');
+  const cb = merged.find((o) => o.code === '충북');
+  assert.equal(cb.base, 1000);
+  assert.deepEqual(cb.family, { spouse: 100, ascendant: 50, child1: 50, child2: 100, child3plus: 200, maxDependents: 4 });
+  assert.equal(cb.extra.health, 200);
+  assert.equal(cb.verified, true);
+  assert.equal(cb.note, undefined, '확인된 값이면 "확인하지 못했다" 안내를 지운다');
+  assert.equal(cb.basis.url, 'https://cutis.cbe.go.kr/x');
+  assert.equal(cb.year, 2026);
+
+  // 계산도 DB 값으로 — 충북 12년 근속은 국가 기준(120점)이 아니라 10점/년 × 12 = 120점, 기본 1,000
+  const calc = W.calcWelfare(
+    { office: '충북', serviceYears: 12, spouse: true, dependents: 0, children: 1, hireMonth: null, fixedTerm: false },
+    merged,
+  );
+  assert.equal(calc.base, 1000);
+  assert.equal(calc.seniority, 120);
+  assert.equal(calc.family, 100 + 50, '배우자 100 + 첫째 50');
+
+  // 교육청 하나만 덮었으니 나머지는 기본값 그대로
+  assert.deepEqual(merged.find((o) => o.code === '인천'), W.WELFARE_OFFICES.find((o) => o.code === '인천'));
+
+  // 일부 칸만 온 payload — 온 칸만 덮고 나머지는 기본값
+  const partial = W.applyOfficeRules(
+    W.WELFARE_OFFICES,
+    [{ code: '인천', payload: { base: 900 } }],
+  ).find((o) => o.code === '인천');
+  assert.equal(partial.base, 900);
+  assert.deepEqual(partial.family, W.NATIONAL_RULE.family, '안 온 칸은 기본값');
+  assert.equal(partial.verified, false, 'verified 를 주지 않으면 확인값이 아니다');
+
+  // 범위 밖·형식 오류는 버린다
+  const broken = W.applyOfficeRules(W.WELFARE_OFFICES, [
+    {
+      code: '부산',
+      payload: { base: 'abc', seniority: { perYearAfter: 0, max: 999999 }, family: { spouse: 99999, ascendant: -1 }, extra: { health: 'x' } },
+    },
+  ]).find((o) => o.code === '부산');
+  assert.equal(broken.base, W.NATIONAL_RULE.base, '숫자가 아니면 기본값');
+  assert.deepEqual(broken.seniority, W.NATIONAL_RULE.seniority, 'perYearAfter 0 은 규칙이 아니다');
+  assert.deepEqual(broken.family, W.NATIONAL_RULE.family, '범위 밖 가족 점수는 버린다');
+  assert.equal(broken.extra.health, undefined);
+
+  // jsonb 의 문자열 키({"1": 100})와 목록 밖 코드
+  const lowCareer = W.applyOfficeRules(W.WELFARE_OFFICES, [
+    { code: '대구', payload: { base: 800, extra: { lowCareer: { 1: 300, 2: '200', 9: 1 } } } },
+    { code: '없는지역', payload: { base: 1234 } },
+  ]);
+  const daegu = lowCareer.find((o) => o.code === '대구');
+  assert.deepEqual(daegu.extra.lowCareer, { 1: 300, 2: 200 });
+  assert.equal(lowCareer.length, 17, '모르는 코드는 조용히 무시');
+
+  // payload 가 없거나 객체가 아니면 기본값 그대로
+  assert.deepEqual(W.applyOfficeRules(W.WELFARE_OFFICES, [{ code: '서울', payload: null }]), W.WELFARE_OFFICES);
+}
+
 console.log('calc-welfare: ok');

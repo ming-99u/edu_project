@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import WelfareCalculator from "./WelfareCalculator";
+import { loadWelfareOffices } from "@/lib/calc-rules";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const TITLE = "교직원 맞춤형복지 점수 계산기 — 교육청 배정 기준으로 내 복지점수 계산";
@@ -14,8 +15,10 @@ export const metadata: Metadata = {
 };
 
 // 계산은 브라우저에서만 한다 — 이 페이지는 정적(ISR)이고 입력값이 서버에 남지 않는다.
+// 교육청 배정 기준은 매일 수집 파이프라인이 지침에서 뽑아 DB(edu_calc_rules)에 넣는다(lib/calc-rules.ts).
 export const revalidate = 300;
 
-export default function Page() {
-  return <WelfareCalculator />;
+export default async function Page() {
+  const offices = await loadWelfareOffices();
+  return <WelfareCalculator offices={offices} />;
 }

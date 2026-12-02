@@ -58,6 +58,37 @@ def write_rows(path: str | Path, rows: list[dict[str, Any]], *, queue: bool = Fa
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def pick_balanced(programs: Iterable[NormalizedProgram], limit: int, *, per_source: int = 1) -> list[NormalizedProgram]:
+    """최신순으로 limit 건을 고르되, 소스마다 최소 per_source 건은 남긴다.
+
+    왜: 모든 게시판을 한 줄로 세워 20건을 자르면, 신규로 붙인 게시판(서울·경남 등)은 그 게시판의
+    최신 글이 다른 게시판의 최근 글보다 오래됐다는 이유로 **통째로 0건**이 된다(지침 글은 몇 달에 1건).
+    그러면 그 교육청 자료가 사이트에 영영 안 들어온다.
+
+    순서: ① 소스별 최신 per_source 건을 먼저 예약 ② 남은 자리를 최신순으로 채움 ③ 최신순으로 정렬.
+    per_source=0 이면 예전처럼 순수 최신순.
+    """
+    ordered = sorted(programs, key=lambda p: (p.posted_at or "", p.views), reverse=True)
+    if not limit or limit <= 0 or per_source <= 0:
+        return ordered[:limit] if limit else ordered
+    reserved: list[NormalizedProgram] = []
+    seen: dict[str, int] = {}
+    for program in ordered:
+        if seen.get(program.source, 0) < per_source:
+            reserved.append(program)
+            seen[program.source] = seen.get(program.source, 0) + 1
+    chosen = reserved[:limit]
+    taken = {id(program) for program in chosen}
+    for program in ordered:
+        if len(chosen) >= limit:
+            break
+        if id(program) in taken:
+            continue
+        chosen.append(program)
+        taken.add(id(program))
+    return sorted(chosen, key=lambda p: (p.posted_at or "", p.views), reverse=True)
+
+
 def row_to_program(row: dict[str, Any]) -> NormalizedProgram:
     """스냅샷·DB 행 → NormalizedProgram (첨부 내려받기·해시 계산을 다시 쓰기 위해)."""
     return NormalizedProgram(
@@ -211,7 +242,7 @@ def merge_rows(snapshot: Iterable[dict[str, Any]], refined: Iterable[dict[str, A
 # ── 반영 ────────────────────────────────────────────────────
 def upsert_payload(row: dict[str, Any]) -> dict[str, Any]:
     """edu_upsert_program(payload) — DB 함수가 읽는 키만 담는다."""
-    return {
+    return normalize.deep_strip({
         "id": row.get("id") or "",
         "slug": row.get("slug") or slug_for(str(row.get("source") or ""), str(row.get("source_id") or "")),
         "source": row.get("source") or "",
@@ -248,14 +279,14 @@ def upsert_payload(row: dict[str, Any]) -> dict[str, Any]:
         "collected_at": row.get("collected_at") or "",
         "source_updated_at": row.get("source_updated_at") or "",
         "registered_at": row.get("registered_at") or "",
-    }
+    })
 
 
 def refined_payload(row: dict[str, Any]) -> dict[str, Any]:
     """edu_apply_refined(payload) — 해설 컬럼 + refined_at 갱신."""
     guide = dict(row.get("guide") or {})
     guide.setdefault("attachment_hash", row.get("attachment_hash") or "")
-    return {
+    return normalize.deep_strip({
         "id": row.get("id") or "",
         "content_hash": row.get("content_hash") or "",
         "attachment_hash": row.get("attachment_hash") or "",
@@ -265,7 +296,7 @@ def refined_payload(row: dict[str, Any]) -> dict[str, Any]:
         "documents": list(row.get("documents") or []),
         "pitfalls": list(row.get("pitfalls") or []),
         "guide": guide,
-    }
+    })
 
 
 def correction_payload(row: dict[str, Any], *, previous_guide: dict[str, Any] | None = None, include_guide: bool = True) -> dict[str, Any]:

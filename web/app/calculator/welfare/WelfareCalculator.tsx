@@ -25,7 +25,7 @@ import {
   calcWelfare,
   formatPoints,
   formatWon,
-  officeRule,
+  type WelfareOffice,
 } from "@/lib/calc-welfare";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `올해 ${i + 1}월 발령` }));
@@ -34,7 +34,7 @@ function digits(raw: string, max = 2): string {
   return raw.replace(/[^0-9]/g, "").slice(0, max);
 }
 
-export default function WelfareCalculator() {
+export default function WelfareCalculator({ offices = WELFARE_OFFICES }: { offices?: WelfareOffice[] }) {
   const [office, setOffice] = useState("서울");
   const [years, setYears] = useState("");
   const [spouse, setSpouse] = useState(false);
@@ -46,7 +46,7 @@ export default function WelfareCalculator() {
   const [healthCheckup, setHealthCheckup] = useState(false);
   const [optOut, setOptOut] = useState("");
 
-  const rule = officeRule(office);
+  const rule = offices.find((o) => o.code === office) ?? offices[0];
   const result = useMemo(
     () =>
       calcWelfare({
@@ -60,8 +60,8 @@ export default function WelfareCalculator() {
         contractMonths: contractMonths === "" ? undefined : Number(contractMonths),
         healthCheckup,
         insuranceOptOutPoints: optOut === "" ? 0 : Number(optOut),
-      }),
-    [office, years, spouse, dependents, children, hireMonth, fixedTerm, contractMonths, healthCheckup, optOut],
+      }, offices),
+    [offices, office, years, spouse, dependents, children, hireMonth, fixedTerm, contractMonths, healthCheckup, optOut],
   );
 
   const tracked = useRef(false);
@@ -92,7 +92,7 @@ export default function WelfareCalculator() {
               description={rule.verified ? "지침 원문에서 확인한 배정 기준이에요" : "이 교육청 배정 점수는 아직 확인하지 못했어요 — 국가 기준 참고값"}
               presentation="adaptive"
               width="100%"
-              options={WELFARE_OFFICES.map((o) => ({ value: o.code, label: `${o.office}${o.verified ? "" : " (참고)"}` }))}
+              options={offices.map((o) => ({ value: o.code, label: `${o.office}${o.verified ? "" : " (참고)"}` }))}
               value={office}
               onChange={(v) => v && setOffice(v)}
             />

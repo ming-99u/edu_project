@@ -13,7 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import html
 import re
-from typing import Iterable
+from typing import Any, Iterable
 
 CATEGORIES = ("맞춤형복지", "복무·휴가", "수당·급여", "연수·자격", "기간제·공무직", "제휴·생활")
 
@@ -54,6 +54,8 @@ CATEGORY_KEYWORDS: dict[str, tuple[tuple[str, int], ...]] = {
 PRIORITY = ("기간제·공무직", "맞춤형복지", "복무·휴가", "수당·급여", "연수·자격", "제휴·생활")
 
 _WS = re.compile(r"[\s\u00a0]+")
+# Postgres text 가 저장할 수 없는 제어문자 — 줄바꿈(\n)·탭(\t)만 남긴다
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _TAGS = re.compile(r"<[^>]+>")
 _DATE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
 _PERIOD = re.compile(
@@ -67,10 +69,33 @@ _DEADLINE = re.compile(
 )
 
 
+def strip_control(value: object) -> str:
+    """제어문자(\x00 등)를 지운 문자열 — Postgres text 가 받지 못하는 글자를 만든다.
+
+    HWP·PDF 첨부에서 \x00 이 섞여 오면 `edu_upsert_program` 이 HTTP 400
+    (`22P05 unsupported Unicode escape sequence — \\u0000 cannot be converted to text`)으로
+    실패하고 그 글만 조용히 빠진다(2026-12-02 jbe_budget:1030923 실측).
+    """
+    if value is None:
+        return ""
+    return _CONTROL.sub("", str(value))
+
+
+def deep_strip(value: Any) -> Any:
+    """dict·list 안까지 제어문자를 지운다 — DB payload 경계용(구조와 숫자는 그대로)."""
+    if isinstance(value, str):
+        return _CONTROL.sub("", value)
+    if isinstance(value, dict):
+        return {key: deep_strip(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [deep_strip(item) for item in value]
+    return value
+
+
 def clean(value: object) -> str:
     if value is None:
         return ""
-    return _WS.sub(" ", str(value)).strip()
+    return _WS.sub(" ", strip_control(value)).strip()
 
 
 def strip_tags(value: object) -> str:
