@@ -205,7 +205,11 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
     db = None if args.dry_run else Supabase.from_env()
     if db is None and not args.dry_run:
         raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다. --dry-run 으로 payload 만 확인할 수 있습니다.")
-    counts = pipeline.apply_refined(rows, db, dry_run=args.dry_run)
+    def _report_error(row_id: str, stage: str, error: Exception) -> None:
+        # 조용히 삼키면 왜 안 올라갔는지 알 수 없다 — 어느 글의 어느 단계에서 무엇이 났는지 남긴다
+        print(f"  ! 실패 {row_id or '(id 없음)'} · {stage}: {type(error).__name__}: {error}", file=sys.stderr)
+
+    counts = pipeline.apply_refined(rows, db, dry_run=args.dry_run, on_error=_report_error)
     print(" ".join(f"{key}={value}" for key, value in counts.items()))
     if counts.get("rejected"):
         # 공개하지 않은 글은 이유를 남긴다 — 조용히 사라지면 왜 안 올라갔는지 알 수 없다
