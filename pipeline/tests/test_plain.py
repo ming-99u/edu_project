@@ -1,0 +1,110 @@
+"""공문체 다듬기 · 2차 가공 규칙 스위치 · 첨부 빈 배열 가드."""
+
+from __future__ import annotations
+
+import unittest
+
+from edu_data import pipeline, plain, refine
+
+
+class PlainTest(unittest.TestCase):
+    def test_titles(self):
+        cases = {
+            "2026년 맞춤형복지제도 운영계획(안) 송부": "2026년 맞춤형복지제도 운영계획",
+            "교직원 맞춤형복지 단체보험 청구 안내에 관한 건": "교직원 맞춤형복지 단체보험 청구",
+            "2026년 교육공무직원 맞춤형복지 업무처리 지침 및 배정 업무 처리사항 안내": "2026년 교육공무직원 맞춤형복지 업무처리 지침 및 배정 업무 처리사항",
+            "노사정책과 자료실 알림": "노사정책과 자료실",
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(plain.plain_title(raw), expected)
+
+    def test_title_keeps_short(self):
+        self.assertEqual(plain.plain_title("안내"), "안내", "꼬리표를 떼면 너무 짧아지는 제목은 원문 그대로")
+
+    def test_sentences(self):
+        self.assertEqual(plain.plainify("1점은 1천원에 상당하는 것으로 봄"), "1점 = 1천원")
+        self.assertEqual(plain.plainify("제출서류를 갖추어 제출하여 주시기 바랍니다."), "제출서류를 갖추어 제출해 주세요.")
+        self.assertEqual(plain.plainify("금년도 예산 범위에서 지원한다."), "올해 예산 범위에서 지원한다.")
+        self.assertEqual(plain.plainify("귀 기관에서는 협조하여 주시기 바랍니다."), "소속 기관에서는 협조해 주세요.")
+        self.assertEqual(plain.plainify("차년도 계획"), "다음 연도 계획")
+
+    def test_labels(self):
+        self.assertEqual(plain.plainify("예시) 지원금액: 50,000,000원"), "지원금액: 50,000,000원")
+        self.assertEqual(plain.plainify("☞ 제출서류를 확인하세요"), "제출서류를 확인하세요")
+        self.assertEqual(plain.plainify("1. 신청서 제출"), "신청서 제출")
+
+    def test_empty(self):
+        self.assertEqual(plain.plainify(""), "")
+        self.assertEqual(plain.plain_title(None), "")
+
+
+class RulesTest(unittest.TestCase):
+    def test_defaults(self):
+        rules = refine.parse_rules(None)
+        self.assertEqual(rules.version, "default")
+        self.assertTrue(rules.plain_titles)
+        self.assertEqual(rules.pitfall_max, 4)
+
+    def test_body_switches(self):
+        body = "# 규칙\n\n- plain_titles: false\n- pitfall_max: 2\n- headline_max: 60\n- 모르는 줄: 아무거나"
+        rules = refine.parse_rules(body, version="7")
+        self.assertEqual(rules.version, "7")
+        self.assertFalse(rules.plain_titles)
+        self.assertEqual(rules.pitfall_max, 2)
+        self.assertEqual(rules.headline_max, 60)
+
+    def test_out_of_range_is_clamped(self):
+        rules = refine.parse_rules("- pitfall_max: 999\n- headline_max: 1")
+        self.assertEqual(rules.pitfall_max, 10)
+        self.assertEqual(rules.headline_max, 40)
+
+    def test_build_guide_applies_title_plain_and_rules_version(self):
+        program = {
+            "name": "2026년 맞춤형복지제도 운영계획(안) 송부",
+            "summary": "",
+            "attachment_text": "2026년 맞춤형복지제도 운영계획(안) 송부\n적용 대상: 교육감 소속 공무원\n복지점수 1점은 1천원에 상당하는 것으로 봄",
+            "attachments": [],
+        }
+        guide = refine.build_guide(program)
+        self.assertEqual(guide["headline"].split(" — ")[0], "2026년 맞춤형복지제도 운영계획")
+        self.assertEqual(guide["title_raw"], program["name"])
+        self.assertEqual(guide["rules_version"], "default")
+        self.assertEqual(guide["quick"]["amount"], "복지점수 1점 = 1천원")
+
+        guide2 = refine.build_guide(program, rules=refine.parse_rules("- plain_titles: false", version="custom"))
+        self.assertIn("송부", guide2["headline"])
+        self.assertEqual(guide2["rules_version"], "custom")
+
+
+class PayloadGuardTest(unittest.TestCase):
+    def test_empty_attachments_are_not_sent(self):
+        row = {"id": "a:1", "source": "a", "source_id": "1", "name": "제목", "attachments": [], "attachment_meta": []}
+        payload = pipeline.upsert_payload(row)
+        self.assertNotIn("attachments", payload, "빈 배열을 보내면 DB 의 기존 첨부를 덮어쓴다")
+        self.assertNotIn("attachment_meta", payload)
+
+    def test_attachments_are_sent_when_present(self):
+        row = {
+            "id": "a:1",
+            "source": "a",
+            "source_id": "1",
+            "name": "제목",
+            "attachments": [{"name": "x.hwpx", "url": "https://x/y.hwpx"}],
+            "attachment_meta": [{"name": "x.hwpx", "chars": 100}],
+        }
+        payload = pipeline.upsert_payload(row)
+        self.assertEqual(payload["attachments"][0]["name"], "x.hwpx")
+        self.assertEqual(payload["attachment_meta"][0]["chars"], 100)
+
+    def test_row_name_is_plain_but_hash_keeps_raw(self):
+        from edu_data.models import NormalizedProgram
+
+        program = NormalizedProgram(source="a", source_id="1", name="2026년 맞춤형복지제도 운영계획(안) 송부")
+        row = pipeline.program_to_row(program)
+        self.assertEqual(row["name"], "2026년 맞춤형복지제도 운영계획")
+        self.assertEqual(row["extra"]["title_raw"], program.name)
+        self.assertEqual(row["content_hash"], program.content_hash(), "content_hash 는 원문 제목 기준 그대로")
+
+
+if __name__ == "__main__":
+    unittest.main()

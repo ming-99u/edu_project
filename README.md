@@ -5,7 +5,7 @@
 상세 화면에서 원문·첨부 서식·요약(대상·기간·서류)을 함께 보여 줍니다.
 
 - 서비스 이름: **교원모아** (로고 심볼 `교`)
-- 도메인 기본값: `https://edu.mmiinngg.com` (`NEXT_PUBLIC_URL` 하나로 교체 — 추후 `edu.mmooaa.com`)
+- 도메인 기본값: `https://edu.mmooaa.com` (`NEXT_PUBLIC_URL` 하나로 교체)
 - 공식 교육청 사이트가 아닙니다. 자료의 출처는 각 교육청 원문입니다.
 
 ## 무엇이 들어 있나
@@ -18,8 +18,8 @@
 | 교육청 | `/region/[sido]` | 17개 시·도교육청 (전국 공통 자료는 지역을 골라도 함께) |
 | 자료 상세 | `/post/[slug]` | 요약·대상·기간·서류·문의, **실무 체크포인트**(결재선·단계·서류·NEIS 경로), 첨부 서식 다운로드 안내(`/post/[slug]/download`) |
 | 시즌 타임라인 | `/timeline` | 승급·정근수당·명절휴가비·청구 마감 — 근거가 확인된 공식 일정만 |
-| 계산기 | `/calculator` | 교직원 연가 일수(`/calculator/leave`) · 육아시간(`/calculator/childcare-time`) |
-| 실무 팁·공유 | `/community` | 실무 팁·공유 전체 공개, 건의·제보는 작성자·관리자만 |
+| 계산기 | `/calculator` | 연가 일수(`/calculator/leave`) · 육아시간(`/calculator/childcare-time`) · 맞춤형복지 점수(`/calculator/welfare`) |
+| 실무 팁·공유 | `/community` | 회원 실무 팁·공유(전체 공개) + 공고에 붙은 **현장 후기·신청 팁**, 건의·제보는 작성자·관리자만 |
 | 찜 | `/mypage` | 로그인 계정 또는 브라우저에 저장 |
 | 운영자 | `/admin`, `/admin/analytics` | 수집·가공 상태, 애드센스 수익 지표 |
 | 정책 | `/about` `/contact` `/terms` `/privacy` | `/about` 에는 수집·갱신 파이프라인 설명을 넣지 않는다 |
@@ -37,7 +37,11 @@ edu_project/
 ├── pipeline/            Python 수집·첨부 추출·2차 가공
 │   ├── src/edu_data/
 │   │   ├── sources/egov_board.py   전자정부 표준프레임워크 게시판 공통 어댑터
-│   │   ├── sources/__init__.py     실제 검증한 게시판 7곳 설정
+│   │   ├── sources/openworks.py    오픈웍스 게시판(경남·서울 부서 홈페이지)
+│   │   ├── sources/jbe.py          전북 자체 CMS(/board/list.jbe)
+│   │   ├── sources/__init__.py     실제 검증한 게시판 10곳 설정(전자정부 7 + 경남·서울·전북)
+│   │   ├── plain.py                공문체 → 교직원 말투(제목·요약)
+│   │   ├── reviews.py              블로그 후기 수집 → 1인칭 각색·검증
 │   │   ├── attachments.py          HWP5 / HWPX / HWPML / PDF 텍스트 추출
 │   │   ├── hwp5.py                 HWP5 레코드 파서 (표를 행 단위로)
 │   │   ├── enrich.py               첨부 내려받기 가드 + 추출
@@ -46,6 +50,7 @@ edu_project/
 │   ├── data/practice_seed.json     사람이 원문을 확인한 실무 절차 시드
 │   ├── sql/001_edu_schema.sql      Supabase 스키마 + RLS + RPC
 │   ├── sql/002_community.sql       게시판 테이블
+│   ├── sql/003_program_reviews.sql 현장 후기·신청 팁(공개 view + RPC)
 │   ├── tests/                      unittest 36개 (네트워크 없이)
 │   └── tools/verify_sources.py     실제 게시판 7곳 라이브 점검
 └── docs/
@@ -67,7 +72,8 @@ cd ../pipeline
 pip install pypdf olefile
 PYTHONPATH=src python -m unittest discover -s tests -v
 PYTHONPATH=src python -m edu_data sources          # 등록된 게시판 보기
-PYTHONPATH=src python tools/verify_sources.py      # 실제 200 OK·첨부 추출 점검
+PYTHONPATH=src python tools/verify_sources.py      # 실제 200 OK·첨부 추출 점검(10곳)
+PYTHONPATH=src python -m edu_data reviews --limit 2 --out data/reviews.json   # 후기·팁(네이버 키 필요)
 PYTHONPATH=src python -m edu_data collect --source cbe_welfare --pages 1 --limit 3 --attachments 1 --out data/programs.json
 ```
 
@@ -81,6 +87,7 @@ PYTHONPATH=src python -m edu_data collect --source cbe_welfare --pages 1 --limit
    → 2차: guide — 누가/얼마/언제/어디서, 확인 목록, 준비서류, 놓치기 쉬운 점, 서식,
            실무 절차(practice: 결재선·단계·근거 인용) — 첨부 전문의 ①②③·⇨ 주변(practice_text)에서 추출
    → Supabase edu_programs (edu_upsert_program / edu_apply_refined) — 복지모아와 같은 프로젝트, 테이블은 전부 `edu_` 접두사
+   → 블로그 후기(reviews.py): 검색 → 글 읽기 → 1인칭 각색 → edu_program_reviews (공개 view 로만 화면에)
    → web (목록·상세·사이트맵·llms.txt)
 ```
 

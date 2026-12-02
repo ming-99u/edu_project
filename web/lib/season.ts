@@ -72,9 +72,12 @@ export function whenLabel(entry: SeasonEntry): string {
 }
 
 /**
- * 오늘 이후 다가오는 날짜 있는 일정 — 홈 "이번 달 챙길 것" 위젯.
+ * 오늘 이후 다가오는 날짜 있는 일정 — 홈 "이번 주" 칸과 "이번 달 챙길 것" 위젯.
  * 이번 달에 남은 것이 없으면 다음 달 일정이 이어진다(연말에 빈 칸이 되지 않게).
  * 음력·연중 일정은 날짜가 없어 여기 넣지 않는다.
+ *
+ * 같은 일정이 여러 달에 걸쳐 있는 경우(호봉 정기승급은 매월 1일)는 **가장 가까운 한 번만** 남긴다.
+ * 2026-12-02 확인: 1월 1일·2월 1일·3월 1일이 홈 카드를 세 줄로 채워 실제 마감 공고가 가려졌다.
  */
 export function upcoming(
   events: SeasonEvent[],
@@ -84,17 +87,23 @@ export function upcoming(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return [];
   const [ty, tm, td] = today.split("-").map(Number);
   const base = Date.UTC(ty, tm - 1, td);
-  const items = events
+  const items: { entry: SeasonEntry; date: number; title: string }[] = [];
+  events
     .flatMap(expand)
     .filter((entry) => entry.month !== null && entry.day !== null)
-    .map((entry) => {
+    .forEach((entry) => {
       let date = Date.UTC(ty, (entry.month as number) - 1, entry.day as number);
       if (date < base) date = Date.UTC(ty + 1, (entry.month as number) - 1, entry.day as number);
-      return { entry, date };
-    })
-    .sort((a, b) => a.date - b.date)
-    .slice(0, limit);
-  return items.map(({ entry, date }) => ({
+      items.push({ entry, date, title: entry.event.title });
+    });
+  items.sort((a, b) => a.date - b.date);
+  const seen = new Set<string>();
+  const picked = items.filter(({ title }) => {
+    if (seen.has(title)) return false;
+    seen.add(title);
+    return true;
+  });
+  return picked.slice(0, limit).map(({ entry, date }) => ({
     entry,
     days: Math.round((date - base) / 864e5),
     date: new Date(date).toISOString().slice(0, 10),

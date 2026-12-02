@@ -22,7 +22,7 @@ export const revalidate = 300;
 
 /** 조건 없는 첫 목록 — 주소 조건은 브라우저가 붙은 뒤 HomeClient 가 읽어 다시 불러온다 */
 async function loadInitial(): Promise<HomeInitial | undefined> {
-  const [list, stats, week] = await Promise.all([
+  const [list, stats, latest] = await Promise.all([
     listPrograms({
       includeCommon: true,
       cat: null,
@@ -36,13 +36,30 @@ async function loadInitial(): Promise<HomeInitial | undefined> {
       return null;
     }),
     getProgramStats().catch(() => null),
-    listLatestAndClosing(7).then((w) => ({ fresh: w.freshTotal, closing: w.closingTotal })).catch(() => null),
+    listLatestAndClosing(7).catch(() => null),
   ]);
   if (!list) return undefined; // 실패하면 브라우저가 다시 시도한다
 
-  // 이번 달 챙길 것 — 근거가 확인된 일정만(1차 10건). 홈 위젯은 3개만 보여 주고 /timeline 으로 보낸다.
   const today = kstToday();
-  const month = upcoming(SEASON_EVENTS, today, 3).map(({ entry, days }) => ({
+  // "이번 주" 카드 — 마감이 가까운 공고 먼저, 그다음 새로 올라온 자료. 시즌 타임라인은 가장 가까운 1건만.
+  // (2026-12-02: 호봉 정기승급 1·2·3월이 카드를 다 채워 실제 마감 공고가 가려지던 문제)
+  const urgent = latest
+    ? [
+        ...latest.closing.slice(0, 3).map((r) => ({
+          kind: "closing" as const,
+          title: r.fields.사업명,
+          when: r.dday === 0 ? "오늘 마감" : `D-${r.dday}`,
+          href: `/post/${encodeURIComponent(r.fields.슬러그 || r.id)}`,
+        })),
+        ...latest.fresh.slice(0, 3).map((r) => ({
+          kind: "new" as const,
+          title: r.fields.사업명,
+          when: r.kind === "new" ? "새 자료" : "갱신",
+          href: `/post/${encodeURIComponent(r.fields.슬러그 || r.id)}`,
+        })),
+      ].slice(0, 3)
+    : [];
+  const season = upcoming(SEASON_EVENTS, today, 1).map(({ entry, days }) => ({
     title: entry.event.title,
     when: whenLabel(entry),
     dday: days === 0 ? "오늘" : `D-${days}`,
@@ -53,8 +70,8 @@ async function loadInitial(): Promise<HomeInitial | undefined> {
     records: list.records,
     next: list.offset,
     stats,
-    week,
-    month,
+    week: latest ? { fresh: latest.freshTotal, closing: latest.closingTotal, urgent } : null,
+    month: season,
   };
 }
 

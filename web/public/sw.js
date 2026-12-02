@@ -1,5 +1,5 @@
 /**
- * 복지모아 서비스워커 — 웹푸시 수신 전용
+ * 교원모아 서비스워커 — 웹푸시 수신 전용
  * 오프라인 캐싱은 하지 않는다. 정보가 최신인 것이 이 서비스의 핵심이라
  * 오래된 공고를 캐시에서 보여주는 쪽이 더 나쁘다.
  */
@@ -11,11 +11,11 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data.json();
   } catch {
-    payload = { title: "복지모아", body: event.data.text(), url: "/" };
+    payload = { title: "교원모아", body: event.data.text(), url: "/" };
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title || "복지모아", {
+    self.registration.showNotification(payload.title || "교원모아", {
       body: payload.body || "",
       icon: "/icon-192.png",
       badge: "/badge-72.png",

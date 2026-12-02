@@ -1,7 +1,7 @@
 import { categoryLabel } from "./constants";
 
 /** 사이트 기본 정보 — URL·이름을 한 곳에서 관리 */
-export const SITE_URL = (process.env.NEXT_PUBLIC_URL || "https://edu.mmiinngg.com").replace(/\/$/, "");
+export const SITE_URL = (process.env.NEXT_PUBLIC_URL || "https://edu.mmooaa.com").replace(/\/$/, "");
 export const SITE_NAME = "교원모아";
 export const SITE_DESCRIPTION =
   "전국 17개 시·도교육청의 교직원 복지·복무·수당·연수 정보를 한곳에 모아 쉽게 정리했어요.";

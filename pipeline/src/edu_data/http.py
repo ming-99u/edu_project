@@ -12,9 +12,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.cookiejar import CookieJar
 from typing import Any
 
-USER_AGENT = "edu-data/0.1 (+https://edu.mmiinngg.com)"
+USER_AGENT = "edu-data/0.1 (+https://edu.mmooaa.com)"
 REDACT_KEYS = ("crtfcKey", "serviceKey", "auth", "key")
 
 DEFAULT_HEADERS = {
@@ -22,6 +23,17 @@ DEFAULT_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
     "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
 }
+
+# 게시판 세션 쿠키를 한 프로세스 안에서 나눠 쓴다 — 전북 CMS는 목록·상세에서 받은 JSESSIONID 가 있어야
+# 첨부 다운로드 토큰이 살아 있다(2026-12-02 확인: 쿠키 없이 받으면 "다운로드 시간이 초과" HTML).
+# 쿠키는 메모리에만 있고 저장·전송(payload)되지 않는다.
+_COOKIES = CookieJar()
+_OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_COOKIES))
+
+
+def open_request(request: urllib.request.Request, *, timeout: float = 30):
+    """쿠키를 유지하는 opener — http·attachments 가 같은 세션을 쓰도록 여기 하나만 둔다."""
+    return _OPENER.open(request, timeout=timeout)
 
 
 class ApiError(RuntimeError):
@@ -55,7 +67,7 @@ def get_text(
     for attempt in range(retries + 1):
         request = urllib.request.Request(target, headers={**DEFAULT_HEADERS, **(headers or {})})
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with _OPENER.open(request, timeout=timeout) as response:
                 charset = response.headers.get_content_charset() or "utf-8"
                 return response.read().decode(charset, errors="replace")
         except urllib.error.HTTPError as error:
@@ -73,7 +85,7 @@ def head_status(url: str, *, timeout: float = 20) -> int:
     """살아 있는 소스인지 확인만 한다 — HEAD 가 막힌 곳은 GET 으로 한 글자만 받는다."""
     request = urllib.request.Request(url, headers=DEFAULT_HEADERS, method="HEAD")
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _OPENER.open(request, timeout=timeout) as response:
             return response.status
     except urllib.error.HTTPError as error:
         return error.code

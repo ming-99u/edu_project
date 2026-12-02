@@ -86,7 +86,7 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         run: npm run cf:deploy
         env:
-          NEXT_PUBLIC_URL: ${{ vars.NEXT_PUBLIC_URL || 'https://edu-project.bokji-alimi.workers.dev' }}
+          NEXT_PUBLIC_URL: ${{ vars.NEXT_PUBLIC_URL || 'https://edu.mmooaa.com' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_ADSENSE_ID: ${{ vars.NEXT_PUBLIC_ADSENSE_ID }}

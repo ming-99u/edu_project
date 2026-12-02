@@ -17,12 +17,14 @@
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import dataclass
 import json
 import re
 from pathlib import Path
 from typing import Any
 
 from . import quality
+from . import plain as plaintext
 
 GUIDE_VERSION = 1
 PRACTICE_VERSION = 1
@@ -300,10 +302,60 @@ def _forms(attachments: list[dict[str, str]]) -> list[dict[str, str]]:
     return out
 
 
-def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = None) -> dict[str, Any]:
+@dataclass(frozen=True)
+class RefineRules:
+    """운영자 규칙(edu_refine_rules.body)에서 코드가 읽는 스위치.
+
+    본문 전체는 AI 2차 가공의 지침이다. 코드는 `- 키: 값` 줄만 읽는다 — 모르는 줄은 무시한다.
+    """
+
+    version: str = "default"
+    plain_titles: bool = True
+    pitfall_max: int = 4
+    headline_max: int = 120
+
+
+_RULE_LINE = re.compile(r"^\s*[-*]\s*(?P<key>[a-z_]+)\s*[:=]\s*(?P<value>[^\n#]+)$", re.M)
+
+
+def parse_rules(body: str | None, *, version: str = "") -> RefineRules:
+    """규칙 본문 → 스위치. 없거나 이상하면 기본값."""
+    values: dict[str, str] = {}
+    for match in _RULE_LINE.finditer(body or ""):
+        values[match.group("key").strip()] = match.group("value").strip()
+    def _bool(key: str, default: bool) -> bool:
+        raw = values.get(key, "").lower()
+        if raw in ("false", "0", "no", "off", "아니오"):
+            return False
+        if raw in ("true", "1", "yes", "on", "예"):
+            return True
+        return default
+    def _int(key: str, default: int, low: int, high: int) -> int:
+        try:
+            return max(low, min(high, int(values[key])))
+        except (KeyError, ValueError):
+            return default
+    return RefineRules(
+        version=version or values.get("version") or "default",
+        plain_titles=_bool("plain_titles", True),
+        pitfall_max=_int("pitfall_max", 4, 1, MISTAKES_CAP),
+        headline_max=_int("headline_max", 120, 40, 200),
+    )
+
+
+MISTAKES_CAP = 10
+
+
+def build_guide(
+    program: dict[str, Any],
+    *,
+    generated_at: dt.datetime | None = None,
+    rules: "RefineRules | None" = None,
+) -> dict[str, Any]:
     """글 하나(dict) → 2차 가공 결과(guide). 순수 함수 — 네트워크·키 없이 돈다."""
     text = (program.get("attachment_text") or "").strip()
     body = "\n".join(filter(None, [str(program.get("summary") or ""), text]))
+    rules = rules or RefineRules()
     name = _clean(program.get("name"))
     org = _clean(program.get("provider") or program.get("agency") or "")
     url = _clean(program.get("url") or "")
@@ -313,17 +365,17 @@ def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = N
     period = _period(text) or _clean(program.get("deadline") or program.get("apply_end") or "")
     contact = _contact(text)
     documents = _documents(text)
-    mistakes = _mistakes(text)
+    mistakes = _mistakes(text)[: rules.pitfall_max]
     forms = _forms(list(program.get("attachments") or []))
     practice = build_practice(program)
 
     quick: dict[str, str] = {}
     if targets:
-        quick["who"] = targets[0][:100]
+        quick["who"] = plaintext.plainify(targets[0])[:100]
     if figure:
-        quick["amount"] = figure
+        quick["amount"] = plaintext.plainify(figure)
     if period:
-        quick["when"] = period
+        quick["when"] = plaintext.plainify(period)
     if org:
         quick["where"] = f"{org} 홈페이지"
 
@@ -337,9 +389,12 @@ def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = N
     if program.get("amount") and not figure:
         faq.append({"q": "얼마나 지원되나요?", "a": _clean(program.get("amount"))})
 
-    headline = name[:80]
+    # 제목·요약·핵심 값의 공문투를 걷어낸다 — "1점은 1천원에 상당하는 것으로 봄" 같은 문장이 화면에 남지 않게
+    plain_name = plaintext.plain_title(name) if rules.plain_titles else name
+    headline = plain_name[:80]
     if figure:
-        headline = f"{headline} — {figure[:60]}"
+        headline = f"{headline} — {plaintext.plainify(figure)[:60]}"
+    headline = headline[: rules.headline_max]
 
     summary_lines = [line for line in _lines(text) if 20 <= len(line) <= 160 and not line.startswith(("|", "["))][:3]
 
@@ -347,6 +402,8 @@ def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = N
         "version": GUIDE_VERSION,
         "generated_at": (generated_at or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="seconds"),
         "headline": headline,
+        "title_raw": name if name != plain_name else "",
+        "rules_version": rules.version,
         "quick": quick,
         "checklist": _checklist(targets),
         "checklistMode": "all" if _checklist(targets) else "all",
@@ -355,7 +412,7 @@ def build_guide(program: dict[str, Any], *, generated_at: dt.datetime | None = N
         "faq": faq,
         "forms": forms,
         "sources": ([{"label": f"{org} 원문" if org else "원문", "url": url}] if url.startswith("https://") else []),
-        "attachment_summary": " ".join(summary_lines)[:400],
+        "attachment_summary": plaintext.plain_summary(summary_lines, max_chars=400),
         "contact": contact,
         "target_raw": targets,
     }

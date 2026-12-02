@@ -1,7 +1,7 @@
 /**
  * Cloudflare 지표 — /admin 의 "Cloudflare" 칸. GraphQL Analytics API 를 읽기 전용 토큰으로 부른다.
  *
- *   CLOUDFLARE_ANALYTICS_TOKEN  Account Analytics Read + mmiinngg.com Zone Analytics Read (토큰 gov-project-analytics-read)
+ *   CLOUDFLARE_ANALYTICS_TOKEN  Account Analytics Read + mmooaa.com Zone Analytics Read (토큰 gov-project-analytics-read)
  *
  * Worker 별 요청·오류·CPU 시간(오늘)과 도메인 전체 요청(최근 7일)을 보여 준다.
  * 무료 플랜 한도(요청 10만 건/일, CPU 10ms/요청)와 견줘서 유료로 올릴 때를 판단하려는 것.

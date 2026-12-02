@@ -1,0 +1,207 @@
+"""전북특별자치도교육청 CMS 게시판 어댑터 (/board/list.jbe · /board/view.jbe).
+
+전북교육청은 전자정부 표준프레임워크도 오픈웍스도 아닌 자체 CMS(`*.jbe`)를 쓴다.
+
+    목록  /office/board/list.jbe?boardId=<게시판>&menuCd=<메뉴>
+    상세  /board/view.jbe?boardId=<게시판>&dataSid=<글번호>&paging=ok&...
+    첨부  /office/board/download.jbe?boardId=..&dataSid=..&fileSid=..&token=..
+
+화면 구조 (2026-12-02 실측: jbe.go.kr 재무과 부서자료실)
+    목록  <td class="title"><a href="/board/view.jbe?...dataSid=1211190" title="제목">제목</a></td>
+          <td data-cell-header="작성일 :">2026-11-11</td>
+    상세  <div class="bbs_view"><div class="bbs_vtop"><h4>제목</h4> ... <li><strong>작성일</strong> : 2026-11-11</li>
+          <div class="bbs_con">본문</div><p class="bbs_filedown"><a href="...download.jbe..." title="파일.hwpx">파일.hwpx (30 kb)</a>
+"""
+
+from __future__ import annotations
+
+import html as html_lib
+import re
+import urllib.parse
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from .. import http, normalize
+from ..models import NormalizedProgram
+from .common import make_program
+
+_TAG = re.compile(r"<[^>]+>")
+_DATE = re.compile(r"20\d{2}-\d{1,2}-\d{1,2}")
+_VIEW_LINK = re.compile(
+    r'<a\b[^>]*href="(?P<href>[^"]*view\.jbe\?[^"]*dataSid=(?P<sid>\d+)[^"]*)"[^>]*(?:title="(?P<title>[^"]*)")?[^>]*>(?P<body>.*?)</a>',
+    re.S | re.I,
+)
+_DOC_EXT = (".hwp", ".hwpx", ".hml", ".pdf", ".docx", ".xlsx", ".pptx", ".zip", ".alz")
+
+
+@dataclass(frozen=True)
+class JbeSource:
+    code: str
+    label: str
+    base_url: str
+    board_id: str
+    menu_cd: str
+    org: str
+    region: str
+    default_category: str = "맞춤형복지"
+    list_path: str = "/office/board/list.jbe"
+    notes: str = ""
+    title_keywords: tuple[str, ...] = ()
+
+
+@dataclass
+class JbeEntry:
+    ntt_sn: str
+    title: str
+    posted_at: str | None = None
+    author: str = ""
+    views: int = 0
+
+
+def _strip(value: str) -> str:
+    return normalize.clean(html_lib.unescape(_TAG.sub(" ", value or "")))
+
+
+def _abs(base: str, href: str) -> str:
+    href = html_lib.unescape(href.strip())
+    return urllib.parse.urljoin(base, href) if not href.startswith("//") else "https:" + href
+
+
+def parse_list(page: str, base_url: str) -> list[JbeEntry]:
+    entries: list[JbeEntry] = []
+    seen: set[str] = set()
+    for match in _VIEW_LINK.finditer(page):
+        sid = match.group("sid")
+        if sid in seen:
+            continue
+        title = _strip(match.group("title") or "")
+        if not title:
+            title = _strip(match.group("body")).split(" (")[0]
+        if not title:
+            continue
+        seen.add(sid)
+        row_start = page.rfind("<tr", 0, match.start())
+        row_end = page.find("</tr>", match.end())
+        row = page[row_start:row_end] if row_start >= 0 and row_end > row_start else ""
+        text = _strip(row)
+        date = _DATE.search(text)
+        views_cells = re.findall(r'<td\b[^>]*data-cell-header="조회\s*:?"[^>]*>(.*?)</td>', row, re.S)
+        views = int(_strip(views_cells[0]).replace(",", "")) if views_cells and re.fullmatch(r"[\d,]+", _strip(views_cells[0])) else 0
+        cells = re.findall(r'<td\b[^>]*data-cell-header="작성자\s*:?"[^>]*>(.*?)</td>', row, re.S)
+        author = _strip(cells[0]) if cells else ""
+        entries.append(
+            JbeEntry(
+                ntt_sn=sid,
+                title=title,
+                posted_at=date.group(0) if date else None,
+                author=author,
+                views=views,
+            )
+        )
+    return entries
+
+
+def parse_detail(page: str, base_url: str) -> dict[str, Any]:
+    title = ""
+    title_match = re.search(r'<div\b[^>]*class="[^"]*bbs_vtop[^"]*"[^>]*>\s*<h4[^>]*>(.*?)</h4>', page, re.S)
+    if title_match:
+        title = _strip(title_match.group(1))
+
+    body_text = ""
+    body_match = re.search(r'<div\b[^>]*class="[^"]*bbs_con[^"]*"[^>]*>(.*?)</div>\s*<p\b[^>]*class="[^"]*bbs_filedown', page, re.S)
+    if not body_match:
+        body_match = re.search(r'<div\b[^>]*class="[^"]*bbs_con[^"]*"[^>]*>(.*?)</div>', page, re.S)
+    if body_match:
+        body_text = normalize.html_to_text(body_match.group(1).replace("<br />", "\n").replace("<br>", "\n"))
+
+    attachments: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for match in re.finditer(r'<a\b[^>]*href="(?P<href>[^"]*download\.jbe[^"]*)"[^>]*title="(?P<name>[^"]*)"[^>]*>(.*?)</a>', page, re.S | re.I):
+        name = html_lib.unescape(match.group("name")).strip()
+        url = _abs(base_url, match.group("href"))
+        if not name.lower().endswith(_DOC_EXT) or not url.startswith("https://") or (name, url) in seen:
+            continue
+        seen.add((name, url))
+        attachments.append({"name": name, "url": url})
+    return {"title": title, "body_text": body_text, "attachments": attachments}
+
+
+class JbeBoard:
+    """전북 CMS 게시판 하나 — EgovBoard 와 같은 메서드(entries/detail/to_program/collect)."""
+
+    def __init__(self, source: JbeSource, *, timeout: float = 30):
+        self.source = source
+        self.timeout = timeout
+
+    def _query(self, **extra: Any) -> str:
+        params = {"boardId": self.source.board_id, "menuCd": self.source.menu_cd, **extra}
+        return urllib.parse.urlencode(params)
+
+    def list_url(self, page: int = 1) -> str:
+        return f"{urllib.parse.urljoin(self.source.base_url, self.source.list_path)}?{self._query()}"
+
+    def detail_url(self, ntt_sn: str) -> str:
+        return f"{urllib.parse.urljoin(self.source.base_url, '/board/view.jbe')}?{self._query(dataSid=ntt_sn, paging='ok')}"
+
+    def entries(self, page: int = 1) -> list[JbeEntry]:
+        page_html = http.get_text(self.list_url(page), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        return parse_list(page_html, self.source.base_url)
+
+    def detail(self, ntt_sn: str) -> dict[str, Any]:
+        page_html = http.get_text(self.detail_url(ntt_sn), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        return parse_detail(page_html, self.source.base_url)
+
+    def to_program(self, entry: JbeEntry, detail: dict[str, Any] | None = None) -> NormalizedProgram:
+        detail = detail or {}
+        return make_program(
+            source_code=self.source.code,
+            source_label=self.source.label,
+            source_id=entry.ntt_sn,
+            url=self.detail_url(entry.ntt_sn),
+            title=str(detail.get("title") or entry.title),
+            body_text=str(detail.get("body_text") or ""),
+            org=self.source.org,
+            region=self.source.region,
+            default_category=self.source.default_category,
+            posted_at=entry.posted_at,
+            views=entry.views,
+            author=entry.author,
+            attachments=list(detail.get("attachments") or []),
+        )
+
+    def collect(
+        self,
+        *,
+        pages: int = 1,
+        limit: int | None = None,
+        with_detail: bool = True,
+        progress: Callable[[NormalizedProgram, dict[str, Any]], None] | None = None,
+    ) -> list[NormalizedProgram]:
+        out: list[NormalizedProgram] = []
+        seen: set[str] = set()
+        for page in range(1, max(1, pages) + 1):
+            try:
+                entries = self.entries(page)
+            except Exception:  # noqa: BLE001
+                break
+            if not entries:
+                break
+            for entry in entries:
+                if entry.ntt_sn in seen:
+                    continue
+                if self.source.title_keywords and not any(word in entry.title for word in self.source.title_keywords):
+                    continue
+                seen.add(entry.ntt_sn)
+                detail: dict[str, Any] = {}
+                if with_detail:
+                    try:
+                        detail = self.detail(entry.ntt_sn)
+                    except Exception:  # noqa: BLE001
+                        detail = {}
+                program = self.to_program(entry, detail)
+                out.append(program)
+                if progress:
+                    progress(program, {"name": program.name, "chars": len(program.attachment_text)})
+                if limit and len(out) >= limit:
+                    return out
+        return out

@@ -24,6 +24,8 @@ import ProgramGuideSections, { GuideQuick } from "@/components/ProgramGuideSecti
 import PracticeCheckpoint from "@/components/PracticeCheckpoint";
 import TrackedLink from "@/components/TrackedLink";
 import CommunityProgramReviews from "@/components/CommunityProgramReviews";
+import FieldTips from "@/components/FieldTips";
+import { listProgramReviews } from "@/lib/reviews";
 import BookmarkButton from "@/components/BookmarkButton";
 import ShareButtons from "@/components/ShareButtons";
 import { deadlineDisplay } from "@/lib/deadline";
@@ -312,11 +314,14 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   // 페이지 캐시가 fetch TTL 쪽(5분)으로 깎인다. 상세 본문은 PUBLIC_REVALIDATE 로 센다 —
   // 배지 숫자가 최대 30분 낡는 것보다 상세 30분 캐시가 풀리는 쪽이 훨씬 비싸다.
   const programId = post.id;
-  const reviewTotal = programId
+  // 현장 후기·신청 팁 — 파이프라인이 공개 글을 읽고 다시 쓴 팁(pipeline/reviews.py → 003).
+  // 003 이전 DB 면 빈 배열이라 섹션이 뜨지 않는다.
+  const fieldTips = programId ? await listProgramReviews(programId).catch(() => []) : [];
+  const reviewTotal = (programId
     ? await countReviewsByProgram([programId], { revalidate: PUBLIC_REVALIDATE })
         .then((m) => m[programId] ?? 0)
         .catch(() => 0)
-    : 0;
+    : 0) + fieldTips.length;
   // 지역 표기 → 교육청 허브 링크
   const sidoKey = post.시도 ? normalizeSido(post.시도) : null; // 약칭 = URL 키 (lib/regions.ts)
   const regionHref = !sidoKey || sidoKey === "전국" ? null : `/region/${encodeURIComponent(sidoKey)}`;
@@ -588,6 +593,9 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
             {/* 세 번째 광고 — 해설(FAQ)을 다 읽은 자리. 예전에는 글 맨 끝(휴대폰에서 82% 지점)이라 거의 보이지 않았고,
                 두 번째 광고와 4,900px 떨어져 있었다. 개수는 그대로 3개, 신청 버튼과는 떨어져 있다 */}
             <AdGate surface="in-article" slot="post-bottom" className="ad-banner-wrap" />
+
+            {/* 현장 후기·신청 팁 — 공개 글을 읽고 다시 쓴 팁. 해설(실무 절차)을 읽은 자리에서 이어진다 */}
+            <FieldTips reviews={fieldTips} topic={post.카테고리} />
 
             {/* 회원이 직접 남긴 실무 팁 & 건의 — 공식 정보·해설을 읽은 자리에서 이어진다.
                 누구나 전문을 읽는다(2026-11-30). 쓰기만 로그인 회원. */}

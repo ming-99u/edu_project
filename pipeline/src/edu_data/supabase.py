@@ -18,7 +18,7 @@ from typing import Any
 
 from . import config
 
-USER_AGENT = "edu-data/0.1 (+https://edu.mmiinngg.com)"
+USER_AGENT = "edu-data/0.1 (+https://edu.mmooaa.com)"
 
 
 class SupabaseError(RuntimeError):
@@ -86,6 +86,15 @@ class Supabase:
         result = self._request("POST", "rpc/edu_apply_refined", {"payload": payload})
         return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
 
+    def upsert_review(self, payload: dict[str, Any]) -> str:
+        """후기·팁 1건 적재(003) — 'inserted' | 'updated' | 'unchanged'.
+
+        003_ програм_reviews.sql 을 실행하지 않은 DB 라면 RPC 가 없어 SupabaseError 가 난다.
+        호출부(cli reviews-apply)가 그 오류를 '건너뜀'으로 세고 안내한다.
+        """
+        result = self._request("POST", "rpc/edu_upsert_review", {"payload": payload})
+        return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+
     def log_run(self, row: dict[str, Any]) -> None:
         try:
             self._request("POST", "edu_collect_runs", row, prefer="return=minimal")
@@ -97,6 +106,24 @@ class Supabase:
         query = urllib.parse.urlencode({"select": "*", "limit": str(max(1, limit))})
         rows = self._request("GET", f"edu_refine_queue?{query}")
         return rows if isinstance(rows, list) else []
+
+    def refine_rules(self) -> dict[str, Any]:
+        """운영자가 `/admin/rules` 에서 고친 지금의 2차 가공 규칙(edu_refine_rules).
+
+        본문(body)은 AI 2차 가공의 지침이고, 코드는 그 안의 `- 키: 값` 줄만 읽어
+        제목 다듬기·함정 개수 같은 스위치로 쓴다(refine.parse_rules).
+        규칙이 없거나 표를 못 읽으면 빈 값 — 가공은 기본 규칙으로 돈다.
+        """
+        query = urllib.parse.urlencode(
+            {"select": "version,body,created_at", "is_current": "is.true", "limit": "1"}
+        )
+        try:
+            rows = self._request("GET", f"edu_refine_rules?{query}")
+        except SupabaseError:
+            return {}
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+            return rows[0]
+        return {}
 
     def program_guide(self, program_id: str) -> dict[str, Any]:
         """글 하나의 지금 해설·함정 — 공개된 글을 정정할 때 옛 절차를 지키려고 읽는다.

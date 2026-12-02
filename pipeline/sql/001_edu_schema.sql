@@ -268,9 +268,24 @@ begin
 
   if found then
     if coalesce(v_existing.content_hash, '') = v_hash and v_hash <> '' then
+      -- 본문이 같아도 첨부를 새로 읽었을 수 있다(예전엔 views·updated_at 만 갱신해 첨부가 영영 비었다).
       update public.edu_programs
          set views = greatest(coalesce(views, 0), coalesce((payload->>'views')::int, 0)),
-             updated_at = coalesce(nullif(payload->>'updated_at', ''), updated_at)
+             updated_at = coalesce(nullif(payload->>'updated_at', ''), updated_at),
+             attachments = case
+                             when jsonb_typeof(payload->'attachments') = 'array'
+                              and jsonb_array_length(payload->'attachments') > 0
+                             then payload->'attachments'
+                             else attachments
+                           end,
+             attachment_meta = case
+                             when jsonb_typeof(payload->'attachment_meta') = 'array'
+                              and jsonb_array_length(payload->'attachment_meta') > 0
+                             then payload->'attachment_meta'
+                             else attachment_meta
+                           end,
+             attachment_text = coalesce(nullif(payload->>'attachment_text', ''), attachment_text),
+             attachment_hash = coalesce(nullif(payload->>'attachment_hash', ''), attachment_hash)
        where id = v_id;
       return 'unchanged';
     end if;
@@ -298,9 +313,21 @@ begin
       author             = coalesce(nullif(payload->>'author', ''), author),
       posted_at          = coalesce(nullif(payload->>'posted_at', ''), posted_at),
       hashtags           = coalesce((select array_agg(value) from jsonb_array_elements_text(payload->'hashtags') as t(value)), hashtags),
-      attachments        = coalesce(payload->'attachments', attachments),
+      -- 빈 배열([])을 보낸 글은 "첨부 없음"이 아니라 "이번에 못 읽음"이다. 기존 첨부를 지우지 않는다.
+      -- (예전에는 coalesce 가 [] 를 그대로 받아, 첨부를 못 읽은 채 다시 올린 글의 첨부가 사라졌다 — 2026-12-02)
+      attachments        = case
+                             when jsonb_typeof(payload->'attachments') = 'array'
+                              and jsonb_array_length(payload->'attachments') > 0
+                             then payload->'attachments'
+                             else attachments
+                           end,
       attachment_text    = coalesce(nullif(payload->>'attachment_text', ''), attachment_text),
-      attachment_meta    = coalesce(payload->'attachment_meta', attachment_meta),
+      attachment_meta    = case
+                             when jsonb_typeof(payload->'attachment_meta') = 'array'
+                              and jsonb_array_length(payload->'attachment_meta') > 0
+                             then payload->'attachment_meta'
+                             else attachment_meta
+                           end,
       attachment_hash    = coalesce(nullif(payload->>'attachment_hash', ''), attachment_hash),
       content_hash       = coalesce(nullif(payload->>'content_hash', ''), content_hash),
       content_html       = coalesce(nullif(payload->>'content_html', ''), content_html),

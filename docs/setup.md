@@ -18,6 +18,8 @@
 
 1. `pipeline/sql/001_edu_schema.sql`
 2. `pipeline/sql/002_community.sql`
+3. `pipeline/sql/003_program_reviews.sql` — 현장 후기·신청 팁(공개 view + `edu_upsert_review`).
+   실행하지 않아도 사이트는 뜬다(그 칸이 빠질 뿐).
 
 만든 뒤 **Project Settings → API** 에서 세 값을 확인합니다.
 
@@ -64,7 +66,7 @@ PYTHONPATH=src python -m edu_data collect --source all --pages 1 --limit 20 --at
 `SUPABASE_URL`·`SUPABASE_SERVICE_KEY` 다(배포 워크플로가 `SUPABASE_SERVICE_ROLE_KEY` 를 이 이름으로 넘긴다):
 
 ```env
-NEXT_PUBLIC_URL=https://edu.mmiinngg.com
+NEXT_PUBLIC_URL=https://edu.mmooaa.com
 SUPABASE_URL=https://<project>.supabase.co
 SUPABASE_SERVICE_KEY=<service role key>
 AUTH_SECRET=<openssl rand -base64 32>

@@ -31,7 +31,7 @@
 
 | 이름 | 기본값 |
 |---|---|
-| `NEXT_PUBLIC_URL` | `https://edu-project.bokji-alimi.workers.dev` — 도메인을 붙이면 그 주소로 바꾼다 |
+| `NEXT_PUBLIC_URL` | `https://edu.mmooaa.com` — 도메인을 붙이면 그 주소로 바꾼다 |
 | `NEXT_PUBLIC_OPERATOR_NAME` | `교원모아` |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | 없음 |
 | `NEXT_PUBLIC_ADSENSE_ID`, `NEXT_PUBLIC_GA_ID`, 사이트 인증 값 | 없음 |
@@ -53,3 +53,40 @@ PYTHONPATH=src python -m edu_data collect --source all --pages 1 --limit 5 --att
 PYTHONPATH=src python -m edu_data refine --in data/programs.json --out data/refined.json --flat
 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... PYTHONPATH=src python -m edu_data apply-refined --in data/refined.json
 ```
+
+## 2026-12-02 적용 필요 — 현장 후기·팁 수집 단계
+
+GitHub 앱에 `workflows` 쓰기 권한이 없어 PR 에서 `.github/workflows/daily-collect.yml` 을 바꾸지 못했습니다.
+아래 두 가지를 GitHub 웹 편집(브랜치 `main`, 연필 아이콘)으로 넣어 주세요. (`docs/workflows/daily-collect.yml`
+에는 이미 반영된 사본이 있습니다 — 통째로 붙여넣어도 됩니다.)
+
+1) `refine` 명령에 `--db-rules` 추가 — 운영자 규칙(`edu_refine_rules`)의 스위치를 읽는다.
+
+```yaml
+          python -m edu_data refine --in data/pending_refine.json --out data/refined.json --db-rules
+```
+
+2) `스냅샷 보관` 단계 **앞**에 후기·팁 단계 추가 (키가 없으면 CLI 가 스스로 건너뜁니다).
+
+```yaml
+      - name: 후기·팁 수집 (블로그 → 각색 → DB)
+        env:
+          PYTHONPATH: src
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NAVER_SEARCH_CLIENT_ID: ${{ secrets.NAVER_SEARCH_CLIENT_ID }}
+          NAVER_SEARCH_CLIENT_SECRET: ${{ secrets.NAVER_SEARCH_CLIENT_SECRET }}
+        run: |
+          python -m edu_data reviews --programs data/programs.json --limit 2 --out data/reviews.json
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::SUPABASE_SERVICE_ROLE_KEY 가 없어 후기 반영을 건너뜁니다."
+            exit 0
+          fi
+          python -m edu_data reviews-apply --in data/reviews.json || true
+```
+
+3) 같은 파일의 `스냅샷 보관` 경로에 `pipeline/data/reviews.json` 한 줄 추가.
+
+`NAVER_SEARCH_CLIENT_ID` / `NAVER_SEARCH_CLIENT_SECRET` 은 **NAVER API HUB**(네이버클라우드 콘솔 →
+Application Services → NAVER API HUB → Application 등록)의 인증 정보입니다. 개발자센터 네이버 로그인 키로는
+호출되지 않습니다. 넣지 않아도 수집·가공은 그대로 돌고 후기 단계만 건너뜁니다.
