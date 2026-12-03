@@ -140,7 +140,8 @@ class Supabase:
         clean = [value for value in (ids or []) if value]
         if not clean:
             return 0
-        query = urllib.parse.urlencode({"id": f"in.({','.join(clean)})"})
+        # id=in.(a,b) — uuid 는 영문·숫자·하이픈뿐이라 그대로 넣는다(괄호는 인코딩하지 않는다)
+        query = "id=in.(" + ",".join(urllib.parse.quote(value, safe="") for value in clean) + ")"
         result = self._request(
             "PATCH",
             f"edu_program_reviews?{query}",
