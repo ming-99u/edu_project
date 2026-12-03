@@ -219,6 +219,19 @@ class BuildPracticeTest(unittest.TestCase):
         for value in targets:
             self.assertNotIn("자 1", value)
 
+    def test_target_label_without_space(self):
+        """붙여 쓴 라벨("□ 적용대상")도 '누가' 칸으로 읽는다 — 부산 학습휴가 지침(2026-12-04)."""
+        text = (
+            "Ⅲ | | 학습휴가 운영\n□ 적용대상\n◦ 부산광역시교육감 소속 지방공무원\n□ 기본방침\n◦ 업무에 지장이 없는 범위"
+        )
+        targets = refine._after(text, refine.TARGET_LABELS, max_items=1)
+        self.assertEqual(targets[0], "부산광역시교육감 소속 지방공무원")
+
+        lesson = (
+            "2026년 맞춤형복지제도 운영계획\n신청기한: 2026. 12. 15.\n지원대상\n▶ 공무원 및 사립학교 교직원"
+        )
+        self.assertIn("공무원", refine._after(lesson, refine.TARGET_LABELS, max_items=1)[0])
+
     def test_schedule_reason_survives_merge(self):
         """일정표로 판정한 절차는 옛 해설을 되살리지 않는다(퇴행 방지 규칙의 예외)."""
         old = {"practice": {"steps": [{"n": 1, "action": "9.18. 학교"}], "confidence": "high"}}
