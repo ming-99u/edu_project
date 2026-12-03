@@ -50,7 +50,7 @@ GET https://edu.mmooaa.com/calc-rules.json
 
 ## 검증
 - `pytest` 대신 `python -m unittest discover -s tests`: **157 passed** (새 테스트 12건 포함 — 게이트 8, 제주 파서 4).
-- `web` 쪽 `tsc`·`eslint`·`npm test`는 이 실행 환경에 Node가 없어 로컬 확인을 못 했습니다. **CI 결과로 확인**합니다.
+- `web` 쪽 `tsc`·`eslint`·`npm test`는 이 실행 환경에 Node가 없어 로컬 확인을 못 했고, GitHub Actions CI(`web`·`pipeline`) **둘 다 pass** 로 확인했습니다.
 
 ## 머지 후 할 일
 1. 다음 06:40 수집에서 제주 복무·휴가 지침이 들어오는지, `/category/leave`가 5건 이상이 되어 색인이 열리는지 확인(다음 배포 후).
