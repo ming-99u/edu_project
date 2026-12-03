@@ -156,8 +156,10 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     row["collected_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     row["source_updated_at"] = program.updated_at or program.posted_at
     row["registered_at"] = program.posted_at
-    row["application_start"] = program.apply_start
-    row["application_end"] = program.apply_end
+    # 컬럼명은 apply_start·apply_end 다(001_edu_schema.sql). 예전에는 application_* 로 실어 보내
+    # edu_apply_program RPC(payload->>'apply_end')가 빈 값을 받아, 모든 글의 신청기간이 null 이 됐다.
+    row["apply_start"] = program.apply_start
+    row["apply_end"] = program.apply_end
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))
