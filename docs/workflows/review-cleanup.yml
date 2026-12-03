@@ -1,0 +1,72 @@
+name: 후기·팁 점검·정리 (품질 게이트)
+
+# 게시된 후기·팁을 품질 게이트로 다시 보고, 잘못 붙은 팁을 내린다(지우지 않고 is_hidden=true).
+#   · action=audit — 읽기만 하고 문제 목록을 로그·artifact 로 남긴다
+#   · action=hide  — ids 에 적은 후기 id 를 내린다(쉼표 구분)
+#   · action=hide-failed — 점검에서 문제가 있는 행을 한꺼번에 내린다
+# 수동 실행 전용이다(스케줄 없음). 수집·가공은 daily-collect.yml 이 맡는다.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "audit | hide | hide-failed"
+        default: "audit"
+      ids:
+        description: "action=hide 일 때 내릴 후기 id (쉼표 구분)"
+        default: ""
+      reason:
+        description: "내린 이유 (로그에 남는다)"
+        default: ""
+
+concurrency:
+  group: edu-review-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 점검·정리
+        env:
+          PYTHONPATH: src
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ACTION: ${{ github.event.inputs.action }}
+          IDS: ${{ github.event.inputs.ids }}
+          REASON: ${{ github.event.inputs.reason }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::SUPABASE_SERVICE_ROLE_KEY 가 없어 후기를 읽을 수 없습니다."
+            exit 1
+          fi
+          case "$ACTION" in
+            hide)
+              python -m edu_data reviews-hide --ids "$IDS" --reason "$REASON"
+              ;;
+            hide-failed)
+              python -m edu_data reviews-audit --out data/review_audit.json --hide-failed
+              ;;
+            *)
+              python -m edu_data reviews-audit --out data/review_audit.json
+              ;;
+          esac
+
+      - name: 점검 결과 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edu-review-audit
+          path: pipeline/data/review_audit.json
+          if-no-files-found: ignore
+          retention-days: 14

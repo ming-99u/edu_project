@@ -325,6 +325,14 @@ def cmd_reviews(args: argparse.Namespace) -> int:
         print(f"  (공고 연결 없이 진행 — {args.programs} 가 없습니다)", flush=True)
     items: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
+    # 지금 DB 에 있는 후기 — 같은 원문 재사용·제목 중복을 막는 비교 대상(2026-12-04)
+    existing: list[dict[str, Any]] = []
+    try:
+        db = Supabase.from_env()
+        if db is not None:
+            existing = db.review_index()
+    except SupabaseError as error:
+        print(f"  (후기 중복 검사 생략 — {error})", file=sys.stderr)
     try:
         reviews._credentials()
     except reviews.ReviewError as error:
@@ -345,12 +353,21 @@ def cmd_reviews(args: argparse.Namespace) -> int:
         made = 0
         for candidate in found["candidates"]:
             tip = reviews.rewrite_tip(candidate["text"], topic, seed=candidate["url"])
-            problems = reviews.validate_tip(tip, source_text=candidate["text"])
+            # 2026-12-04 품질 게이트 — 원문·공고가 주제와 맞는지, 이미 올린 제목과 겁치지 않는지는
+            # DB 를 같이 봐야 알 수 있다(index.load()). DB 키가 없으면 규칙 검사만 통과시킨다.
+            problems = reviews.validate_tip(
+                tip,
+                source_text=candidate["text"],
+                program=program,
+                existing=existing,
+                source_title=str(candidate.get("title") or ""),
+            )
             if problems:
                 skipped.append({"url": candidate["url"], "reason": " · ".join(problems[:3])})
                 continue
             payload = reviews.build_review(topic=topic, item=candidate, text=candidate["text"], tip=tip, program=program)
             items.append(payload)
+            existing.append({key: payload.get(key) for key in ("source_key", "headline", "topic", "program_id")})
             made += 1
         print(f"  → 후보 {found['searched']}건 중 {made}건 각색", flush=True)
 
@@ -408,8 +425,14 @@ def cmd_reviews_apply(args: argparse.Namespace) -> int:
     db = None if args.dry_run else Supabase.from_env()
     if db is None and not args.dry_run:
         raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다. --dry-run 으로 모양만 확인할 수 있습니다.")
+    # 2026-12-04 품질 게이트 — 같은 원문 재사용·제목 중복은 DB 를 봐야 알 수 있다
+    existing = db.review_index() if db is not None else []
     for row in rows:
-        problems = reviews.validate_tip(row)
+        problems = reviews.validate_tip(
+            row,
+            existing=existing,
+            program={"name": row.get("program_name") or ""} if row.get("program_name") else None,
+        )
         if problems:
             counts["rejected"] += 1
             print(f"  · 제외 {str(row.get('headline') or '')[:30]} — {' · '.join(problems[:3])}")
@@ -427,10 +450,54 @@ def cmd_reviews_apply(args: argparse.Namespace) -> int:
             continue
         if result in counts:
             counts[result] += 1
+            existing.append({key: row.get(key) for key in ("source_key", "headline", "topic", "program_id")})
         else:
             counts["errors"] += 1
     print(" ".join(f"{key}={value}" for key, value in counts.items()))
     return 0 if counts["errors"] == 0 else 1
+
+
+def cmd_reviews_audit(args: argparse.Namespace) -> int:
+    """게시된 후기·팁을 품질 게이트로 다시 본다 — 내릴 것을 사람이 고르는 자리.
+
+    --hide-failed 를 주면 문제가 있는 행을 바로 내린다(지우지 않고 is_hidden=true).
+    기본은 읽기만 하고 JSON 으로 남긴다.
+    """
+    db = Supabase.from_env()
+    if db is None:
+        raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다.")
+    rows = db.reviews(limit=args.limit)
+    audited = reviews.audit_rows(rows)
+    failed = [row for row in audited if row.get("problems")]
+    print(f"후기 {len(audited)}건 중 문제 {len(failed)}건")
+    for row in audited:
+        mark = "!" if row.get("problems") else "·"
+        state = "hidden" if row.get("is_hidden") else "공개"
+        print(f"{mark} [{state}] {row.get('id')} | {row.get('topic')} | {str(row.get('headline') or '')[:40]}")
+        for problem in row.get("problems") or []:
+            print(f"    - {problem}")
+    if args.out:
+        _write(Path(args.out), {"version": 1, "count": len(audited), "failed": len(failed), "items": audited})
+        print(f"{args.out} 에 썼습니다")
+    if args.hide_failed and failed:
+        ids = [str(row.get("id")) for row in failed if not row.get("is_hidden") and row.get("id")]
+        hidden = db.hide_reviews(ids) if ids else 0
+        print(f"내림 {hidden}건 (대상 {len(ids)}건) — 사유: 품질 게이트 미달")
+    return 0
+
+
+def cmd_reviews_hide(args: argparse.Namespace) -> int:
+    """후기·팁을 내린다 — 행은 남기고 is_hidden=true 로 바꾼다(되돌릴 수 있다)."""
+    ids = [value.strip() for value in str(args.ids or "").split(",") if value.strip()]
+    if not ids:
+        print("! --ids 에 후기 id 를 쉼표로 주세요 (reviews-audit 로 확인)", file=sys.stderr)
+        return 2
+    db = Supabase.from_env()
+    if db is None:
+        raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다.")
+    hidden = db.hide_reviews(ids)
+    print(f"내림 {hidden}건 / 요청 {len(ids)}건 · 사유: {args.reason or '(미기재)'}")
+    return 0 if hidden else 1
 
 
 # ── 인자 ────────────────────────────────────────────────────
@@ -532,13 +599,24 @@ def build_parser() -> argparse.ArgumentParser:
     reviews_apply.add_argument("--in", dest="input", required=True)
     reviews_apply.add_argument("--dry-run", action="store_true")
     reviews_apply.set_defaults(func=cmd_reviews_apply)
+
+    reviews_audit = sub.add_parser("reviews-audit", help="게시된 후기·팁 품질 점검(내릴 것 찾기)")
+    reviews_audit.add_argument("--limit", type=int, default=2000)
+    reviews_audit.add_argument("--out", default="", help="점검 결과 JSON 경로")
+    reviews_audit.add_argument("--hide-failed", action="store_true", help="문제가 있는 행을 바로 내린다(is_hidden=true)")
+    reviews_audit.set_defaults(func=cmd_reviews_audit)
+
+    reviews_hide = sub.add_parser("reviews-hide", help="후기·팁 내리기(비공개, 행은 유지)")
+    reviews_hide.add_argument("--ids", default="", help="쉼표로 구분한 후기 id")
+    reviews_hide.add_argument("--reason", default="", help="내린 이유 — 로그에 남긴다")
+    reviews_hide.set_defaults(func=cmd_reviews_hide)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command in ("apply-refined", "reviews-apply", "calc-rules"):
+    if args.command in ("apply-refined", "reviews-apply", "calc-rules", "reviews-audit", "reviews-hide"):
         try:
             return args.func(args)
         except SupabaseError as error:

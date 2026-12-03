@@ -134,5 +134,88 @@ class CollectTest(unittest.TestCase):
             self.assertIn(needed, codes)
 
 
+class QualityGateTest(unittest.TestCase):
+    """2026-12-04 품질 게이트 — 주제 일치·원문 재사용·제목 중복·어미 사전."""
+
+    def test_relevant_needs_core_keyword(self):
+        # 건강가정사 글은 '복지'·'신청' 같은 넓은 낱말은 있어도 주제 핵심 낱말이 없다
+        text = "건강가정사 자격 취득방법과 학점은행제 준비 과정을 정리해 봤습니다. 복지 분야 취업을 준비하며 신청했습니다."
+        self.assertFalse(reviews.relevant(topic_of("fixed-term"), "건강가정사 자격 취득방법", text))
+        self.assertTrue(reviews.relevant(topic_of("fixed-term"), "기간제교원 복지", "기간제교원 맞춤형복지 신청 후기입니다."))
+
+    def test_unrelated_source_is_blocked(self):
+        topic = topic_of("fixed-term")
+        text = "건강가정사 자격 취득방법, 그리고 학점은행제 준비 과정까지 자세히 알아보겠습니다. 복지 분야 신청은 학점은행제로 준비했어요."
+        tip = {
+            "topic": topic.code,
+            "headline": "기간제교원 복지 — 신청할 때 챙긴 것",
+            "body": "기간제교원 복지 때문에 찾아본 것들 적어둠. 건강가정사 자격 취득방법을 알아봤음. 금액·기한은 공고문 재확인 권장.",
+        }
+        problems = reviews.validate_tip(tip, source_text=text, source_title="건강가정사 자격 취득방법")
+        self.assertTrue(any("주제와 무관한 원문" in p for p in problems), problems)
+
+    def test_topic_source_passes(self):
+        tip = {
+            "topic": "study-leave",
+            "headline": "학습휴가 — 신청할 때 챙긴 것",
+            "body": "학습휴가 때문에 찾아본 것들 적어둠. 결재를 올리고 이틀 만에 승인됐음. 서류는 학교 행정실에서 미리 챙겨 두면 편함. 금액·기한은 공고문 재확인 권장.",
+        }
+        problems = reviews.validate_tip(tip, source_text="학습휴가 신청 후기입니다. 결재 올리고 이틀 만에 승인받았어요.", source_title="학습휴가 써봤어요")
+        self.assertEqual(problems, [])
+
+    def test_endings_are_caught(self):
+        problems = reviews.ending_problems("학습휴가 — 서류부터 확인", "학습휴가는 연가 일수에서 차감되지 않어요. 눈치를 봐야 하는 현실이 지목됐음.")
+        self.assertTrue(any("않어요" in p for p in problems), problems)
+        self.assertTrue(any("기사체" in p for p in problems), problems)
+        self.assertEqual(reviews.ending_problems("학습휴가 — 신청", "학습휴가를 신청해서 다녀왔어요. 결재는 하루 만에 났어요."), [])
+
+    def test_headline_duplicate_is_blocked(self):
+        existing = [{"source_key": "aaa", "headline": "학습휴가 — 서류부터 확인", "topic": "study-leave", "program_id": "p:1"}]
+        row = {
+            "topic": "study-leave",
+            "source_key": "bbb",
+            "headline": "학습휴가 — 서류부터 확인",
+            "program_id": "p:2",
+            "body": "학습휴가를 신청하면서 준비서류를 먼저 챙겼어요. 결재는 행정실에서 처리해 주셨어요.",
+        }
+        problems = reviews.validate_tip(row, existing=existing)
+        self.assertTrue(any("제목이 이미 있음" in p for p in problems), problems)
+
+    def test_same_source_key_other_program_is_blocked(self):
+        existing = [{"source_key": "same-key", "headline": "학습휴가 — 서류부터 확인", "topic": "study-leave", "program_id": "p:1"}]
+        row = {
+            "topic": "study-leave",
+            "source_key": "same-key",
+            "headline": "학습휴가 — 절차 한 번에 정리",
+            "program_id": "p:2",
+            "body": "학습휴가를 신청하면서 준비서류를 먼저 챙겼어요. 결재는 행정실에서 처리해 주셨어요.",
+        }
+        problems = reviews.validate_tip(row, existing=existing)
+        self.assertTrue(any("재사용" in p for p in problems), problems)
+        # 같은 주제·같은 공고로 다시 쓰는 것은 갱신이라 막지 않는다
+        row["program_id"] = "p:1"
+        self.assertFalse(any("재사용" in p for p in reviews.validate_tip(row, existing=existing)))
+
+    def test_headlines_vary_by_seed(self):
+        topic = topic_of("study-leave")
+        text = (
+            "학습휴가를 처음 신청해 봤어요. 학교 행정실에 문의해서 서류를 먼저 챙겼고, "
+            "결재는 담당 선생님이 올려 주셨어요. 다녀와서 보니 학기 중보다 방학이 편했어요. "
+            "준비서류와 순서를 미리 알았으면 덜 헤맸을 것 같아요. 신청 전에 결재선도 확인하세요."
+        )
+        headlines = {reviews.rewrite_tip(text, topic, seed=f"s{i}")["headline"] for i in range(24)}
+        self.assertGreaterEqual(len(headlines), 3, headlines)
+
+    def test_audit_rows_flags_bad_ones(self):
+        rows = [
+            {"id": "1", "topic": "study-leave", "headline": "학습휴가 — 서류부터 확인", "body": "학습휴가는 연가에서 차감되지 않어요. 신청은 결재로 끝났어요.", "source_title": "학습휴가 후기"},
+            {"id": "2", "topic": "study-leave", "headline": "학습휴가 — 서류부터 확인", "body": "학습휴가를 신청해서 다녀왔어요. 결재는 하루 만에 났어요.", "source_title": "학습휴가 신청"},
+        ]
+        audited = reviews.audit_rows(rows)
+        self.assertTrue(any("않어요" in p for p in audited[0]["problems"]))
+        self.assertTrue(any("제목이 겹침" in p for p in audited[1]["problems"]))
+        self.assertFalse(audited[1]["problems"] and any("않어요" in p for p in audited[1]["problems"]))
+
+
 if __name__ == "__main__":
     unittest.main()

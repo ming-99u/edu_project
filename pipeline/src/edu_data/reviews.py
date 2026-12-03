@@ -59,6 +59,29 @@ BLOG_TRACE_RE = re.compile(
 EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF★☆♥♡]")
 
 
+# ── 어미 사전 (2026-12-04) ───────────────────────────────────
+# 왜 사전인가
+#  규칙으로 다시 쓴 글은 문장을 버리거나 끝만 바꾸는데, 원문에 이미 깨진 어미가 있으면 그대로 남는다.
+#  2026-12-04 라이브에 "차감되지 않어요" 처럼 오탈자가 붙은 팁이 그대로 게시됐다. 자주 나오는
+#  것만 표로 두고, 새 유형이 보이면 여기에 한 줄 더한다(테스트 test_endings_are_caught).
+BAD_ENDINGS: tuple[tuple[str, str], ...] = (
+    ("않어요", "않아요"),
+    ("않어서", "않아서"),
+    ("되요", "돼요"),
+    ("됬", "됐"),
+    ("됀", "된"),
+    ("했슴", "했음"),
+    ("습니당", "습니다"),
+    ("임다", "입니다"),
+    ("엇어요", "었어요"),
+    ("그랫", "그랬"),
+)
+# 기사·보도문을 그대로 옮긴 티 — 음슴체 끝에 붙으면 경험담이 아니라 전언이다
+NEWS_STYLE_RE = re.compile(
+    r"(?:지목|지적|밝혀|전해|강조|나타났|드러났|분석|발표|보도|평가|요구|촉구|언급|설명|예상|확인|결정|선정|추진|조성|마련|운영)됐음"
+)
+
+
 class ReviewError(RuntimeError):
     pass
 
@@ -298,9 +321,20 @@ def post_date(value: str) -> dt.date | None:
 
 
 def relevant(topic: ReviewTopic, title: str, text: str) -> bool:
-    """이 글이 주제 이야기인가 — 주제 낱말이 제목·본문에 하나라도 나와야 한다."""
+    """이 글이 주제 이야기인가 — 주제의 **핵심 낱말**이 제목·본문에 있어야 한다.
+
+    2026-12-04 이전에는 hints(복지·신청 같은 넓은 낱말) 하나만 걸려도 통과시켜,
+    '건강가정사 자격 취득방법' 글을 기간제교원 공고에 붙였다. 핵심 낱말(program_keywords)로
+    좁혀야 건강가정사 글(복지·신청이라는 낱말은 있음)처럼 결이 다른 글이 걸러진다.
+    """
     blob = f"{title}\n{text}"
-    return any(word in blob for word in topic.hints)
+    return any(word in blob for word in topic.program_keywords)
+
+
+def topic_hits(topic: ReviewTopic, title: str, text: str) -> list[str]:
+    """원문에 나온 주제 핵심 낱말 — 비어 있으면 주제와 무관한 글이다."""
+    blob = f"{title}\n{text}"
+    return [word for word in topic.program_keywords if word in blob]
 
 
 def classify(item: dict[str, Any], text: str, *, today: dt.date | None = None, topic: ReviewTopic | None = None) -> dict[str, Any]:
@@ -525,6 +559,23 @@ _HEADLINE_TEMPLATES = (
     "{label} — 신청할 때 챙긴 것",
     "{label} — 해보니 이렇더라",
     "{label} — 서류부터 확인",
+    "{label} — 절차 한 번에 정리",
+    "{label} — 준비서류와 순서",
+    "{label} — 처음 신청하는 사람에게",
+    "{label} — 신청 전에 알았으면",
+)
+
+# 본문에 이런 낱말이 있으면 제목도 그 이야기로 만든다 — 같은 주제 글끼리 제목이 겁치지 않게(2026-12-04)
+_HEADLINE_HINTS: tuple[tuple[str, str], ...] = (
+    ("결재", "{label} — 결재선부터 확인"),
+    ("서류", "{label} — 서류는 이렇게 챙겼어요"),
+    ("일수", "{label} — 일수 계산이 관건"),
+    ("거절", "{label} — 반려됐을 때 다시 낸 방법"),
+    ("반려", "{label} — 반려됐을 때 다시 낸 방법"),
+    ("문의", "{label} — 담당자에게 물어본 것"),
+    ("기한", "{label} — 기한 놓치지 않으려고"),
+    ("포인트", "{label} — 포인트 쓰는 순서"),
+    ("보험금", "{label} — 보험금 받기까지"),
 )
 
 
@@ -534,13 +585,96 @@ def _headline(topic: ReviewTopic, lines: list[str], digest: str = "") -> str:
     figure = re.search(r"\d[\d,]*\s*(?:만원|원|점|일|개월|주)", blob)
     if figure:
         return f"{topic.label} — {figure.group(0)} 이야기"[:60]
+    hinted = [(index, text) for index, (word, text) in enumerate(_HEADLINE_HINTS) if word in blob]
+    if hinted:
+        index, template = hinted[int(digest[6:8] or "0", 16) % len(hinted)]
+        return template.format(label=topic.label)[:60]
     index = int(digest[4:6] or "0", 16) % len(_HEADLINE_TEMPLATES) if digest else 0
     return _HEADLINE_TEMPLATES[index].format(label=topic.label)[:60]
 
 
 # ── 검증 ─────────────────────────────────────────────────────
-def validate_tip(payload: dict[str, Any], *, source_text: str = "") -> list[str]:
-    """공개해도 되는 팁인가 — 문제 목록을 돌려준다(비어 있으면 통과)."""
+def ending_problems(headline: str, body: str) -> list[str]:
+    """어미 사전 검사 — 오탈자·깨진 어미·기사체 전언을 찾아낸다."""
+    problems: list[str] = []
+    blob = f"{headline}\n{body}"
+    for wrong, right in BAD_ENDINGS:
+        if wrong in blob:
+            problems.append(f"어미 오류 '{wrong}' → '{right}'")
+    found = NEWS_STYLE_RE.search(blob)
+    if found:
+        problems.append(f"기사체 전언 '{found.group(0)}' — 직접 겪은 말투가 아님")
+    return problems
+
+
+def normalize_headline(text: str) -> str:
+    """제목 비교용 — 띄어쓰기·문장부호만 다른 같은 제목을 같은 것으로 본다."""
+    return re.sub(r"[\s—–\-·.,!?'\"()\[\]]+", "", text or "")
+
+
+def topic_problems(
+    topic: ReviewTopic,
+    *,
+    source_title: str = "",
+    source_text: str = "",
+    program: dict[str, Any] | None = None,
+) -> list[str]:
+    """① 원문·공고가 주제와 같은 이야기인가 — 핵심 낱말 교집합이 하나도 없으면 막는다.
+
+    확인할 수 있는 입력만 본다(source_text 가 없으면 공고만, 그것도 없으면 건너뜀).
+    """
+    problems: list[str] = []
+    if source_title or source_text:
+        if not topic_hits(topic, source_title, source_text):
+            problems.append(
+                f"주제와 무관한 원문 — '{topic.label}' 핵심 낱말({', '.join(topic.program_keywords)})이 원문에 없음"
+            )
+    if program and (program.get("attachment_text") or ""):
+        blob = f"{program.get('name') or ''}\n{program.get('attachment_text') or ''}"
+        if not any(word in blob for word in topic.program_keywords):
+            problems.append(f"주제와 무관한 공고 — '{topic.label}' 핵심 낱말이 공고명·첨부에 없음")
+    return problems
+
+
+def reuse_problems(payload: dict[str, Any], existing: Iterable[dict[str, Any]] | None) -> list[str]:
+    """② 같은 원문 재사용 금지·③ 제목 중복 금지 — 지금 DB 에 있는 행과 비교한다.
+
+    existing 은 `source_key, headline, topic, program_id` 를 담은 행들(Supabase.review_index).
+    같은 source_key 라도 같은 주제·같은 공고로 다시 쓰는 것은 갱신이라 막지 않는다.
+    """
+    problems: list[str] = []
+    if not existing:
+        return problems
+    key = str(payload.get("source_key") or "")
+    topic = str(payload.get("topic") or "")
+    program = str(payload.get("program_id") or "")
+    headline = normalize_headline(str(payload.get("headline") or ""))
+    for row in existing:
+        row_key = str(row.get("source_key") or "")
+        if key and row_key == key:
+            row_topic = str(row.get("topic") or "")
+            row_program = str(row.get("program_id") or "")
+            if (row_topic and topic and row_topic != topic) or row_program != program:
+                problems.append(f"같은 원문을 다른 주제·공고에 재사용(source_key {key})")
+            continue
+        if headline and normalize_headline(str(row.get("headline") or "")) == headline:
+            problems.append(f"제목이 이미 있음 — '{payload.get('headline')}'")
+    return problems
+
+
+def validate_tip(
+    payload: dict[str, Any],
+    *,
+    source_text: str = "",
+    program: dict[str, Any] | None = None,
+    existing: Iterable[dict[str, Any]] | None = None,
+    source_title: str = "",
+) -> list[str]:
+    """공개해도 되는 팁인가 — 문제 목록을 돌려준다(비어 있으면 통과).
+
+    2026-12-04 품질 게이트: 원문·공고와 주제가 맞는가(①), 같은 원문 재사용(②),
+    제목 중복(③), 어미 사전(④). 검사에 필요한 입력이 없으면 그 항만 건너뛴다.
+    """
     problems: list[str] = []
     body = str(payload.get("body") or "").strip()
     headline = str(payload.get("headline") or "").strip()
@@ -564,6 +698,25 @@ def validate_tip(payload: dict[str, Any], *, source_text: str = "") -> list[str]
         problems.append("1인칭·말투 표시가 없음")
     if re.search(r"(습니다|입니다)[.!]\s*(습니다|입니다)", body):
         problems.append("공문체 문장이 이어짐")
+    # ④ 어미 사전 — 오탈자·기사체 전언
+    problems.extend(ending_problems(headline, body))
+    # ① 원문·공고 ↔ 주제
+    topic = None
+    try:
+        topic = topic_of(str(payload.get("topic") or ""))
+    except KeyError:
+        topic = None
+    if topic:
+        problems.extend(
+            topic_problems(
+                topic,
+                source_title=source_title or str(payload.get("source_title") or ""),
+                source_text=source_text,
+                program=program,
+            )
+        )
+    # ②③ 원문 재사용·제목 중복
+    problems.extend(reuse_problems(payload, existing))
     if source_text:
         # 원문 문장을 그대로 옮기면 안 된다 — 40자 이상 같은 구간이 있으면 실패
         for sentence in re.split(r"(?<=[.!?])\s+|\n", body):
@@ -572,6 +725,34 @@ def validate_tip(payload: dict[str, Any], *, source_text: str = "") -> list[str]
                 problems.append("원문 문장을 그대로 옮김")
                 break
     return problems
+
+
+def audit_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """이미 게시된 팁을 같은 게이트로 다시 본다 — 새 게이트를 옛 행에 돌려 보는 자리다.
+
+    원문 본문(source_text)은 DB 에 없다(내보내지 않는 값). 그래서 여기서는 제목(source_title)·
+    공고명·어미·제목 중복만 본다 — 자동으로 다 내리지 않고 사람이 보고 고른다(CLI reviews-hide).
+    """
+    rows = [row for row in rows if isinstance(row, dict)]
+    groups: dict[str, list[str]] = {}
+    for row in rows:
+        groups.setdefault(normalize_headline(str(row.get("headline") or "")), []).append(str(row.get("id") or ""))
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        problems = ending_problems(str(row.get("headline") or ""), str(row.get("body") or ""))
+        key = normalize_headline(str(row.get("headline") or ""))
+        others = [other for other in groups.get(key, []) if other and other != str(row.get("id") or "")]
+        if others:
+            problems.append(f"제목이 겹침 — 같은 제목 {len(others) + 1}건")
+        try:
+            topic = topic_of(str(row.get("topic") or ""))
+        except KeyError:
+            topic = None
+        source_title = str(row.get("source_title") or "")
+        if topic and source_title and not topic_hits(topic, source_title, ""):
+            problems.append(f"원문 제목에 '{topic.label}' 핵심 낱말이 없음")
+        out.append({**row, "problems": problems})
+    return out
 
 
 def build_review(
