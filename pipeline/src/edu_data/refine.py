@@ -97,6 +97,12 @@ def _strip_bullet(line: str) -> str:
     return _BULLET.sub("", line).strip()
 
 
+# '누가' 칸을 찾는 라벨 — 띄어 쓴 표기와 붙여 쓴 표기를 모두 본다
+TARGET_LABELS = (
+    "적용 대상", "지원 대상", "신청 대상", "적용대상", "지원대상", "신청대상", "대상자", "대상",
+)
+
+
 def _after(text: str, labels: tuple[str, ...], *, max_items: int = 3, max_chars: int = 160) -> list[str]:
     """`적용 대상` 같은 라벨 뒤에 오는 항목 줄을 모은다 (라벨 줄 + 다음 불릿 줄들)."""
     lines = _lines(text)
@@ -371,7 +377,9 @@ def build_guide(
     org = _clean(program.get("provider") or program.get("agency") or "")
     url = _clean(program.get("url") or "")
 
-    targets = _after(body, ("적용 대상", "지원 대상", "신청 대상", "대상자", "대상"), max_items=4, max_chars=110)
+    # 라벨은 지침마다 띄어쓰기가 다르다 — "적용 대상"도 "적용대상"도 같은 라벨이다
+    # (부산 학습휴가·장기재직휴가 지침은 "□ 적용대상"으로 적혀 있어 '누가' 칸이 비었다, 2026-12-04)
+    targets = _after(body, TARGET_LABELS, max_items=4, max_chars=110)
     figure = _figure(text)
     period = _period(text) or _clean(program.get("deadline") or program.get("apply_end") or "")
     contact = _contact(text)
