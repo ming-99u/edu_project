@@ -30,7 +30,7 @@ async function loadInitial(): Promise<HomeInitial | undefined> {
       cat: null,
       q: "",
       region: null,
-      sort: "latest",
+      sort: "deadline",
       pageSize: HOME_PAGE_SIZE,
       offset: "0",
     }).catch((err) => {
@@ -68,7 +68,7 @@ async function loadInitial(): Promise<HomeInitial | undefined> {
   }));
 
   return {
-    key: homeFilterKey({ category: "전체", query: "", sort: "latest", region: "", offset: "0" }),
+    key: homeFilterKey({ category: "전체", query: "", sort: "deadline", region: "", offset: "0" }),
     records: list.records,
     next: list.offset,
     stats,

@@ -155,6 +155,9 @@ export default async function RootLayout({
                   <Heading level={3} className="eyebrow mb-3.5">카테고리</Heading>
                   <ul className="space-y-2">
                     <li>
+                      <AxLink href="/open" size="sm" color="secondary" weight="semibold">지금 볼 수 있는 자료 총정리</AxLink>
+                    </li>
+                    <li>
                       <AxLink href="/latest" size="sm" color="secondary" weight="semibold">새로 올라온 자료</AxLink>
                     </li>
                     <li>

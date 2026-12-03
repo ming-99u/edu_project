@@ -12,6 +12,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { listDetailRelated, listProgramChanges } from "@/lib/db";
+import { keywordsOf } from "@/lib/recommend";
 
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;
@@ -24,10 +25,19 @@ export async function GET(req: NextRequest) {
   const region = cut(p.get("region"));
   const district = cut(p.get("district"));
   const id = (p.get("id") ?? "").trim().slice(0, 64);
+  // 지금 글 제목 — 추천 점수의 핵심 키워드. 길이만 잘라 넘긴다(해석은 lib/recommend.ts).
+  const title = (p.get("title") ?? "").trim().slice(0, 120);
 
   try {
     const [lists, changes] = await Promise.all([
-      listDetailRelated({ slug: slug.slice(0, 200), category, region, district, limit: 4 }),
+      listDetailRelated({
+        slug: slug.slice(0, 200),
+        category,
+        region,
+        district,
+        keywords: title ? keywordsOf(title) : [],
+        limit: 4,
+      }),
       id ? listProgramChanges(id, 5) : Promise.resolve([]),
     ]);
     return NextResponse.json(

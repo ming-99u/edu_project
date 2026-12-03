@@ -18,10 +18,40 @@ export function deadlineEnd(applicationEnd?: string | null, deadlineText?: strin
   return `${last[1]}-${last[2].padStart(2, "0")}-${last[3].padStart(2, "0")}`;
 }
 
+/** 오늘 날짜(한국 시간) — YYYY-MM-DD. 서버(UTC 러너 포함)와 브라우저가 같은 날을 보게 한다 */
+export function kstToday(now: Date = new Date()): string {
+  return new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+}
+
+/**
+ * 신청이 끝난 자료인가 — 종료일(apply_end)이 있으면 그 값, 없으면 마감 문구의 마지막 날짜로 본다.
+ * 날짜를 못 읽는 상시·기간 미상은 "끝나지 않았다"로 본다(화면에서 빼지 않는다).
+ *
+ * 2026-12-03: status='expired' 만 믿지 않고 목록·검색·추천·사이트맵이 **날짜로도 한 번 더** 거르는 기준이다.
+ * (수집이 마감을 하루 늦게 반영해도 지난 공고가 목록에 새지 않게 — 이중 방어)
+ */
+export function isPastEnd(
+  applicationEnd?: string | null,
+  deadlineText?: string | null,
+  now: Date = new Date(),
+): boolean {
+  const end = deadlineEnd(applicationEnd, deadlineText);
+  return end !== null && daysUntil(end, now) < 0;
+}
+
+/**
+ * DB 조회용 "아직 볼 수 있는 자료" 조건 (PostgREST `.or()` 문자열).
+ * 종료일이 비어 있는 자료(상시·기간 미상)는 남기고, 종료일이 오늘보다 앞선 자료만 뺀다.
+ * 화면 단에서 isPastEnd 로 한 번 더 거르므로, 여기서는 넉넉히 남겨도 된다.
+ */
+export function openEndFilter(today: string = kstToday()): string {
+  return `apply_end.is.null,apply_end.gte.${today}`;
+}
+
 /** 오늘(한국 시간) 기준 남은 날짜. 오늘 마감이면 0, 지났으면 음수 */
 export function daysUntil(end: string, now: Date = new Date()): number {
-  const kstToday = new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
-  const a = Date.UTC(+kstToday.slice(0, 4), +kstToday.slice(5, 7) - 1, +kstToday.slice(8, 10));
+  const today = kstToday(now);
+  const a = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
   const b = Date.UTC(+end.slice(0, 4), +end.slice(5, 7) - 1, +end.slice(8, 10));
   return Math.round((b - a) / 864e5);
 }

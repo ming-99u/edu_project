@@ -28,7 +28,7 @@ export default async function Page() {
   const offices = await loadWelfareOffices();
   // 계산기 아래 "내 교육청 자료"의 첫 목록 — 기본 교육청(서울) 기준. 교육청을 바꾸면 브라우저가
   // /api/calc/related 로 그 교육청 자료를 받아 바꾼다(계산기 화면은 ISR 그대로).
-  const initialRelated = await listCalcRelatedPrograms({ office: "서울", categories: ["맞춤형복지"], limit: 5 }).catch(() => []);
+  const initialRelated = await listCalcRelatedPrograms({ office: "서울", categories: ["맞춤형복지"], limit: 3 }).catch(() => []);
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       <script

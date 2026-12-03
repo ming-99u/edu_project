@@ -12,7 +12,7 @@ import AdGate from "@/components/AdGate";
 import BackButton from "@/components/BackButton";
 import { countReviewsByProgram } from "@/lib/community";
 import { PUBLIC_REVALIDATE } from "@/lib/supabase";
-import DetailPrograms, { DetailChanges } from "@/components/DetailRelated";
+import DetailPrograms, { DetailChanges, ExpiredNearby } from "@/components/DetailRelated";
 import { findPostBySlug, findProgramForDetail, isExpired, listSitemapPrograms } from "@/lib/db";
 import { normalizeSido } from "@/lib/regions";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
@@ -417,6 +417,16 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 }
               />
             )}
+            {/* 마감 안내 바로 밑 — 지금 볼 수 있는 비슷한 자료 3건 (상세 하단과 같은 점수식) */}
+            {post.마감 && (
+              <ExpiredNearby
+                slug={post.슬러그}
+                category={post.카테고리}
+                region={post.시도}
+                district={post.시군구}
+                title={post.제목}
+              />
+            )}
             <header id="post-header"><Card elevation="low" padding={6}>
               <div className="flex flex-wrap items-center gap-2 mb-3">
                 {dday && (
@@ -609,6 +619,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               region={post.시도}
               district={post.시군구}
               programId={post.id}
+              title={post.제목}
             />
 
             {primaryHref && (
@@ -648,6 +659,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               categoryHref={catPage ? `/category/${catPage.slug}` : post.카테고리 ? `/?cat=${encodeURIComponent(post.카테고리)}&all=1` : null}
               categoryLabel={post.카테고리 ? categoryLabel(post.카테고리) : undefined}
               programId={post.id}
+              title={post.제목}
               color={color}
             />
             {/* 휴대폰 하단 고정 신청 바는 2026-11-30에 걷었다 — 화면 아래를 계속 덮고 있어

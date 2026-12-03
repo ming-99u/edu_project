@@ -70,7 +70,7 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
   const region = explicitRegion ? normalizeSido(params.get("region") || "") || "" : defaultRegion;
   const category = params.get("cat") || "전체";
   const query = params.get("q") || "";
-  const sort = params.get("sort") || "latest";
+  const sort = params.get("sort") || "deadline";
   const offset = String(Math.max(0, parseInt(params.get("offset") || "0", 10) || 0));
 
   useEffect(() => { setSearch(query); }, [query]);
@@ -189,6 +189,7 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
           </ul>
         )}
         <Link href="/latest" className="week-link"><span>이번 주 목록 </span>보기</Link>
+        <Link href="/open" className="week-open">지금 볼 수 있는 자료 전체 →</Link>
         {initial?.month && initial.month.length > 0 && (
           <div className="mt-4 border-t border-[var(--border)] pt-3">
             <Link href="/timeline" className="text-[13px] font-semibold text-[var(--accent-dark)] underline-offset-2 hover:underline">
@@ -225,7 +226,7 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
         </aside>
         <div className="results-panel">
           <TabList value={category} onChange={v => update({ cat: v === "전체" ? "" : v })} hasDivider>{ALL_CATEGORIES.map(c => <Tab key={c.name} value={c.name} label={categoryLabel(c.name)} />)}</TabList>
-          <div ref={resultsRef} className="results-toolbar" style={{ scrollMarginTop: 80 }}><div><strong>{regionName}</strong><span>{query ? `‘${query}’ 검색 결과` : `자료${!region && stats ? ` ${categoryTotal}건` : ""}`}</span>{region && !query && <small>{regionCounts ? `교육청 자료 ${regionCounts[region] ?? 0}건 먼저, 전국 공통 ${nationwideCount}건 포함` : "교육청 자료 먼저, 전국 공통 포함"}</small>}</div><Selector label="정렬 방식" isLabelHidden variant="ghost" size="sm" presentation="adaptive" options={[{ value: "latest", label: "최신 등록순" }, { value: "deadline", label: "마감 임박순" }, { value: "name", label: "이름순" }]} value={sort} onChange={v => v && update({ sort: v })} /></div>
+          <div ref={resultsRef} className="results-toolbar" style={{ scrollMarginTop: 80 }}><div><strong>{regionName}</strong><span>{query ? `‘${query}’ 검색 결과` : `자료${!region && stats ? ` ${categoryTotal}건` : ""}`}</span>{region && !query && <small>{regionCounts ? `교육청 자료 ${regionCounts[region] ?? 0}건 먼저, 전국 공통 ${nationwideCount}건 포함` : "교육청 자료 먼저, 전국 공통 포함"}</small>}</div><Selector label="정렬 방식" isLabelHidden variant="ghost" size="sm" presentation="adaptive" options={[{ value: "deadline", label: "마감임박순" }, { value: "latest", label: "최신순" }, { value: "views", label: "인기순(조회순)" }]} value={sort} onChange={v => v && update({ sort: v })} /></div>
           <div aria-live="polite" aria-busy={loading}>
             {loading ? <div className="program-grid">{/* 한 쪽과 같은 수만큼 자리만 잡아 둔다 — 페이지를 넘기거나 뒤로 올 때 화면이 위로 튄다 */}{Array.from({ length: HOME_PAGE_SIZE }, (_, i) => <div className="program-skeleton" key={i}><i/><i/><i/><i/></div>)}</div> : error ? <Banner status="error" title="잠시 연결이 어려워요" description={error} endContent={<Button label="다시 불러오기" variant="secondary" className="shrink-0" onClick={() => setRetry(v => v + 1)} />} /> : records.length ? <div className="program-grid">{records.map((r, i) => <Fragment key={r.id}><ProgramCard data={r}/>{i === 3 && records.length > 4 && <div className="col-span-full"><AdGate surface="grid" slot="list-feed" className="ad-banner-wrap ad-infeed"/></div>}</Fragment>)}</div> : <Card padding={8}><EmptyState headingLevel={3} title="조건에 맞는 자료가 아직 없어요" description={query ? `‘${query}’ 관련 자료는 아직 없어요. 다른 낱말로 찾아보세요.` : "검색어를 바꾸거나 교육청·분야를 넓혀보세요."} actions={<div className="flex flex-wrap justify-center gap-2"><Button label="전체 자료 보기" variant="secondary" onClick={() => update({ region: "", all: "1", cat: "", q: "" })} /></div>} /></Card>}
           </div>

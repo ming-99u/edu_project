@@ -43,6 +43,8 @@ export async function GET() {
   const staticPages: Entry[] = [
     { url: SITE_URL, priority: "1.0", changefreq: "daily", lastmod: today },
     { url: `${SITE_URL}/latest`, priority: "0.7", changefreq: "daily", lastmod: today },
+    // 지금 볼 수 있는 자료 모음 — 검색 유입을 한 번에 넓게 받는 허브 (2026-12-03)
+    { url: `${SITE_URL}/open`, priority: "0.9", changefreq: "daily", lastmod: today },
     // 시즌 타임라인·계산기 — 근거가 확인된 일정·법령 표로 만든 화면 (2026-11-30 추가)
     { url: `${SITE_URL}/timeline`, priority: "0.6", changefreq: "monthly", lastmod: today },
     { url: `${SITE_URL}/calculator`, priority: "0.7", changefreq: "monthly", lastmod: today },
