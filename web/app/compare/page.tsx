@@ -25,7 +25,8 @@ export const metadata: Metadata = {
   openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/compare`, siteName: SITE_NAME, locale: "ko_KR" },
 };
 
-export const revalidate = 86400;
+// 배포 때 만든 HTML 을 그대로 보낸다 — 시간 갱신(ISR) 없음(docs/isr-cache.md).
+export const revalidate = false;
 
 export default function CompareIndexPage() {
   return (

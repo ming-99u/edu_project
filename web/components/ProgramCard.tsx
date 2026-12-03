@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import Link from "next/link";
 import CategoryIcon from "./CategoryIcon";
 import BookmarkButton from "./BookmarkButton";
+import ReviewBadge from "./ReviewBadge";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
 import { deadlineDisplay, untilSuffix } from "@/lib/deadline";
 import { plainText } from "@/lib/site";
@@ -99,10 +100,9 @@ export default function ProgramCard({ data }: ProgramCardProps) {
           </span>
         )}
         <span className="ml-auto flex min-w-0 items-center justify-end gap-1.5">
-          {/* 실무 팁이 쌓인 자료만 — "여기서 막힌 사람이 있다" 는 신호가 상세로 들어갈 이유가 된다 */}
-          {reviewCount > 0 && (
-            <Badge variant="info" label={`실무 팁 ${reviewCount}`} />
-          )}
+          {/* 실무 팁이 쌓인 자료만 — "여기서 막힌 사람이 있다" 는 신호가 상세로 들어갈 이유가 된다.
+              숫자는 배포 때 HTML 에 박히므로, 마운트 뒤 ReviewBadge 가 최신 후기 수로 덮어쓴다. */}
+          <ReviewBadge programId={data.id} count={reviewCount} label="실무 팁" />
           <span className="min-w-0 truncate text-right">{deadline}</span>
         </span>
       </div>
