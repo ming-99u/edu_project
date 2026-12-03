@@ -118,11 +118,12 @@ class ProgramMapTest(unittest.TestCase):
         for source in SOURCES.values():
             self.assertNotIn(source.code, codes)
             codes.add(source.code)
-            # CMS 가 다르면 목록 주소도 다르다 — 전자정부/오픈웍스/전북 CMS 중 하나
+            # CMS 가 다르면 목록 주소도 다르다 — 전자정부/오픈웍스/전북 CMS/제주 CMS 중 하나
             self.assertTrue(
                 source.list_path.endswith("selectNttList.do")
                 or source.list_path.endswith("BD_selectBbsList.do")
-                or source.list_path.endswith("list.jbe"),
+                or source.list_path.endswith("list.jbe")
+                or source.list_path.endswith("list.jje"),
                 source.list_path,
             )
             self.assertIn(source.region, {"전국", "서울", "경기", "인천", "부산", "대구", "광주", "대전",
@@ -132,6 +133,8 @@ class ProgramMapTest(unittest.TestCase):
         self.assertIn("gne_biz", codes)
         self.assertIn("sen_welfare", codes)
         self.assertIn("jbe_budget", codes)
+        # 2026-12-04 추가 — 제주 총무과 자료실(복무·휴가 지침 5건)
+        self.assertIn("jje_hr", codes)
 
 
 if __name__ == "__main__":

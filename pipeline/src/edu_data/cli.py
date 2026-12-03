@@ -90,7 +90,14 @@ def cmd_collect(args: argparse.Namespace) -> int:
     # (예전에는 수집 직후 앞쪽 12건에서 첨부를 받은 뒤 정렬·절단해서, 버려질 글에 첨부 비용을 쓰고
     #  실제로 저장되는 글은 본문 없이 남았다 — 2026-12-01 실측 6/20건)
     # 소스마다 최소 --per-source 건은 남긴다 — 신규 게시판이 최신순 컷에서 0건이 되지 않게.
-    programs = pipeline.pick_balanced(programs, args.limit, per_source=args.per_source)
+    # 지침처럼 몇 달에 1건씩만 올라오는 게시판은 소스 정의의 min_per_run 으로 자리를 더 잡는다
+    # (예: 제주 총무과 자료실은 복무·휴가 지침이 공지 4건뿐이라 한 번에 모아야 목록이 5건을 넘는다).
+    guarantees = {
+        code: int(getattr(SOURCES.get(code), "min_per_run", 0) or args.per_source)
+        for code in codes
+        if code in SOURCES
+    }
+    programs = pipeline.pick_balanced(programs, args.limit, per_source=args.per_source, per_source_map=guarantees)
 
     if args.attachments:
         stats = enrich.enrich(

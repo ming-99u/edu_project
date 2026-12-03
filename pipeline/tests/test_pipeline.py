@@ -129,6 +129,13 @@ class BalanceTest(unittest.TestCase):
         programs = [program(source="a", source_id="1", posted_at="2026-01-01"), program(source="b", source_id="2", posted_at="2026-05-05")]
         self.assertEqual([p.source for p in pipeline.pick_balanced(programs, 0)], ["b", "a"])
 
+    def test_per_source_map_reserves_more_for_thin_board(self):
+        """제주 총무과처럼 몇 달에 1건씩 올라오는 게시판은 자리를 더 예약한다."""
+        programs = [program(source="a", source_id=str(i), posted_at=f"2026-12-0{i + 1}") for i in range(4)]
+        programs += [program(source="jje_hr", source_id=f"j{i}", posted_at=f"2025-0{i + 1}-01") for i in range(3)]
+        picked = pipeline.pick_balanced(programs, 5, per_source=1, per_source_map={"jje_hr": 3})
+        self.assertEqual(sum(1 for p in picked if p.source == "jje_hr"), 3)
+
 
 class PayloadTest(unittest.TestCase):
     def test_upsert_payload_has_db_keys(self):

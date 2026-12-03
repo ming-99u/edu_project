@@ -22,6 +22,8 @@ export interface CalcRelatedItem {
   category: string | null;
   region: string | null;
   summary: string | null;
+  /** office = 고른 교육청 자료 · national = 전국 공통 · other = 다른 교육청 참고 */
+  origin?: "office" | "national" | "other";
 }
 
 const KIND_CATEGORY_LINK: Record<string, { href: string; label: string }> = {
@@ -83,6 +85,29 @@ export default function CalcRelatedPrograms({
 
   const categoryLink = KIND_CATEGORY_LINK[kind] ?? KIND_CATEGORY_LINK.welfare;
 
+  /**
+   * "부산교육청의 운영지침" 처럼 고정해 쓰지 않는다 — 목록에 다른 교육청·전국 자료가 섞이면
+   *  그 사실을 함께 밝힌다(2026-12-04 라이브: 부산을 골라도 전북·경기·충북 자료가 부산 자료로 보였다).
+   */
+  const officeCount = items.filter((item) => item.origin === "office").length;
+  const otherCount = items.length - officeCount;
+  const officeName = shownOffice ? `${shownOffice}교육청` : "전국";
+  const intro =
+    items.length === 0
+      ? `${officeName}의 운영지침·안내 자료를 찾고 있어요.`
+      : otherCount === 0
+        ? `${officeName}의 운영지침·안내 자료예요. 계산 결과를 원문으로 확인해 보세요.`
+        : officeCount === 0
+          ? `${officeName} 자료는 아직 없어서, 다른 교육청·전국 참고 자료 ${otherCount}건을 보여 드려요.`
+          : `${officeName} 자료 ${officeCount}건과 다른 교육청·전국 참고 자료 ${otherCount}건이에요. 원문 확인에 함께 쓰세요.`;
+
+  const originLabel = (item: CalcRelatedItem): string | null => {
+    if (item.origin === "office") return shownOffice ? `${shownOffice} 자료` : "내 교육청 자료";
+    if (item.origin === "national") return "전국 공통";
+    if (item.origin === "other") return "다른 교육청 참고";
+    return null; // 예전 응답(origin 없음) — 배지 없이 지역명만
+  };
+
   return (
     <Card elevation="low" padding={5}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -103,9 +128,7 @@ export default function CalcRelatedPrograms({
           </label>
         )}
       </div>
-      <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-subtle)]">
-        {shownOffice ? `${shownOffice}교육청` : "전국"}의 운영지침·안내 자료예요. 계산 결과를 원문으로 확인해 보세요.
-      </p>
+      <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-subtle)]">{intro}</p>
 
       {items.length === 0 ? (
         <p className="mt-3 text-sm text-[var(--text-muted)]">
@@ -122,7 +145,7 @@ export default function CalcRelatedPrograms({
                 {item.name}
               </Link>
               <p className="mt-0.5 text-[12.5px] text-[var(--text-subtle)]">
-                {[item.region, item.category].filter(Boolean).join(" · ")}
+                {[originLabel(item), item.region, item.category].filter(Boolean).join(" · ")}
               </p>
             </li>
           ))}
