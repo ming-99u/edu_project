@@ -138,6 +138,21 @@ class PayloadTest(unittest.TestCase):
             self.assertIn(key, payload)
         self.assertEqual(payload["region"], "충북")
 
+    def test_upsert_payload_carries_apply_period(self):
+        """신청기간은 DB 컬럼명(apply_start·apply_end)으로 실려야 한다.
+
+        예전에는 row 에 application_start·application_end 로 넣어, edu_apply_program RPC 의
+        payload->>'apply_end' 가 늘 빈 값이었다 — 모든 글의 신청기간이 null 로 저장됐다.
+        """
+        row = pipeline.program_to_row(
+            program(apply_start="2026-11-01", apply_end="2026-11-20")
+        )
+        payload = pipeline.upsert_payload(row)
+        self.assertEqual(payload["apply_start"], "2026-11-01")
+        self.assertEqual(payload["apply_end"], "2026-11-20")
+        self.assertNotIn("application_end", payload)
+        self.assertNotIn("application_start", payload)
+
     def test_refined_payload_carries_guide_hash(self):
         row = pipeline.program_to_row(program())
         refined = pipeline.refine_items([row])[0]

@@ -16,7 +16,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from edu_data import enrich, refine
+from edu_data import enrich, pipeline, refine
 
 TABLE = """[2026년 공무원 맞춤형복지제도 운영계획.hwpx]
 가. 기본복지점수: 1,000점 일률 배정
@@ -186,6 +186,48 @@ class BuildPracticeTest(unittest.TestCase):
         practice = refine.build_practice({"practice_text": text}, seed={"items": []})
         self.assertEqual(practice.get("steps") or [], [])
         self.assertEqual(practice["confidence"], "none")
+
+    def test_schedule_table_is_not_steps(self):
+        """날짜·부서만 있는 시행 일정표는 절차가 아니다.
+
+        2026-12-03 경남 「2027년 교육공무직원 전보시행 계획」에서 일정표가 단계로 올라가
+        화면에 "1. 채용전 … 8월~9월 노사협력과 / 4. 9.18. 학교" 가 *이 순서로 하세요* 로 보였다.
+        """
+        schedule = (
+            "근거: 「경상남도교육청 교육공무직원 전보 등 관리 규정」 "
+            "추진 일정 ⇩ 채용전, 관외 전보 우선 기회 제공 8월~ 9월 노사협력과 "
+            "⇩ 9월 직종 본청 사업부서 → 노사협력과 채용 수요 지역인원 제출 "
+            "⇩ 9.17. 노사협력과 2027년 교육공무직원 전보 시행계획 확정 및 알림 "
+            "⇩ 9.18. 학교 ⇩ 10.20. 노사협력과 관외 전보 확정 알림 "
+            "⇩ 12.14.~12.21. 학교 ⇩ 2027.1월 교육지원청 관내 인사 교류 결과 발표"
+        )
+        practice = refine.build_practice({"practice_text": schedule}, seed={"items": []})
+        self.assertEqual(practice.get("steps") or [], [], "일정표는 단계가 아니다")
+        self.assertEqual(practice["confidence"], "none")
+        # 규칙이 "절차 없음"을 확인한 경우라 다음 단계가 옛 절차를 되살리면 안 된다
+        self.assertEqual(practice.get("reason"), "schedule")
+
+    def test_table_of_contents_tail_is_not_a_target(self):
+        """목차 줄("2. 적용 대상자 1")에서 라벨 일부가 걸리면 "자 1" 이 '누가' 칸에 남는다."""
+        text = (
+            "목 차\n1. 적용 기간 1\n2. 적용 대상자 1\n3. 적용 배제자 및 별도 기준 적용자 2\n"
+            "2. 적용 대상자\n□ 다음의 조건에 모두 해당하는 경우에 한하여 맞춤형복지 적용\n"
+            "① 교육공무직원(공무원이 아닌 근로자) ※대체직 포함\n② 2026. 1. 1. 기준일 현재 계속근로기간 1년 이상"
+        )
+        targets = refine._after(text, ("적용 대상", "지원 대상", "신청 대상", "대상자", "대상"), max_items=4)
+        self.assertEqual(targets[0], "교육공무직원(공무원이 아닌 근로자) ※대체직 포함")
+        for value in targets:
+            self.assertNotIn("자 1", value)
+
+    def test_schedule_reason_survives_merge(self):
+        """일정표로 판정한 절차는 옛 해설을 되살리지 않는다(퇴행 방지 규칙의 예외)."""
+        old = {"practice": {"steps": [{"n": 1, "action": "9.18. 학교"}], "confidence": "high"}}
+        new = {"practice": {"steps": [], "confidence": "none", "reason": "schedule"}}
+        merged = pipeline.merge_guide(old, new)
+        self.assertEqual(merged["practice"].get("steps"), [])
+        # 이유 없이 절차가 빈 경우(첨부를 2,500자만 저장해 다시 뽑았을 때)는 옛 절차를 남긴다
+        keep = pipeline.merge_guide(old, {"practice": {"steps": [], "confidence": "none"}})
+        self.assertEqual(len(keep["practice"]["steps"]), 1)
 
     def test_guide_carries_practice(self):
         guide = refine.build_guide(

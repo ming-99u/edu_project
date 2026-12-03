@@ -156,8 +156,10 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     row["collected_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     row["source_updated_at"] = program.updated_at or program.posted_at
     row["registered_at"] = program.posted_at
-    row["application_start"] = program.apply_start
-    row["application_end"] = program.apply_end
+    # 컬럼명은 apply_start·apply_end 다(001_edu_schema.sql). 예전에는 application_* 로 실어 보내
+    # edu_apply_program RPC(payload->>'apply_end')가 빈 값을 받아, 모든 글의 신청기간이 null 이 됐다.
+    row["apply_start"] = program.apply_start
+    row["apply_end"] = program.apply_end
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))
@@ -345,7 +347,9 @@ def merge_guide(previous: dict[str, Any] | None, fresh: dict[str, Any] | None) -
     merged = {**old, **new}
     merged["mistakes"] = list(new.get("mistakes") or [])
     if not has_practice(new) and has_practice(old):
-        merged["practice"] = old["practice"]
+        # 다만 "일정표라서 절차가 아니다" 처럼 규칙이 확인한 경우는 되살리지 않는다
+        if not (new.get("practice") or {}).get("reason"):
+            merged["practice"] = old["practice"]
     return merged
 
 

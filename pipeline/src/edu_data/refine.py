@@ -31,6 +31,8 @@ PRACTICE_VERSION = 1
 
 _SPACES = re.compile(r"[ \t\u00a0]+")
 _PAGE_NO = re.compile(r"^(?:-\s*\d+\s*-|\d+\s*/\s*\d+|page\s*\d+|\d{1,3})$", re.I)
+# 목차 줄의 꼬리 쪽번호 — "적용 대상자 1" 에서 라벨 "적용 대상" 뒤에 남는 "자 1" 같은 조각
+_TOC_TAIL = re.compile(r"^\D{0,4}\s*\d{1,3}$")
 _BULLET = re.compile(r"^(?:[○◦❍•·∙▶▷❏☞◇◆□■◈※*\-–—✔✓‣ㅁ]|[①-⑳]|[가-하][.)]|\d{1,2}[.)])\s*")
 _DATE = re.compile(r"20\d{2}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}")
 _PLACEHOLDER = {
@@ -101,6 +103,8 @@ def _after(text: str, labels: tuple[str, ...], *, max_items: int = 3, max_chars:
     picked: list[str] = []
     for index, line in enumerate(lines):
         plain = _strip_bullet(line)
+        bullets: list[str] = []
+        numbers: list[str] = []
         if not any(plain.startswith(label) or f"{label}:" in plain for label in labels):
             continue
         # 같은 줄에 값이 있으면 그 값부터
@@ -110,19 +114,26 @@ def _after(text: str, labels: tuple[str, ...], *, max_items: int = 3, max_chars:
                 break
             if plain.startswith(label):
                 rest = plain[len(label):].strip(" :：-")
-                if rest:
+                # 목차 줄("2. 적용 대상자 1")에서 라벨 일부만 걸리면 "자 1" 이 값으로 남는다 — 쪽번호 꼬리는 버린다
+                if rest and not _TOC_TAIL.match(rest) and len(rest) > 2:
                     picked.append(rest)
                 break
         for follower in lines[index + 1 : index + 1 + max_items * 2]:
             # 불릿(❍○•-※)으로 이어진 항목만 같은 목록으로 본다. "5. 적용 제외" 같은
             # 다음 절 제목에서 멈춰야 제외 대상을 "대상"으로 잘못 넣지 않는다.
-            if not re.match(r"^[○◦❍•·∙▶▷❏☞◇◆□■◈※*\-–—✔✓‣]\s*", follower):
+            # ①~⑳ 로 적은 대상 목록도 같은 목록으로 본다(서울 지침: 대상자를 ①②③ 으로 적는다).
+            numbered_line = bool(_NUMBERED.match(follower))
+            if not re.match(r"^[○◦❍•·∙▶▷❏☞◇◆□■◈※*\-–—✔✓‣]\s*", follower) and not numbered_line:
                 break
             item = _strip_bullet(follower)
+            if numbered_line:
+                item = _NUMBERED.sub("", item, count=1).strip(" :：-·")
             if 2 <= len(item) and "|" not in item:
-                picked.append(item)
-            if len(picked) >= max_items:
+                (numbers if numbered_line else bullets).append(item)
+            if len(numbers) + len(bullets) >= max_items:
                 break
+        # ①②③ 로 적은 목록이 있으면 그것이 실제 대상이다 — 앞의 "다음 조건에 해당"은 머리말이다
+        picked.extend(numbers or bullets)
         if picked:
             break
     out: list[str] = []
@@ -467,6 +478,8 @@ _HEADING_ONLY = {
     "운영원칙", "기본방침", "세부내용", "행정사항", "추진근거", "신청 및 승인", "취소·해제",
 }
 _SENTENCE_END = re.compile(r"(?:한다|된다|있다|없다|따른다|아니한다|말한다|정한다|규정한다)\s*[.。]?$")
+# 일정표 행 — "9.17.", "2027.1월", "12.14.~12.21." 처럼 날짜로 시작하는 칸
+_SCHEDULE_DATE = re.compile(r"\d{1,2}\s*월|\d{1,2}\s*\.\s*\d{1,2}\s*(?:[.~\-]|월)|\d{4}\s*\.\s*\d{1,2}")
 _FLOW = re.compile(r"[⇩⬇↓]")
 _NUMBERED = re.compile(r"[\u2460-\u2473]")
 _SEED_PATH = Path(__file__).resolve().parents[2] / "data" / "practice_seed.json"
@@ -584,6 +597,19 @@ def _is_action_step(candidate: str) -> bool:
     if "경우" in plain and len(plain) > 30:
         return False
     return any(word in plain for word in _ACTION_WORDS)
+
+
+def _looks_like_schedule(steps: list[str]) -> bool:
+    """이 목록이 절차가 아니라 **일정표**인가.
+
+    전보·채용 시행계획은 "9.17. 노사협력과 확정 알림 / 9.18. 학교" 처럼 날짜와 부서만 있는 표를 쓴다.
+    이 표를 단계로 올리면 화면에 "1. 9.18. 학교" 가 *이 순서로 하세요* 로 보인다(2026-12-03 경남 전보시행 확인).
+    날짜가 붙은 줄이 절반 이상이면 절차가 아니라 일정표로 본다.
+    """
+    if len(steps) < 3:
+        return False
+    dated = sum(1 for step in steps if _SCHEDULE_DATE.search(step))
+    return dated * 2 >= len(steps)
 
 
 def _numbered_steps(text: str, *, min_ratio: float = 0.0) -> list[str]:
@@ -804,6 +830,12 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
             flow = [item for item in _flow_steps(body) if _is_action_step(item[0])]
     if len(numbered) < 2 and len(flow) < 2:
         numbered = _label_steps(body)
+    # 날짜·부서만 있는 일정표는 단계로 올리지 않는다 — "1. 9.18. 학교" 가 순서처럼 보이면 안 된다
+    candidates = [action for action, _ in flow] if len(flow) >= 2 else list(numbered)
+    schedule_only = _looks_like_schedule(candidates)
+    if schedule_only:
+        numbered = []
+        flow = []
     if flow and len(flow) >= 2:
         steps = [
             {"n": index + 1, "actor": _actor(action + note), "action": action[:120], "system": _system(action + note), "note": note[:200]}
@@ -825,14 +857,17 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
 
     if not (steps or approval_note or docs or season or systems):
         # 글자가 거의 없는 스캔 PDF 등 — 화면은 블록을 숨기고 첨부 파일을 직접 보게 한다
-        return {"version": PRACTICE_VERSION, "confidence": "none"}
+        empty: dict[str, Any] = {"version": PRACTICE_VERSION, "confidence": "none"}
+        if schedule_only:
+            empty["reason"] = "schedule"
+        return empty
 
     # ⇩ 흐름에 결재·승인 단계가 있으면 원문에서 결재선을 확인한 것이라 high 로 본다
     flow_approval = bool(flow) and len(flow) >= 2 and any(
         ("결재" in action) or ("승인" in action) for action, _ in flow
     )
     high = len(steps) >= 2 and (approval_path != "unknown" or bool(docs) or bool(systems) or flow_approval)
-    return {
+    result = {
         "version": PRACTICE_VERSION,
         "approvalPath": approval_path,
         "approvalNote": approval_note,
@@ -843,3 +878,7 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
         "basis": basis,
         "confidence": "high" if high else "low",
     }
+    if schedule_only:
+        # 규칙으로 "절차 없음"을 확인한 경우다 — 다음 단계(merge_guide)가 옛 절차를 되살리지 않게 표시한다
+        result.update({"approvalPath": "unknown", "approvalNote": "", "steps": [], "confidence": "none", "reason": "schedule"})
+    return result
