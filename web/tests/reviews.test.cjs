@@ -16,10 +16,17 @@ const code = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 const m = { exports: {} };
+// reviews.ts 가 쓰는 lib/community-links.ts 도 같은 방식으로 만들에 넘긴다(import type 만 있어 DB 가 없다)
+const linksMod = { exports: {} };
+new Function('exports', 'require', 'module', ts.transpileModule(
+  fs.readFileSync(path.join(__dirname, '../lib/community-links.ts'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } },
+).outputText)(linksMod.exports, require, linksMod);
 new Function('exports', 'require', 'module', code)(m.exports, (name) => {
   if (name === './supabase') {
     return { publicDb: () => { throw new Error('DB 를 부르면 안 된다'); }, PUBLIC_REVALIDATE: 1800, REVIEW_REVALIDATE: 300 };
   }
+  if (name === './community-links') return linksMod.exports;
   return require(name);
 }, m);
 const R = m.exports;
