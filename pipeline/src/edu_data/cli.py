@@ -3,6 +3,7 @@
   python -m edu_data sources                                  # 등록된 게시판 보기
   python -m edu_data collect --source cbe_welfare --pages 1 --attachments 3 --out ../web/data/programs.json
   python -m edu_data collect --source all --pages 1 --limit 30 --out ../web/data/programs.json
+  python -m edu_data collect --include-closed                # 마감된 글까지(기본은 신청 기간이 지난 글 제외)
   python -m edu_data enrich --in ../web/data/programs.json --out ../web/data/programs.json --limit 10
   python -m edu_data extract downloads/지침.hwpx              # 첨부 텍스트 확인
   python -m edu_data fetch-attachment <url> --name 지침.hwpx   # 받아서 텍스트까지
@@ -12,6 +13,7 @@
   python -m edu_data refine --in pending_refine.json --out refined.json
   python -m edu_data apply-refined --in refined.json            # SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 필요
   python -m edu_data apply-refined --in refined.json --dry-run   # 키 없이 payload 확인
+  python -m edu_data apply-refined --in refined.json --no-expire # 마감 지난 글 내림(status=expired) 생략
   python -m edu_data indexnow --in refined.json --dry-run        # 새·바뀐 주소만 확인 (INDEXNOW_KEY 필요)
 
   스냅샷에 바로 해설까지 넣기(웹이 읽는 파일):
@@ -85,6 +87,14 @@ def cmd_collect(args: argparse.Namespace) -> int:
             continue
         print(f"  → {len(collected)}건", flush=True)
         programs.extend(collected)
+
+    # 이미 신청이 끝난 글은 여기서 뺀다 — 어차피 목록·검색에 뜨지 않는 글이
+    # 첨부 다운로드·최신순 자리(--limit·--per-source)·2차 가공 대기열을 쓰지 않게(2026-12-04)
+    today = dt.date.fromisoformat(args.today) if args.today else pipeline.today_kst()
+    if not args.include_closed:
+        programs, closed = pipeline.filter_closed(programs, today=today)
+        if closed:
+            print(f"  이미 마감된 글 {closed}건 제외 — 첨부·자리를 쓰지 않습니다", flush=True)
 
     # 남길 글을 먼저 정하고 첨부를 받는다.
     # (예전에는 수집 직후 앞쪽 12건에서 첨부를 받은 뒤 정렬·절단해서, 버려질 글에 첨부 비용을 쓰고
@@ -232,6 +242,16 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
 
     counts = pipeline.apply_refined(rows, db, dry_run=args.dry_run, on_error=_report_error)
     print(" ".join(f"{key}={value}" for key, value in counts.items()))
+    # 반영이 끝나면 신청 기간이 지난 글을 DB 에서도 내린다 — 수집에서 빠진 오래된 글의 상태를 맞춘다.
+    # (상세 페이지의 '마감' 안내·noindex 는 status='expired' 로 켜진다. 초안은 건드리지 않는다.)
+    if db is not None and not args.dry_run and not args.no_expire:
+        try:
+            expired = pipeline.expire_programs(db, today=dt.date.fromisoformat(args.today) if args.today else None)
+            if expired:
+                print(f"마감 지난 자료 {expired}건 내림(status=expired)")
+        except SupabaseError as error:
+            # 마감 내림이 실패해도 반영 결과는 버리지 않는다 — 화면은 날짜로도 거르고 있다
+            print(f"  ! 마감 내림 생략: {error}", file=sys.stderr)
     if counts.get("rejected"):
         # 공개하지 않은 글은 이유를 남긴다 — 조용히 사라지면 왜 안 올라갔는지 알 수 없다
         for row in rows:
@@ -522,6 +542,12 @@ def build_parser() -> argparse.ArgumentParser:
     collect.add_argument("--out", default="")
     collect.add_argument("--no-detail", action="store_true", help="목록만 읽는다(상세·첨부 없이)")
     collect.add_argument("--no-refine", action="store_true")
+    collect.add_argument(
+        "--include-closed",
+        action="store_true",
+        help="이미 마감된 글도 수집한다 (기본은 신청 기간이 지난 글을 수집에서 뺀다)",
+    )
+    collect.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
     collect.add_argument("--attachments", type=int, default=0, help="첨부를 읽을 글 수 (0 이면 첨부 생략)")
     collect.add_argument("--attachment-files", type=int, default=2)
     collect.add_argument("--attachment-bytes", type=int, default=12_000_000)
@@ -576,6 +602,12 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd.add_argument("--in", dest="input", required=True)
     apply_cmd.add_argument("--dry-run", action="store_true")
     apply_cmd.add_argument("--no-indexnow", action="store_true", help="반영 뒤 검색 엔진 알림(IndexNow)을 보내지 않는다")
+    apply_cmd.add_argument(
+        "--no-expire",
+        action="store_true",
+        help="반영 뒤 마감 지난 글 내림(status=expired)을 하지 않는다",
+    )
+    apply_cmd.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
     apply_cmd.set_defaults(func=cmd_apply_refined)
 
     indexnow_cmd = sub.add_parser("indexnow", help="새·바뀐 주소를 검색 엔진에 알린다(IndexNow)")

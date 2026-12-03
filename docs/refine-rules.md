@@ -138,10 +138,21 @@
 ```
 매일 06:40 KST  daily-collect.yml
   collect(게시판 → 상세 → 첨부) → 남길 글 20건 정한 뒤 첨부 12~20건 → 2차 가공(규칙+검증)
-  → export-pending → refine → apply-refined(검증 통과분만 DB)
+  → export-pending → refine → apply-refined(검증 통과분만 DB) → 마감 지난 글 내림(status=expired)
   → 수집 결과 자체도 apply-refined (검증을 통과한 글만)
 06:40 이후      AI 2차 가공·검증 단계(스케줄 작업) — 대기열을 읽어 해설을 다시 쓰고 반영
 ```
+
+### 이미 마감된 글은 수집 단계에서 뺀다 (2026-12-04)
+
+- `collect` 는 수집 직후 `apply_end < KST 오늘` 인 글을 뺍니다. 마감일 **당일**은 접수 중으로 보고,
+  기간 미상(빈 값)·날짜가 아닌 글자는 그대로 둡니다. 뺀 건수는 `이미 마감된 글 N건 제외` 로 로그에 남습니다.
+- 이유: 마감된 글은 어차피 목록·검색에 뜨지 않는데 수집 목록에 남아 있으면 첨부 다운로드·최신순 자리
+  (`--limit`·`--per-source`)·2차 가공 대기열을 씁니다.
+- 예전처럼 마감분까지 받아야 할 때(점검·백필)는 `collect --include-closed`.
+- 수집에서 빠진 오래된 글도 잊지 않습니다 — `apply-refined` 가 끝나면 DB 에서 `apply_end < 오늘` 인
+  공개 글을 `status='expired'` 로 내립니다(`--no-expire` 로 끌 수 있음). 지우지 않으므로 같은 주소로 계속 열리고
+  상세 페이지에 '마감' 안내가 뜹니다. 화면은 날짜로도 한 번 더 거릅니다(`web/lib/deadline.ts`).
 
 `refine.yml`·`apply-refined.yml` 은 손으로 돌릴 때 쓴다(규칙을 고쳤거나 첨부가 늦게 올라왔을 때).
 
