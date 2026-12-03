@@ -11,6 +11,7 @@
 | `refine.yml` | 손으로 | DB 대기열 → `refined.json` artifact |
 | `apply-refined.yml` | 손으로 | `refined.json` artifact → Supabase 반영 (+ IndexNow 알림) |
 | `cloudflare-deploy.yml` | main push(web 변경)·손으로 | R2 버킷 준비 → 빌드·배포 → Worker 비밀값 넣기 |
+| `review-cleanup.yml` | 손으로 | 게시된 후기·팁을 품질 게이트로 점검(`audit`)하고 잘못 붙은 행을 내린다(`hide`·`hide-failed`) |
 
 ## 넣어야 하는 값 (Settings → Secrets and variables → Actions)
 

@@ -533,7 +533,17 @@ export interface CalcRelatedProgram {
   region: string | null;
   summary: string | null;
   applicationEnd: string | null;
+  /**
+   * 이 자료가 어디서 온 것인가 — 화면 문구를 "내 교육청 자료"로 고정하지 않기 위해 둔다.
+   *   office  = 고른 교육청 자료
+   *   national= 전국 공통(교육부·전국)
+   *   other   = 다른 교육청 참고 자료
+   * 2026-12-04: 부산을 골라도 전북·경기·충북 자료가 "부산교육청의 운영지침"으로 보이던 문제를 고쳤다.
+   */
+  origin: CalcRelatedOrigin;
 }
+
+export type CalcRelatedOrigin = "office" | "national" | "other";
 
 export async function listCalcRelatedPrograms(args: {
   office?: string | null;
@@ -547,6 +557,9 @@ export async function listCalcRelatedPrograms(args: {
   const today = kstToday();
   const rows: CalcRelatedProgram[] = [];
   const seen = new Set<string>();
+  // 고른 교육청 — 별칭 표기를 약칭으로 맞춰 둔다
+  const sido = args.office ? normalizeSido(args.office) : null;
+  const wouldBeSido = sido && sido !== "전국" ? sido : null;
 
   const collect = (data: unknown) => {
     for (const row of (data ?? []) as (CalcRelatedProgram & { apply_end?: string | null; deadline?: string | null })[]) {
@@ -554,19 +567,22 @@ export async function listCalcRelatedPrograms(args: {
       const end = row.apply_end ?? row.applicationEnd ?? null;
       if (isPastEnd(end, row.deadline ?? null)) continue;
       seen.add(row.slug);
-      rows.push({ ...row, applicationEnd: end });
+      // 이 자료가 고른 교육청 것인지, 전국 공통인지, 다른 교육청 참고인지 — 화면 문구가 이 값을 쓴다
+      const region = row.region ? normalizeSido(row.region) : null;
+      const origin: CalcRelatedOrigin =
+        !region || region === "전국" ? "national" : wouldBeSido && region === wouldBeSido ? "office" : "other";
+      rows.push({ ...row, applicationEnd: end, origin });
       if (rows.length >= limit) return;
     }
   };
 
   // ① 내 교육청 자료 — 지역 표기가 여러 가지라 별칭으로 묶는다
-  const sido = args.office ? normalizeSido(args.office) : null;
-  if (sido && sido !== "전국") {
+  if (wouldBeSido) {
     const { data } = await publicDb()
       .from("edu_programs")
       .select(columns)
       .in("category", categories)
-      .in("region", sidoAliases(sido))
+      .in("region", sidoAliases(wouldBeSido))
       .in("status", VISIBLE_STATUS)
       .or(openEndFilter(today))
       .order("created_at", { ascending: false })

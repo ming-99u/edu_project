@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from .egov_board import BoardSource, EgovBoard
 from .jbe import JbeBoard, JbeSource
+from .jje import JjeBoard, JjeSource
 from .openworks import OpenworksBoard, OpenworksSource
 
 
@@ -145,6 +146,24 @@ SOURCES: dict[str, Any] = {
         list_path="/buseo/bu08/user/bbs/BD_selectBbsList.do",
         notes="공무원·기간제교원·교육공무직원 맞춤형복지 업무처리 지침, 단체보험 청구",
     ),
+    # ── 제주 CMS (2026-12-04 라이브 확인) ──────────────────────
+    "jje_hr": JjeSource(
+        code="jje_hr",
+        label="제주특별자치도교육청 총무과 자료실",
+        base_url="https://www.jje.go.kr",
+        board_id="BBS_0000077",
+        menu_cd="DOM_000000115014002000",
+        org="제주특별자치도교육청",
+        region="제주",
+        default_category="복무·휴가",
+        min_per_run=4,
+        notes="지방공무원 유연근무제·포상휴가·장기재직휴가·시간외근무 연가전환 운영지침, 맞춤형복지 운영계획",
+        # 게시판에 인사·포상·차량 자료도 섞여 있다 — 교직원 복지·복무와 관계된 제목만 담는다
+        title_keywords=(
+            "복무", "휴가", "휴직", "연가", "당직", "근무", "초과근무", "육아", "출산",
+            "맞춤형복지", "맞춤형 복지", "단체보험", "보험", "건강검진",
+        ),
+    ),
     # ── 전북 자체 CMS (2026-12-02 라이브 확인) ───────────────────
     "jbe_budget": JbeSource(
         code="jbe_budget",
@@ -177,6 +196,8 @@ def adapter(code: str, *, timeout: float = 30) -> BoardAdapter:
         return OpenworksBoard(source, timeout=timeout)
     if isinstance(source, JbeSource):
         return JbeBoard(source, timeout=timeout)
+    if isinstance(source, JjeSource):
+        return JjeBoard(source, timeout=timeout)
     return EgovBoard(source, timeout=timeout)
 
 
@@ -185,6 +206,8 @@ def list_url_of(source: Any) -> str:
     if isinstance(source, OpenworksSource):
         return f"{source.base_url}{source.list_path}?q_bbsSn={source.bbs_sn}"
     if isinstance(source, JbeSource):
+        return f"{source.base_url}{source.list_path}?boardId={source.board_id}&menuCd={source.menu_cd}"
+    if isinstance(source, JjeSource):
         return f"{source.base_url}{source.list_path}?boardId={source.board_id}&menuCd={source.menu_cd}"
     return f"{source.base_url}{source.list_path}?bbsId={source.bbs_id}&mi={source.mi}"
 
@@ -203,4 +226,5 @@ __all__ = [
     "EgovBoard",
     "OpenworksSource",
     "JbeSource",
+    "JjeSource",
 ]

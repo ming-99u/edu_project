@@ -95,6 +95,61 @@ class Supabase:
         result = self._request("POST", "rpc/edu_upsert_review", {"payload": payload})
         return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
 
+    def review_index(self, limit: int = 2000) -> list[dict[str, Any]]:
+        """후기의 원문 키·제목·주제·공고만 — 원문 재사용(②)·제목 중복(③) 검사용.
+
+        표(003)가 없는 DB 에서도 파이프라인이 멈추지 않게 빈 목록으로 돌린다.
+        """
+        query = urllib.parse.urlencode(
+            {
+                "select": "id,source_key,headline,topic,program_id,is_hidden",
+                "order": "reviewed_at.desc",
+                "limit": str(max(1, limit)),
+            }
+        )
+        try:
+            rows = self._request("GET", f"edu_program_reviews?{query}")
+        except SupabaseError:
+            return []
+        return rows if isinstance(rows, list) else []
+
+    def reviews(self, limit: int = 2000) -> list[dict[str, Any]]:
+        """후기 원문 포함 목록 — 품질 점검·잘못된 팁 정리(service_role 만 읽는다)."""
+        query = urllib.parse.urlencode(
+            {
+                "select": (
+                    "id,source_key,program_id,program_name,program_slug,topic,kind,voice,"
+                    "headline,body,confidence,source_site,source_title,is_hidden,reviewed_at"
+                ),
+                "order": "reviewed_at.desc",
+                "limit": str(max(1, limit)),
+            }
+        )
+        try:
+            rows = self._request("GET", f"edu_program_reviews?{query}")
+        except SupabaseError:
+            return []
+        return rows if isinstance(rows, list) else []
+
+    def hide_reviews(self, ids: list[str]) -> int:
+        """후기를 내린다(is_hidden=true) — 지우지 않는다. 왜 내렸는지는 호출부가 기록한다.
+
+        공개 view(`edu_program_reviews_public`)가 is_hidden=false 만 보여 주므로 화면에서는 바로 빠진다.
+        되돌리려면 같은 행을 is_hidden=false 로 되돌리면 된다(행 자체는 남는다).
+        """
+        clean = [value for value in (ids or []) if value]
+        if not clean:
+            return 0
+        # id=in.(a,b) — uuid 는 영문·숫자·하이픈뿐이라 그대로 넣는다(괄호는 인코딩하지 않는다)
+        query = "id=in.(" + ",".join(urllib.parse.quote(value, safe="") for value in clean) + ")"
+        result = self._request(
+            "PATCH",
+            f"edu_program_reviews?{query}",
+            {"is_hidden": True},
+            prefer="return=representation",
+        )
+        return len(result) if isinstance(result, list) else 0
+
     def upsert_calc_rule(self, payload: dict[str, Any]) -> str:
         """계산기 기준값 1벌 적재(004) — 'inserted' | 'updated' | 'unchanged' | 'missing'.
 

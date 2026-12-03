@@ -58,7 +58,13 @@ def write_rows(path: str | Path, rows: list[dict[str, Any]], *, queue: bool = Fa
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def pick_balanced(programs: Iterable[NormalizedProgram], limit: int, *, per_source: int = 1) -> list[NormalizedProgram]:
+def pick_balanced(
+    programs: Iterable[NormalizedProgram],
+    limit: int,
+    *,
+    per_source: int = 1,
+    per_source_map: dict[str, int] | None = None,
+) -> list[NormalizedProgram]:
     """최신순으로 limit 건을 고르되, 소스마다 최소 per_source 건은 남긴다.
 
     왜: 모든 게시판을 한 줄로 세워 20건을 자르면, 신규로 붙인 게시판(서울·경남 등)은 그 게시판의
@@ -71,10 +77,11 @@ def pick_balanced(programs: Iterable[NormalizedProgram], limit: int, *, per_sour
     ordered = sorted(programs, key=lambda p: (p.posted_at or "", p.views), reverse=True)
     if not limit or limit <= 0 or per_source <= 0:
         return ordered[:limit] if limit else ordered
+    guarantees = dict(per_source_map or {})
     reserved: list[NormalizedProgram] = []
     seen: dict[str, int] = {}
     for program in ordered:
-        if seen.get(program.source, 0) < per_source:
+        if seen.get(program.source, 0) < guarantees.get(program.source, per_source):
             reserved.append(program)
             seen[program.source] = seen.get(program.source, 0) + 1
     chosen = reserved[:limit]
