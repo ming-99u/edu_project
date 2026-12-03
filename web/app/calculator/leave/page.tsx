@@ -19,8 +19,9 @@ export const metadata: Metadata = {
   openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/calculator/leave`, siteName: SITE_NAME, locale: "ko_KR" },
 };
 
-// 계산은 브라우저에서만 한다 — 이 페이지는 정적(ISR)이고 입력값이 서버에 남지 않는다.
-export const revalidate = 300;
+// 계산은 브라우저에서만 한다 — 이 페이지는 정적이고 입력값이 서버에 남지 않는다.
+// 배포 때 만든 HTML 을 그대로 보낸다 — 시간 갱신(ISR) 없음(docs/isr-cache.md).
+export const revalidate = false;
 
 /** 재직기간별 연가 일수 — 「지방공무원 복무규정」 제7조 제1항 표 (lib/calc-leave.ts 와 같은 값) */
 const LEAVE_TABLE = [

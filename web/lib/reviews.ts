@@ -114,11 +114,17 @@ async function withLiveReviewSlugs(rows: ProgramReview[]): Promise<ProgramReview
   return dropDeadReviewSlugs(rows, live);
 }
 
-/** 목록 카드의 `현장 팁 N` 배지 — 공고 id 여러 개를 한 번에 센다 */
-export async function countFieldTips(programIds: string[]): Promise<Record<string, number>> {
-  const ids = [...new Set(programIds.filter(Boolean))];
+/** 목록 카드의 `현장 팁 N` 배지 — 공고 id 여러 개를 한 번에 센다
+ * 기본은 후기용 5분 캐시(REVIEW_REVALIDATE). 화면 서버 렌더는 `{ revalidate: PUBLIC_REVALIDATE }` 를
+ * 넘긴다(5분 fetch 가 섞이면 화면 캐시 TTL 이 5분으로 깎인다). `/api/community/counts` 는 0(캐시 없음).
+ */
+export async function countFieldTips(
+  programIds: string[],
+  opts: { revalidate?: number } = {},
+): Promise<Record<string, number>> {
+  const ids = [...new Set(programIds.filter(Boolean))].slice(0, 100);
   if (!ids.length) return {};
-  const { data, error } = await publicDb(REVIEW_REVALIDATE)
+  const { data, error } = await publicDb(opts.revalidate ?? REVIEW_REVALIDATE)
     .from("edu_program_reviews_public")
     .select("program_id")
     .in("program_id", ids);

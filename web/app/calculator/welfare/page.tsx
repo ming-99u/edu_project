@@ -19,9 +19,10 @@ export const metadata: Metadata = {
   openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/calculator/welfare`, siteName: SITE_NAME, locale: "ko_KR" },
 };
 
-// 계산은 브라우저에서만 한다 — 이 페이지는 정적(ISR)이고 입력값이 서버에 남지 않는다.
+// 계산은 브라우저에서만 한다 — 이 페이지는 정적이고 입력값이 서버에 남지 않는다.
 // 교육청 배정 기준은 매일 수집 파이프라인이 지침에서 뽑아 DB(edu_calc_rules)에 넣는다(lib/calc-rules.ts).
-export const revalidate = 300;
+// 배포 때 만든 HTML 을 그대로 보낸다 — 시간 갱신(ISR) 없음(docs/isr-cache.md).
+export const revalidate = false;
 
 export default async function Page() {
   const offices = await loadWelfareOffices();

@@ -26,7 +26,8 @@ export const metadata: Metadata = {
 };
 
 // 계산은 브라우저에서만 한다 — 자녀 생년월일이 서버에 남지 않는다.
-export const revalidate = 300;
+// 배포 때 만든 HTML 을 그대로 보낸다 — 시간 갱신(ISR) 없음(docs/isr-cache.md).
+export const revalidate = false;
 
 export default async function Page() {
   const today = kstToday();

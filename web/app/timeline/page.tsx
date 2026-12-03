@@ -15,7 +15,8 @@ import { expand } from "@/lib/season";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { kstToday } from "@/lib/today";
 
-export const revalidate = 300;
+// 배포 때 만든 HTML 을 그대로 보낸다 — 시간 갱신(ISR) 없음(docs/isr-cache.md).
+export const revalidate = false;
 
 const TITLE = "교직원 시즌 타임라인 — 승급·정근수당·명절휴가비·청구 마감";
 const DESCRIPTION =
