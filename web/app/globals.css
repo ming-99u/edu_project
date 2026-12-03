@@ -636,10 +636,11 @@ ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
 .hero-week a { display: block; font-size: 14px; font-weight: 600; }
 .hero-week .week-link { padding: 12px 0; margin-top: 2px; color: var(--accent-dark); text-decoration: underline; text-underline-offset: 3px; }
 .hero-week .week-me { margin-top: 8px; color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px; }
+.hero-week .week-open { margin-top: 6px; color: var(--accent-dark); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 767px) {
   /* 휴대폰: 검색창 아래 한 줄짜리 띠로 */
   .hero-week { margin-top: 14px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-  .hero-week h2, .hero-week .week-me { display: none; }
+  .hero-week h2, .hero-week .week-me, .hero-week .week-open { display: none; }
   .hero-week dl { display: flex; gap: 14px; }
   .hero-week dl div { border: 0; padding: 0; gap: 5px; }
   .hero-week dd { font-size: 15px; }

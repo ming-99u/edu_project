@@ -36,7 +36,7 @@ const LEAVE_TABLE = [
 export default async function Page() {
   // 임용일 → 재직기간의 기준일. 서버 렌더와 브라우저가 같은 값을 쓰도록 오늘 날짜를 서버가 넘긴다.
   const today = kstToday();
-  const related = await listCalcRelatedPrograms({ categories: ["복무·휴가", "수당·급여"], limit: 5 }).catch(() => []);
+  const related = await listCalcRelatedPrograms({ categories: ["복무·휴가", "수당·급여"], limit: 3 }).catch(() => []);
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       <script

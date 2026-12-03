@@ -13,11 +13,15 @@
  * 두 자리(변경 이력 / 추천 카드)에 따로 그리지만 요청은 한 번만 나간다 — 같은 주소의 약속을 모듈에서 재사용한다.
  */
 import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Badge } from "@astryxdesign/core/Badge";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import ProgramCard from "./ProgramCard";
 import ProgramChanges from "./ProgramChanges";
 import type { ProgramChange, ProgramRecord } from "@/lib/db";
+import { deadlineDisplay } from "@/lib/deadline";
 
 export interface DetailRelatedQuery {
   slug: string;
@@ -27,6 +31,8 @@ export interface DetailRelatedQuery {
   /** 시군구 (예: "관악구") — 있으면 그 시군구를 먼저 */
   district?: string;
   programId?: string;
+  /** 지금 글의 제목 — 추천 점수의 핵심 키워드로 쓴다 (제목·요약이 겹치는 자료를 먼저) */
+  title?: string;
 }
 
 interface Payload {
@@ -46,6 +52,7 @@ function load(q: DetailRelatedQuery): Promise<Payload> {
   if (q.region) params.set("region", q.region);
   if (q.district) params.set("district", q.district);
   if (q.programId) params.set("id", q.programId);
+  if (q.title) params.set("title", q.title);
   const url = `/api/post/related?${params.toString()}`;
   const hit = inflight.get(url);
   if (hit) return hit;
@@ -59,16 +66,16 @@ function load(q: DetailRelatedQuery): Promise<Payload> {
 
 function useDetailRelated(q: DetailRelatedQuery): Payload | null {
   const [data, setData] = useState<Payload | null>(null);
-  const { slug, category, region, district, programId } = q;
+  const { slug, category, region, district, programId, title } = q;
   useEffect(() => {
     let alive = true;
-    void load({ slug, category, region, district, programId }).then((json) => {
+    void load({ slug, category, region, district, programId, title }).then((json) => {
       if (alive) setData(json);
     });
     return () => {
       alive = false;
     };
-  }, [slug, category, region, district, programId]);
+  }, [slug, category, region, district, programId, title]);
   return data;
 }
 
@@ -93,13 +100,14 @@ export default function DetailPrograms({
   region,
   district,
   programId,
+  title,
   regionLabel,
   regionHref,
   categoryHref,
   categoryLabel,
   color,
 }: ProgramsProps) {
-  const data = useDetailRelated({ slug, category, region, district, programId });
+  const data = useDetailRelated({ slug, category, region, district, programId, title });
   if (!data) return null;
   const { same, related } = data;
 
@@ -143,5 +151,52 @@ export default function DetailPrograms({
         </section>
       )}
     </>
+  );
+}
+
+/**
+ * 마감된 자료 상단 안내 바로 아래 "지금 볼 수 있는 비슷한 자료 3건".
+ *
+ * 마감 안내만 있어 보면 "그래서 지금 뭐 하지"가 남는다. 상세 하단과 **같은 점수식**
+ * (lib/recommend.ts — 교육청·분야·키워드·마감임박)으로 고른 3건을 안내 바로 밑에 두어
+ * 링크 한 번으로 지금 볼 수 있는 자료에 이어지게 한다. 목록은 상세 하단과 같은 API 를 쓴다(요청 한 번).
+ */
+export function ExpiredNearby(props: DetailRelatedQuery) {
+  const data = useDetailRelated(props);
+  const items = (data?.related ?? []).slice(0, 3);
+  if (!items.length) return null;
+  return (
+    <Card elevation="low" padding={5}>
+      <Heading level={2}>지금 볼 수 있는 비슷한 자료</Heading>
+      <p className="mt-1 text-[13px] text-[var(--text-subtle)]">
+        이 자료와 분야·대상이 가까운, 신청 기간이 지나지 않은 자료예요.
+      </p>
+      <ul className="mt-3 divide-y divide-[var(--border)]">
+        {items.map((rec) => {
+          const dl = deadlineDisplay(rec.fields.마감일, null);
+          return (
+            <li key={rec.id} className="py-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <Link
+                  href={`/post/${encodeURIComponent(rec.fields.슬러그 ?? "")}`}
+                  className="min-w-0 text-[14.5px] font-semibold leading-snug text-[var(--text)] underline-offset-2 hover:underline"
+                >
+                  {rec.fields.사업명}
+                </Link>
+                <Badge variant={dl.days !== null && dl.days <= 7 ? "error" : "neutral"} label={dl.dday} />
+              </div>
+              <p className="mt-0.5 text-[12.5px] text-[var(--text-subtle)]">
+                {[rec.fields.시도, rec.fields.카테고리].filter(Boolean).join(" · ")}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-[13px]">
+        <Link href="/open" className="text-[var(--accent-dark)] underline underline-offset-2">
+          지금 볼 수 있는 자료 전체 보기 →
+        </Link>
+      </p>
+    </Card>
   );
 }

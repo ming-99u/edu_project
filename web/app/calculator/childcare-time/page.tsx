@@ -31,7 +31,7 @@ export const revalidate = false;
 
 export default async function Page() {
   const today = kstToday();
-  const related = await listCalcRelatedPrograms({ categories: ["복무·휴가", "맞춤형복지"], limit: 5 }).catch(() => []);
+  const related = await listCalcRelatedPrograms({ categories: ["복무·휴가", "맞춤형복지"], limit: 3 }).catch(() => []);
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       <script
