@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listPrograms } from "@/lib/db";
+import { corsHeaders, guardOffsetTraversal } from "@/lib/api-guard";
 import { normalizeSido } from "@/lib/regions";
 import { CATEGORIES } from "@/lib/constants";
 
@@ -17,6 +18,18 @@ export async function GET(req: NextRequest) {
     cat !== "전체" && (CATEGORIES as readonly string[]).includes(cat) ? cat : null;
   const validRegion = normalizeSido(region);
 
+  // 잦은 offset 순회 차단 — DB 를 읽기 전에 끝낸다. offset 0(첫 장·필터 변경)은 세지 않는다.
+  const limit = guardOffsetTraversal(req, Number.parseInt(offset || "0", 10) || 0);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "요청이 너무 잦습니다. 잠시 뒤 다시 시도해 주세요", code: "RATE_LIMITED" },
+      {
+        status: 429,
+        headers: { ...corsHeaders(req), "Retry-After": String(limit.retryAfter), "Cache-Control": "no-store" },
+      }
+    );
+  }
+
   try {
     const data = await listPrograms({
       includeCommon: searchParams.get("common") === "1",
@@ -29,7 +42,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json(data, {
-      headers: { "Cache-Control": "s-maxage=300, stale-while-revalidate" },
+      headers: { ...corsHeaders(req), "Cache-Control": "s-maxage=300, stale-while-revalidate" },
     });
   } catch (err) {
     console.error("[api/programs]", err);
