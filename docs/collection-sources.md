@@ -21,7 +21,7 @@
 | `pen_welfare` | 부산 | 재정과 **맞춤형복지업무 자료실** | `https://www.pen.go.kr/dep14/na/ntt/selectNttList.do?bbsId=2571&mi=31225` | 10건 · 맞춤형복지 · 2026-02-10 · PDF 439자 |
 | `pen_hr` | 부산 | 인사e-커뮤니티 **자료실(복무)** | `https://www.pen.go.kr/main/na/ntt/selectNttList.do?bbsId=2492&mi=31049` | 9건 · 복무·휴가 · 2026-09-21 · HWPX 1,748자 |
 | `goegn_help` | 경기(구리남양주) | 교육공무직원도움방 **자료실** | `https://goegn.kr/goegn/na/ntt/selectNttList.do?bbsId=8355&mi=13514` | 10건 · 기간제·공무직 · 2026-10-21 · HWPX 8,001자 |
-| `goe_press` | 경기 | 교육청 **보도자료** (제목 필터) | `https://www.goe.go.kr/goe/na/ntt/selectNttList.do?bbsId=1922&mi=10102` | 10건 중 제목 주제어 2건 · 제휴·생활 · HWPX 2,596자 |
+| ~~`goe_press`~~ | 경기 | 교육청 **보도자료** — 2026-12-04 제외 | `https://www.goe.go.kr/goe/na/ntt/selectNttList.do?bbsId=1922&mi=10102` | 최신 10건이 학교 행사 기사(작가반 출판 기념회·축제 성료)라 교직원 자료가 아니었다. 경기는 `gew_welfare`가 맡는다 |
 
 ### 2026-12-02 추가 (CMS별)
 
@@ -32,6 +32,17 @@
 | `jbe_budget` | 전북 | 재무과 **부서자료실** | `https://www.jbe.go.kr/office/board/list.jbe?boardId=BBS_0000191&menuCd=DOM_000000717003000000` | 10건 · HWPX · 세션 쿠키 필요 |
 
 결과: 전자정부 **7/7**, 추가 **3/3** 성공 (총 10개 소스 · 6개 교육청).
+
+### 2026-12-04 추가
+
+| 코드 | 교육청 | 게시판 | 주소 | 검증 결과 |
+|---|---|---|---|---|
+| `ice_labor` | 인천 | 노사협력과 **자료실** | `https://ice.go.kr/ice/na/ntt/selectNttList.do?bbsId=2084&mi=12306` | 10건 · 기간제·공무직 · PDF 40,001자 · 제목 주제어 필터 |
+
+- 보도자료(`goe_press`)는 제외했다. 게시판 최신 10건이 학교 행사 소식이었고, 제목 주제어를 걸어도 '축제·수상'이 섞여 들어왔다.
+- 다른 게시판에 섞여 올라오는 행사 글은 `src/edu_data/noise.py`가 제목으로 거른다(`성료`·`축제`·`수상`·`개최` …).
+- 남은 교육청(대전·대구·광주·울산·세종·충남·전남·강원·경북)은 전자정부 표준 게시판이 아니다
+  (대구 `/dep/ad/lw/…`, 강원 `/main/bbs/list.do?key=…`, 충남 flexer 등). 어댑터를 하나씩 더 만들어야 해서 다음 작업으로 남긴다.
 
 ### 붙이지 못한 교육청 (2026-12-02 확인)
 

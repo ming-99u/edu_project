@@ -39,6 +39,7 @@ import urllib.parse
 from pathlib import Path
 
 from . import attachments, calc_rules, enrich, indexnow, pipeline, quality, refine, reviews
+from . import noise
 from .sources import SOURCES, adapter, list_sources, list_url_of
 from .supabase import Supabase, SupabaseError
 
@@ -85,8 +86,11 @@ def cmd_collect(args: argparse.Namespace) -> int:
         except Exception as error:  # noqa: BLE001 - 한 게시판이 죽어도 나머지는 수집한다
             print(f"  ! 수집 실패: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
             continue
-        print(f"  → {len(collected)}건", flush=True)
-        programs.extend(collected)
+        # 행사·보도자료(성료·축제·수상…)는 교직원 복지·복무 자료가 아니다 — 제목으로 거른다 (src/edu_data/noise.py)
+        kept = [program for program in collected if not noise.is_noise(program.name)]
+        dropped = len(collected) - len(kept)
+        print(f"  → {len(kept)}건" + (f" (행사·보도 {dropped}건 제외)" if dropped else ""), flush=True)
+        programs.extend(kept)
 
     # 이미 신청이 끝난 글은 여기서 뺀다 — 어차피 목록·검색에 뜨지 않는 글이
     # 첨부 다운로드·최신순 자리(--limit·--per-source)·2차 가공 대기열을 쓰지 않게(2026-12-04)
