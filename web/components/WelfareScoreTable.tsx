@@ -63,6 +63,7 @@ export default function WelfareScoreTable({
     { label: "자율항목 청구 마감 (2026)", cells: [seoul?.claimDeadline ?? "—", gyeonggi?.claimDeadline ?? "—", "—"] },
   ];
 
+  const verified = offices.filter((o) => o.verified).map((o) => o.code);
   const unverified = offices.filter((o) => !o.verified).map((o) => o.code);
 
   return (
@@ -101,9 +102,9 @@ export default function WelfareScoreTable({
       <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-xl sm:hidden" style={{ background: "linear-gradient(to left, var(--bg), transparent)" }} />
       </div>
       <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-subtle)]">
-        서울·경기는 2026년 업무처리 지침 원문에서 확인한 값입니다. 국가 기준은 인사혁신처 「맞춤형 복지제도」 구조의
-        참고값이며, 나머지 {unverified.length}개 교육청({unverified.join("·")})은 아직 지침 표를 확인하지 못해
-        이 참고값으로 계산합니다. 1점 = 1,000원.
+        표는 서울·경기를 예로 든 것이고, 지침 원문에서 확인한 교육청은 {verified.join("·")}입니다. 국가 기준은
+        인사혁신처 「맞춤형 복지제도」 구조의 참고값이며, 나머지 {unverified.length}개 교육청({unverified.join("·")})
+        은 아직 지침 표를 확인하지 못해 이 참고값으로 계산합니다. 1점 = 1,000원.
       </p>
     </div>
   );
