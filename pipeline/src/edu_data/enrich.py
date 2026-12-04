@@ -198,6 +198,12 @@ _FLOW = re.compile(r"[\u2460-\u2473]|\u21e8|\u2192|=>")
 _LABELS = (
     "추진절차", "처리절차", "신청절차", "업무절차", "처리흐름", "세부추진",
     "결재", "제출처", "신청 및 배정", "복지점수 청구",
+    "신청 및 승인", "검토 및 승인", "지급 절차", "청구 절차", "처리 단계",
+)
+# Ⅲ·Ⅳ·제3장 같은 목차 제목 뒤에 절차 낱말이 오는 줄 — 지침형 자료의 모양
+_SECTION = re.compile(
+    r"(?:(?:\u2160|\u2161|\u2162|\u2163|\u2164|\u2165|\u2166|\u2167|\u2168|\u2169)[.\s·]{0,3}|제\s*\d+\s*[장절][.\s]{0,3})"
+    r"[^\n]{0,24}?(?:절차|승인|청구|지급|검토|심사|신청|처리)"
 )
 
 
@@ -245,6 +251,9 @@ def practice_slice(text: str, *, window: int = 600, max_chars: int = MAX_PRACTIC
     for label in _LABELS:
         for match in re.finditer(re.escape(label), body):
             labels.append((match.start() - window, match.end() + window))
+    # 라벨이 없어도 Ⅲ·Ⅳ 목차 아래에 절차가 적힌 지침이 있다 — 그 제목 주변도 담는다
+    for match in _SECTION.finditer(body):
+        labels.append((match.start() - window, match.end() + window * 2))
     if not labels:
         return ""
     return _merge_spans(labels, body, max_chars)

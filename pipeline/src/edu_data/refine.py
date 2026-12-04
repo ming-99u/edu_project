@@ -103,6 +103,92 @@ TARGET_LABELS = (
 )
 
 
+# ── 글 유형(공고형 · 자료형 · 서식형) ─────────────────────────
+# 교육청 게시판 글은 신청 공고만이 아니다. 지침·운영계획·단체협약 해설·내규처럼 "읽고 기준을 확인하는"
+# 자료가 대부분이다. 유형을 나누지 않으면 ① 공고형 공개 기준(4칸 중 2칸)이 자료형까지 막아
+# 적용대상·적용기간만 적힌 지침이 영영 공개되지 않고 ② 검색 제목이 모두 "대상·기간·지원내용"이 되며
+# ③ 상세의 기간 칸이 자료형에도 "신청 기간"으로 보인다(2026-12-05 실제 화면 확인).
+DOC_NOTICE = quality.DOC_NOTICE
+DOC_MATERIAL = quality.DOC_MATERIAL
+DOC_FORM = quality.DOC_FORM
+
+# 자료형 제목에 흔히 붙는 말 — 지침·기준·해설·계획 문서다(웹 lib/doc-type.ts 와 같은 목록을 쓴다)
+_MATERIAL_TITLE = re.compile(
+    r"(지침|운영\s*계획|운영계획|업무\s*처리|업무처리|처리\s*기준|처리기준|매뉴얼|편람|내규|"
+    r"규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|시행\s*계획|질의\s*응답|"
+    r"안내서|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료|설명회|기준표|운영\s*사례)"
+)
+# 서식·양식 글 — "서식·작성요령" 꼬리표를 달고, 공고형 4칸을 요구하지 않는다
+_FORM_TITLE = re.compile(r"(서식|양식|작성\s*요령|신청서\s*모음|붙임\s*\d*\s*(?:서식|양식))")
+# 공고형 제목 — 자료형 낱말이 없을 때만 본다
+_NOTICE_TITLE = re.compile(r"(모집|공모|접수|신청\s*안내|지원\s*사업|지원\s*계획|추천|선발|채용|공고)")
+# 본문 모양 — 적용기간·적용대상만 있고 신청기간이 없으면 기준 문서다
+_APPLY_SIGNAL = re.compile(r"(적용\s*기간|적용기간|적용\s*대상|적용대상|시행\s*기간|적용\s*시기)")
+_APPLY_PERIOD_HINT = re.compile(r"(신청|접수|모집|응모|공모)\s*(?:기간|일정)")
+
+
+def doc_kind(name: str, text: str = "") -> str:
+    """글 하나의 유형 — 공고형(notice) · 자료형(material) · 서식형(form).
+
+    제목이 먼저다(사람이 붙인 이름이 가장 정확하다). 제목에 단서가 없을 때만 본문 모양을 본다 —
+    적용기간·적용대상만 있고 신청기간이 없는 글은 신청 공고가 아니라 기준 문서다.
+    """
+    title = _clean(name)
+    body = text or ""
+    if _FORM_TITLE.search(title) and not _MATERIAL_TITLE.search(title):
+        return DOC_FORM
+    if _MATERIAL_TITLE.search(title):
+        return DOC_MATERIAL
+    if _NOTICE_TITLE.search(title):
+        return DOC_NOTICE
+    if _APPLY_SIGNAL.search(body) and not _APPLY_PERIOD_HINT.search(body):
+        return DOC_MATERIAL
+    return DOC_NOTICE
+
+
+# ── 지침에 적힌 명시적 마감일 ───────────────────────────────
+# "청구 마감: 2026. 12. 15." 처럼 라벨과 날짜가 함께 적힌 줄. 이 줄이 있는데도 화면이
+# "상시 신청 가능" 으로 보이면 교직원은 청구 시기를 놓친다(2026-12-05 실제 글에서 확인).
+_DEADLINE_WORD = re.compile(r"마감|기한|마감일|마감일자|제출일|청구일|납부기한")
+_DEADLINE_NOUNS = ("청구", "제출", "정산", "납부", "등록")
+# 표 머리·목차에서 날짜와 함께 나오는 기간 라벨 — 마감일이 아니라 구간이다
+_PERIOD_WORDS = ("적용기간", "적용 기간", "운영기간", "운영 기간", "사용기간", "청구기간", "신청기간", "신청 기간", "접수기간", "접수 기간")
+
+
+def _explicit_deadline(text: str) -> dict[str, str] | None:
+    """본문(지침·운영계획)에 라벨과 함께 적힌 마감일 → {date, label, text}.
+
+    구간(`2026. 12. 1. ~ 12. 15.`)은 마감일로 보지 않는다 — 기간은 `_period` 칸이 맡는다.
+    """
+    for line in _lines(text):
+        plain = _SPACES.sub(" ", _strip_bullet(line).replace("|", " ")).strip()
+        if not plain or len(plain) > 140:
+            continue
+        if "~" in plain or "∼" in plain or "부터" in plain:
+            continue
+        if any(word in plain for word in _PERIOD_WORDS) and not _DEADLINE_WORD.search(plain):
+            continue
+        dates = list(_DATE.finditer(plain))
+        if len(dates) != 1:
+            continue
+        if not _DEADLINE_WORD.search(plain) and not any(noun in plain for noun in _DEADLINE_NOUNS):
+            continue
+        parts = re.match(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})", dates[0].group(0))
+        if not parts:
+            continue
+        try:
+            iso = f"{int(parts.group(1)):04d}-{int(parts.group(2)):02d}-{int(parts.group(3)):02d}"
+        except ValueError:
+            continue
+        if not (2000 <= int(parts.group(1)) <= 2100):
+            continue
+        label = next((word for word in ("청구 마감", "제출 기한", "마감") if word.replace(" ", "") in plain.replace(" ", "")), "")
+        if not label:
+            label = next((f"{noun} 마감" for noun in _DEADLINE_NOUNS if noun in plain), "마감")
+        return {"date": iso, "label": label, "text": plain[:120]}
+    return None
+
+
 def _after(text: str, labels: tuple[str, ...], *, max_items: int = 3, max_chars: int = 160) -> list[str]:
     """`적용 대상` 같은 라벨 뒤에 오는 항목 줄을 모은다 (라벨 줄 + 다음 불릿 줄들)."""
     lines = _lines(text)
@@ -374,6 +460,9 @@ def build_guide(
     body = "\n".join(filter(None, [str(program.get("summary") or ""), text]))
     rules = rules or RefineRules()
     name = _clean(program.get("name"))
+    # 글 유형과 지침에 적힌 마감일 — 공개 기준(quality)과 화면(기간 칸·검색 제목)이 같이 쓴다
+    kind = doc_kind(name, body)
+    deadline = _explicit_deadline(text)
     org = _clean(program.get("provider") or program.get("agency") or "")
     url = _clean(program.get("url") or "")
 
@@ -423,6 +512,7 @@ def build_guide(
         "headline": headline,
         "title_raw": name if name != plain_name else "",
         "rules_version": rules.version,
+        "doc_type": kind,
         "quick": quick,
         "checklist": _checklist(targets),
         "checklistMode": "all" if _checklist(targets) else "all",
@@ -437,6 +527,15 @@ def build_guide(
     }
     if practice:
         guide["practice"] = practice
+    if deadline:
+        guide["deadline"] = deadline
+    # 자료형·서식형에 실무 절차가 없으면 빈 절차 칸을 만들지 않고 "원문 핵심 요약" 모드로 보여 준다
+    # (화면 lib/program-guide.ts 의 summaryMode — 첨부에서 읽은 내용이 본문 역할을 한다)
+    practice_shown = bool(practice) and practice.get("confidence") in ("high", "low") and bool(
+        practice.get("steps") or practice.get("approvalNote")
+    )
+    if kind in (DOC_MATERIAL, DOC_FORM) and not practice_shown:
+        guide["summary_mode"] = "source"
     # 빈 칸은 싣지 않는다 — 화면이 "없음"을 그리지 않게
     for key in ("checklist", "documents", "mistakes", "faq", "forms", "sources"):
         if not guide.get(key):
@@ -465,7 +564,10 @@ def columns_from_guide(guide: dict[str, Any]) -> dict[str, Any]:
 # 교직원이 막히는 지점은 내용이 아니라 절차다. 원문 첨부에 적힌 것만 뽑는다 — 없는 절차·메뉴 경로를 만들지 않는다.
 # 재료는 enrich.practice_slice 가 만든 practice_text(절차 표시 주변)이고, 없으면 attachment_text 로 내려간다.
 
-_PRACTICE_LABELS = ("추진절차", "처리절차", "신청절차", "업무절차", "처리흐름")
+_PRACTICE_LABELS = (
+    "추진절차", "처리절차", "신청절차", "업무절차", "처리흐름", "신청 및 승인", "신청·승인",
+    "검토 및 승인", "지급 절차", "청구 절차", "처리 단계", "업무 처리 절차",
+)
 _FORM_NO = re.compile(r"(붙임\s*\d+(?:-\d+)?|서식\s*\d+|별지\s*제?\s*\d+\s*호?\s*서식)")
 _SYSTEM_IN_LINE = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)")
 _SYSTEM_PATH = re.compile(r"(NEIS|나이스|K-에듀파인|에듀파인|업무포털|복지포털)\s*[>＞›]\s*([^|]{2,60})")
@@ -589,8 +691,12 @@ def _normalize_practice(raw: object) -> dict[str, Any] | None:
     } if (steps or raw.get("approvalNote") or raw.get("docs") or raw.get("season") or raw.get("neis")) else None
 
 
-def _is_action_step(candidate: str) -> bool:
-    """이 줄이 '교직원이 하는 일'인가 — 법령 조문·목차 낱말·대상 목록은 단계가 아니다."""
+def _is_action_step(candidate: str, *, sentences: bool = False) -> bool:
+    """이 줄이 '교직원이 하는 일'인가 — 법령 조문·목차 낱말·대상 목록은 단계가 아니다.
+
+    `sentences=True` 는 `Ⅲ. 신청 및 승인` 처럼 절차라고 밝힌 목차 아래를 볼 때다. 그 안의
+    "‣ 신청서를 작성해 학교장에게 제출한다." 는 서술형이지만 절차다 — 길이만으로 버리지 않는다.
+    """
     plain = candidate.strip()
     if len(plain) < 2:
         return False
@@ -599,7 +705,7 @@ def _is_action_step(candidate: str) -> bool:
     if _STATUTE_HINT.search(plain):
         return False
     # 조문·설명 문장은 길고 서술형으로 끝난다("…할 수 있다."). 짧은 단계 문구는 통과시킨다.
-    if len(plain) > 24 and _SENTENCE_END.search(plain):
+    if not sentences and len(plain) > 24 and _SENTENCE_END.search(plain):
         return False
     # "…신청한 경우 예비후보자 등록을 위해" 같은 조건절은 조문 설명이지 단계가 아니다
     if "경우" in plain and len(plain) > 30:
@@ -689,12 +795,119 @@ def _label_steps(text: str) -> list[str]:
     return []
 
 
+# ── 지침형 절차: Ⅲ·Ⅳ 목차 아래 불릿 · 표 행 ─────────────────
+# 지침·운영계획은 절차를 "추진절차" 라벨로도, `Ⅲ. 신청 및 승인` 목차 아래 ‣ 불릿으로도,
+# `신청 | 담당자 | 내용` 표로도 적는다. 라벨·ⓐ~ⓘ 만 보면 이런 지침은 절차가 비어
+# "이 글은 절차가 없어요" 가 된다(2026-12-05).
+_SECTION_HEAD = re.compile(
+    r"^(?:(?:\u2160|\u2161|\u2162|\u2163|\u2164|\u2165|\u2166|\u2167|\u2168|\u2169|I{1,3}V?|V?I{1,3})[.\s·]{0,4}"
+    r"|제\s*\d+\s*[장절][.\s]{0,4})\s*(?P<title>[^\n]{0,30})$"
+)
+# 이 목차는 절차를 담는다 — 제목에 이 낱말이 있어야 그 아래 줄을 단계로 본다
+_SECTION_WORDS = ("절차", "신청", "승인", "검토", "심사", "청구", "지급", "제출", "처리", "배정", "정산")
+# 표 형식 절차의 머리행·단계 이름
+_TABLE_HEADER = {
+    "단계", "구분", "구 분", "절차", "추진절차", "순서", "담당", "담당자", "내용", "비고", "비 고",
+    "기관", "주관", "대상", "시기", "일정", "처리", "단계명", "구분\n",
+}
+
+
+def _section_steps(text: str) -> list[str]:
+    """`Ⅲ. 신청 및 승인` 목차 아래 불릿(‣·○·-) 줄들 — 지침형 자료의 실제 모양.
+
+    절차를 담은 목차가 여럿이면 "단계로 읽히는 줄" 이 가장 많은 묶음을 고른다(목차·정의 절은 버린다).
+    """
+    groups: list[list[str]] = []
+    current: list[str] | None = None
+    for line in _lines(text):
+        plain = _strip_bullet(line)
+        head = _SECTION_HEAD.match(line) or _SECTION_HEAD.match(plain)
+        if head:
+            title = _clean(head.group("title")).strip(" .·:：-")
+            current = [] if title and any(word in title for word in _SECTION_WORDS) else None
+            if current is not None:
+                groups.append(current)
+            continue
+        if current is None:
+            continue
+        item = _SPACES.sub(" ", _strip_bullet(line).replace("|", " ")).strip()
+        if 2 <= len(item) <= 100:
+            current.append(item)
+        if len(current) >= 12:
+            current = None
+    best: list[str] = []
+    for group in groups:
+        steps = [item for item in group if _is_action_step(item, sentences=True)]
+        if len(steps) > len(best):
+            best = steps
+    return best[:8]
+
+
+def _table_steps(text: str) -> list[tuple[str, str]]:
+    """표 행을 단계로 — `| 신청 | 교직원 | 신청서를 학교장에게 제출 |` → ("신청 — …", "신청자").
+
+    머리행(`구분|내용|담당`)과 날짜만 있는 일정표는 단계가 아니다. 단계 이름(신청·검토·승인) 칸은
+    이미 "이 순서" 를 말하므로 action 앞에 붙여 "신청 — 신청서 작성" 으로 읽히게 하고,
+    담당 칸(교직원·학교장·행정실)이 있으면 그 단계의 주어로 쓴다.
+    """
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for line in _lines(text):
+        if "|" not in line:
+            continue
+        cells = [_SPACES.sub(" ", cell).strip(" .·-") for cell in line.strip().strip("|").split("|")]
+        cells = [cell for cell in cells if cell]
+        if len(cells) < 2:
+            continue
+        if cells[0] in _TABLE_HEADER or cells[0].replace(" ", "") in _TABLE_HEADER:
+            continue
+        if any(word in cells[0].replace(" ", "") for word in _DOC_LABEL_CELL):
+            continue  # 제출서류 행 — 단계가 아니라 `_docs_from_table` 이 맡는다
+        if _SCHEDULE_DATE.search(cells[0]) or _SCHEDULE_DATE.search(cells[-1]):
+            continue
+        # 단계 이름(짧은 칸) + "무엇을 하는지" 가 있는 칸 + 담당 칸
+        stage = cells[0] if len(cells[0]) <= 8 else ""
+        body_cell = next((cell for cell in cells[1:] if _is_action_step(cell)), "")
+        if stage and body_cell:
+            # "검토 — 근무 계획 검토 후 …" 처럼 같은 말이 겹치면 단계 이름은 붙이지 않는다
+            action = body_cell if stage in body_cell else f"{stage} — {body_cell}"
+        elif body_cell:
+            action = body_cell
+        elif _is_action_step(cells[0]) and len(cells[0]) > 8:
+            action = cells[0]
+        else:
+            continue
+        action = _SPACES.sub(" ", action)[:100]
+        if action in seen:
+            continue
+        seen.add(action)
+        actor = next((cell for cell in cells[1:] if cell != body_cell and _actor(cell)), "")
+        out.append((action, _actor(actor) or _actor(action)))
+        if len(out) >= 8:
+            break
+    return out if len(out) >= 2 else []
+
+
 def _actor(action: str) -> str:
-    if "학교장" in action:
+    """누가 하는 일인가 — 문장 첫머리의 주어를 먼저 본다.
+
+    "신청자는 유연근무 신청서를 … 학교장에게 제출한다" 는 신청자가 하는 일이다. 예전에는
+    '학교장' 낱말만 보고 행정실·학교장으로 잡아, 단계마다 담당이 뒤바뀌었다(2026-12-05).
+    """
+    plain = action.strip()
+    if plain.startswith(("신청자", "교직원", "본인", "신청인", "근로자")):
+        return "신청자"
+    if plain.startswith(("학교장", "교장")):
         return "학교장"
-    if any(word in action for word in ("행정실", "담당부서", "담당자", "기관운영자", "인사담당")):
+    if plain.startswith(("행정실", "담당부서", "담당자", "기관운영자", "인사담당")):
         return "행정실"
-    if any(word in action for word in ("신청자", "교직원", "본인", "신청인")):
+    # "학교장에게 제출" 은 받는 사람이다 — 주어로 오해하지 않게 조사 붙은 말은 뺄고 본다
+    rest = re.sub(r"\S{0,8}에게", "", plain)
+    if "학교장" in rest:
+        return "학교장"
+    if any(word in rest for word in ("행정실", "담당부서", "담당자", "기관운영자", "인사담당")):
+        return "행정실"
+    if any(word in rest for word in ("신청자", "교직원", "본인", "신청인")):
         return "신청자"
     return ""
 
@@ -746,6 +959,39 @@ def _practice_docs(text: str) -> list[dict[str, str]]:
             out.append(row)
         if len(out) >= 8:
             break
+    return out
+
+
+# 표로 적은 제출서류 — `| 제출서류 | 신청서, 재직증명서 |`
+_DOC_LABEL_CELL = ("제출서류", "구비서류", "첨부서류", "신청서류", "준비서류", "필요서류", "제출물")
+
+
+def _docs_from_table(text: str) -> list[dict[str, str]]:
+    """표 행의 제출서류 칸을 서류 목록으로 — 지침·운영계획은 서류도 표로 적는다."""
+    out: list[dict[str, str]] = []
+    for line in _lines(text):
+        if "|" not in line:
+            continue
+        cells = [_SPACES.sub(" ", cell).strip(" .·-") for cell in line.strip().strip("|").split("|")]
+        cells = [cell for cell in cells if cell]
+        if len(cells) < 2:
+            continue
+        label = cells[0].replace(" ", "")
+        if not any(word in label for word in _DOC_LABEL_CELL):
+            continue
+        for cell in cells[1:]:
+            for chunk in re.split(r"[,、·/]|\s및\s", cell):
+                name = _clean(chunk).strip(" .·-()[]")
+                if not (2 <= len(name) <= 40):
+                    continue
+                if name.replace(" ", "") in _PLACEHOLDER:
+                    continue
+                form_match = _FORM_NO.search(chunk)
+                row = {"name": name[:80], "form": (_clean(form_match.group(1))[:20] if form_match else ""), "when": "항상"}
+                if row not in out:
+                    out.append(row)
+                if len(out) >= 8:
+                    return out
     return out
 
 
@@ -807,6 +1053,9 @@ def _practice_basis(text: str, from_label: str, steps: list[str], approval_note:
             break
     if not quote:
         quote = approval_note[:200]
+    # 절차가 Ⅲ·Ⅳ 목차나 표에서 온 경우에는 번호 줄이 없다 — 첫 단계 문장을 근거로 남긴다
+    if not quote and steps:
+        quote = _SPACES.sub(" ", steps[0]).strip()[:200]
     return [{"quote": quote, "from": from_label[:80]}] if quote else []
 
 
@@ -838,6 +1087,13 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
             flow = [item for item in _flow_steps(body) if _is_action_step(item[0])]
     if len(numbered) < 2 and len(flow) < 2:
         numbered = _label_steps(body)
+    # 라벨·ⓐ~ⓘ 이 없는 지침은 Ⅲ·Ⅳ 목차 아래 불릿, 또는 표 행으로 절차를 적는다 (2026-12-05)
+    table_rows: list[tuple[str, str]] = []
+    if len(numbered) < 2 and len(flow) < 2:
+        numbered = _section_steps(body)
+    if len(numbered) < 2 and len(flow) < 2:
+        table_rows = _table_steps(body)
+        numbered = [action for action, _ in table_rows]
     # 날짜·부서만 있는 일정표는 단계로 올리지 않는다 — "1. 9.18. 학교" 가 순서처럼 보이면 안 된다
     candidates = [action for action, _ in flow] if len(flow) >= 2 else list(numbered)
     schedule_only = _looks_like_schedule(candidates)
@@ -850,13 +1106,20 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
             for index, (action, note) in enumerate(flow[:8])
         ]
     else:
+        table_actors = {action: actor for action, actor in table_rows}
         steps = [
-            {"n": index + 1, "actor": _actor(action), "action": action[:120], "system": _system(action), "note": ""}
+            {
+                "n": index + 1,
+                "actor": table_actors.get(action) or _actor(action),
+                "action": action[:120],
+                "system": _system(action),
+                "note": "",
+            }
             for index, action in enumerate(numbered[:8])
         ]
     approval_path = _approval_path(body)
     approval_note = _approval_note(body)
-    docs = _practice_docs(body) or _practice_docs_from_steps(numbered or [action for action, _ in flow])
+    docs = _practice_docs(body) or _docs_from_table(body) or _practice_docs_from_steps(numbered or [action for action, _ in flow])
     season = _practice_season(body)
     systems = _practice_systems(body)
     attachments = program.get("attachments") or []
@@ -874,7 +1137,9 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
     flow_approval = bool(flow) and len(flow) >= 2 and any(
         ("결재" in action) or ("승인" in action) for action, _ in flow
     )
-    high = len(steps) >= 2 and (approval_path != "unknown" or bool(docs) or bool(systems) or flow_approval)
+    # 단계마다 담당(신청자·행정실·학교장)이 적혀 있으면 원문이 절차를 그린 것이다
+    step_actors = any(step.get("actor") for step in steps)
+    high = len(steps) >= 2 and (approval_path != "unknown" or bool(docs) or bool(systems) or flow_approval or step_actors)
     result = {
         "version": PRACTICE_VERSION,
         "approvalPath": approval_path,

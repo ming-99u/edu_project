@@ -24,13 +24,22 @@ function SectionHeading({ children, color, id }: { children: React.ReactNode; co
   );
 }
 
-/** 상단 4문장 — 누가·얼마·언제·어디서 */
-export function GuideQuick({ quick, color }: { quick: NonNullable<ProgramGuide["quick"]>; color: string }) {
+/** 상단 4문장 — 누가·얼마·언제·어디서. 자료형은 기간·대상이 중심이라 칸 이름을 바꿔 읽는다 */
+export function GuideQuick({
+  quick,
+  color,
+  docType,
+}: {
+  quick: NonNullable<ProgramGuide["quick"]>;
+  color: string;
+  docType?: ProgramGuide["docType"];
+}) {
+  const guideDoc = !!docType && docType !== "notice";
   const rows = [
-    { k: "누가", v: quick.who },
-    { k: "얼마", v: quick.amount },
-    { k: "언제", v: quick.when },
-    { k: "어디서", v: quick.where },
+    { k: guideDoc ? "적용 대상" : "누가", v: quick.who, w: guideDoc ? "w-16" : "w-12" },
+    { k: guideDoc ? "기준·금액" : "얼마", v: quick.amount, w: guideDoc ? "w-16" : "w-12" },
+    { k: guideDoc ? "적용 기간" : "언제", v: quick.when, w: guideDoc ? "w-16" : "w-12" },
+    { k: guideDoc ? "안내 기관" : "어디서", v: quick.where, w: guideDoc ? "w-16" : "w-12" },
   ].filter((r) => r.v);
   return (
     <section aria-label="한눈에 보기"><Card elevation="low" padding={6}>
@@ -38,7 +47,7 @@ export function GuideQuick({ quick, color }: { quick: NonNullable<ProgramGuide["
       <dl className="space-y-2.5">
         {rows.map((r) => (
           <div key={r.k} className="flex gap-3 text-[15px] leading-relaxed">
-            <dt className="w-12 shrink-0 font-semibold" style={{ color }}>{r.k}</dt>
+            <dt className={`${r.w} shrink-0 font-semibold`} style={{ color }}>{r.k}</dt>
             <dd className="text-[var(--text-muted)]">{r.v}</dd>
           </div>
         ))}
@@ -70,15 +79,19 @@ export default function ProgramGuideSections({
 }) {
   const interactiveDocs = !!detail && detail.docs.length > 0 && !!slug;
   const interactivePitfalls = !!detail && detail.pitfalls.length > 0;
+  // 실무 절차가 없는 자료형(지침·기준 문서) — "절차 없음" 빈 칸 대신 원문에서 읽은 내용을 본문처럼 보여 준다
+  const sourceSummary = guide.summaryMode === "source";
   return (
     <>
       {/* 첨부 지침 요약 — 본문이 "붙임 참고"뿐인 글에서 첨부에서 읽은 내용을 먼저 보여 준다 */}
       {guide.attachmentSummary && (
         <section><Card variant="muted" padding={5}>
-          <SectionHeading color={color}>첨부 지침에서 확인한 내용</SectionHeading>
+          <SectionHeading color={color}>{sourceSummary ? "원문 핵심 요약" : "첨부 지침에서 확인한 내용"}</SectionHeading>
           <p className="text-sm leading-relaxed text-[var(--text-muted)]">{guide.attachmentSummary}</p>
           <p className="mt-2 text-[12.5px] text-[var(--text-subtle)]">
-            교육청이 올린 첨부 파일(한글·PDF)에서 읽은 내용이에요. 원문 전체는 아래 첨부 파일로 확인하세요.
+            {sourceSummary
+              ? "이 자료는 신청 공고가 아니라 지침·기준 문서예요. 교육청이 올린 첨부 파일(한글·PDF)에서 읽은 내용을 정리했고, 전체 내용과 적용 기간은 아래 첨부 파일로 확인하세요."
+              : "교육청이 올린 첨부 파일(한글·PDF)에서 읽은 내용이에요. 원문 전체는 아래 첨부 파일로 확인하세요."}
           </p>
         </Card></section>
       )}
