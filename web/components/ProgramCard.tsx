@@ -11,6 +11,7 @@ import BookmarkButton from "./BookmarkButton";
 import ReviewBadge from "./ReviewBadge";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
 import { deadlineDisplay, untilSuffix } from "@/lib/deadline";
+import { deadlineNote } from "@/lib/doc-type";
 import { plainText } from "@/lib/site";
 
 interface ProgramCardProps {
@@ -46,7 +47,8 @@ export default function ProgramCard({ data }: ProgramCardProps) {
 
   /** 마감 상태는 카드마다 정확히 하나만 — 우선순위대로 */
   const deadline = !f.마감일 ? (
-    <Text color="secondary">일정 확인 필요</Text>
+    // 지침·운영계획은 신청 기간이 없는 게 정상 — 제목의 연도(2026년 기준)로 보여 준다 (lib/doc-type.ts)
+    <Text color="secondary">{deadlineNote(f.사업명)}</Text>
   ) : dl.days !== null && dl.days >= 0 && dl.days <= 7 ? (
     <Badge variant="error" label={dl.dday} />
   ) : dl.days === null && dl.dday === "상시" && dl.text === "상시 신청 가능" ? (

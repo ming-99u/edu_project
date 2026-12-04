@@ -10,6 +10,8 @@ import RouteTracker from "@/components/RouteTracker";
 import NavBar from "@/components/NavBar";
 import LeftRailAd from "@/components/LeftRailAd";
 import SiteFloatingNav from "@/components/SiteFloatingNav";
+import { MoaSeriesFooter } from "@/components/MoaSeries";
+import { nextYearInfo } from "@/lib/next-year";
 import NotOfficialNotice from "@/components/NotOfficialNotice";
 import Analytics from "@/components/Analytics";
 import AdSenseScript from "@/components/AdSenseScript";
@@ -24,7 +26,6 @@ export const metadata: Metadata = {
     template: "%s | 교원모아",
   },
   description: SITE_DESCRIPTION,
-  keywords: ["교직원 복지", "맞춤형복지", "교원 복무", "교원 수당", "교육공무직", "기간제교원", "시도교육청"],
   applicationName: SITE_NAME,
   alternates: { canonical: "/", types: { "application/rss+xml": [{ url: "/rss.xml", title: "교원모아 새 소식" }] } },
   openGraph: {
@@ -130,6 +131,8 @@ export default async function RootLayout({
           <footer className="site-footer border-t border-[var(--border)] bg-[var(--bg)] mt-16">
             {/* 푸터 링크 그리드 */}
             <div className="max-w-[1120px] mx-auto px-4 py-10">
+              {/* 같은 운영자의 네 사이트 — 어느 화면에서든 같은 자리에 둔다 */}
+              <MoaSeriesFooter current="edu" />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 mb-10">
 
                 {/* 브랜드 */}
@@ -169,6 +172,10 @@ export default async function RootLayout({
                     </li>
                     <li>
                       <AxLink href="/compare" size="sm" color="secondary" weight="semibold">복지·복무 비교</AxLink>
+                    </li>
+                    <li>
+                      {/* 연말에 다음 해로 자동 전환 — 연도를 코드에 박지 않는다 (lib/next-year.ts) */}
+                      <AxLink href="/next-year" size="sm" color="secondary" weight="semibold">{nextYearInfo().year}년 달라지는 점</AxLink>
                     </li>
                     {CATEGORY_PAGES.map((c) => (
                       <li key={c.slug}>

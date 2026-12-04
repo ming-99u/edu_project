@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   alternates: { canonical: `${SITE_URL}/about` },
-  openGraph: { title: `${TITLE} | ${SITE_NAME}`, description: DESCRIPTION, url: `${SITE_URL}/about`, siteName: SITE_NAME },
+  openGraph: { images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630 }], title: `${TITLE} | ${SITE_NAME}`, description: DESCRIPTION, url: `${SITE_URL}/about`, siteName: SITE_NAME },
 };
 
 export default function AboutPage() {
@@ -25,7 +25,7 @@ export default function AboutPage() {
       <h2>무엇을 볼 수 있나요</h2>
       <ul>
         <li>
-          <strong>교육청별 기준</strong> — 17개 시·도교육청과 전국 공통 자료를 구분해 보여 드려요. 우리 교육청의 운영계획과 다른 교육청의 기준을 나란히 확인할 수 있어요.
+          <strong>교육청별 기준</strong> — 교육청별 자료와 전국 공통 자료를 구분해 보여 드려요. 지금은 8개 교육청(서울·경기·인천·부산·충북·경남·전북·제주) 자료를 모으고 있고, 나머지 교육청도 차례로 넓혀 가요. 우리 교육청의 운영계획과 다른 교육청의 기준을 나란히 확인할 수 있어요.
         </li>
         <li>
           <strong>복지점수·단체보험·건강검진</strong> — 맞춤형복지 운영계획에서 기본점수·변동점수·추가점수와 청구 기간, 단체보험 보장 내용을 정리해요.

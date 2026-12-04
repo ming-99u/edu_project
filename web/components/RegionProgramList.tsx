@@ -70,7 +70,21 @@ export default function RegionProgramList({
       </Text>
 
       {/* 카드 그리드 */}
-      {visible.length === 0 ? (
+      {programs.length === 0 ? (
+        /* 수집하지 않는 교육청 — 빈 목록만 두면 막다른 길이 된다. '준비 중'이라고 말하고 바로 볼 수 있는 곳으로 보낸다
+           (2026-12-04. 예전에는 '전체 보기'가 같은 주소라 눌러도 그대로였다) */
+        <EmptyState
+          headingLevel={2}
+          title={`${sido} 교육청 자료는 아직 준비 중이에요`}
+          description="교육청마다 게시판 구조가 달라 순서대로 넣고 있어요. 그동안은 전국 공통 자료와 다른 교육청 자료를 먼저 볼 수 있어요."
+          actions={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button href="/open" label="전국 공통·전체 자료 보기" />
+              <Button href="/timeline" variant="secondary" label="시즌 타임라인 보기" />
+            </div>
+          }
+        />
+      ) : visible.length === 0 ? (
         <EmptyState
           headingLevel={2}
           title={emptyTitle}

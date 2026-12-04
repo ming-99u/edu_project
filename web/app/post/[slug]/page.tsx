@@ -31,6 +31,8 @@ import ShareButtons from "@/components/ShareButtons";
 import AddToCalendar from "@/components/AddToCalendar";
 import CompareLinks from "@/components/CompareLinks";
 import { deadlineDisplay, deadlineEnd } from "@/lib/deadline";
+import { periodLabel, periodValue } from "@/lib/doc-type";
+import TrustBox from "@/components/TrustBox";
 import { applyMode, extractApplyUrl, linkifyHtml, type ApplyMode } from "@/lib/apply";
 import { resolveDetailBlocks, type DetailBlocks, type DetailSource } from "@/lib/detail-blocks";
 import DocChecklist from "@/components/DocChecklist";
@@ -376,7 +378,8 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   const facts: { label: string; value: string; strong?: boolean }[] = [
     // 2차 가공 본문에는 '이만큼 받아요' 섹션이 같은 내용을 담고 있어 카드로 한 번 더 보여주지 않는다
     !post.가공본문 && post.지원금액 && { label: "지원 내용", value: plainText(post.지원금액), strong: true },
-    { label: "신청 기간", value: dl.text }, // D-day 는 바로 위 배지에 있다
+    // 지침·운영계획은 '신청 기간'이 아니라 '적용 기간' — 전부 "일정 확인 필요"로 비어 보이던 자리 (lib/doc-type.ts)
+    { label: periodLabel(post.제목), value: periodValue(post.제목, dl.text) }, // D-day 는 바로 위 배지에 있다
     region && { label: "지역", value: region },
     // 문의처가 부서 이름까지 담고 있으면 담당 칸은 같은 말의 반복이다
     post.담당 && !post.문의 && { label: "담당", value: post.담당 },
@@ -711,6 +714,15 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               title={post.제목}
               color={color}
             />
+            {/* 신뢰 박스 — 출처(교육청 게시판)·확인일·민간 서비스 고지·오류 신고 (2026-12-04) */}
+            <TrustBox
+              source={post.출처}
+              agency={post.담당}
+              contact={post.문의}
+              checkedAt={post.확인일}
+              officialUrl={post.공식URL}
+            />
+
             {/* 휴대폰 하단 고정 신청 바는 2026-11-30에 걷었다 — 화면 아래를 계속 덮고 있어
                 본문보다 외부 이동을 재촉하는 것처럼 보였다는 지적. 신청·원문 링크는 본문의
                 '신청 방법' 버튼과 아랫칸 카드에 그대로 있다. */}
@@ -719,7 +731,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
           {/* ── 오른쪽: 마감·찜 요약 카드 (광고 없음, 외부 링크 없음) ── */}
           <aside className="lg:w-64 space-y-4 sidebar-sticky self-start hidden lg:block max-h-[calc(100vh-92px)] overflow-y-auto">
             <Card elevation="low" padding={5} style={{ borderTop: `3px solid ${color}` }}>
-              <p className="text-xs text-[var(--text-subtle)] mb-1">신청 기간</p>
+              <p className="text-xs text-[var(--text-subtle)] mb-1">{periodLabel(post.제목)}</p>
               <p className={`text-sm font-semibold mb-4 ${dday ? (dl.closed ? "text-stone-500" : "text-[var(--danger)]") : "text-[var(--accent-dark)]"}`}>
                 {deadline}
               </p>

@@ -47,7 +47,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     ...(thin ? { robots: { index: false, follow: true } } : {}),
     title,
     description,
-    keywords: page.keywords,
     openGraph: {
       title,
       description,

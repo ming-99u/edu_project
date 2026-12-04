@@ -10,6 +10,7 @@ import { db, publicDb, sanitizeSearchTerm, PUBLIC_REVALIDATE } from "./supabase"
 import { countReviewsByProgram } from "./community";
 import { countFieldTips } from "./reviews";
 import { DETAIL_STATUS, VISIBLE_STATUS } from "./program-status";
+import { audienceByKey } from "./constants";
 import { normalizeSido, sidoAliases } from "./regions";
 import { daysUntil, deadlineEnd, isPastEnd, kstToday, openEndFilter } from "./deadline";
 import { rankRecommendations, RECOMMEND_MIN, type RecommendSeed } from "./recommend";
@@ -219,6 +220,8 @@ export interface ListProgramsParams {
   sigungu?: string | null;
   sort?: string | null;
   pageSize?: number;
+  /** 대상 필터 키 — 교원 / 기간제교원 / 교육공무직 / 행정직 (lib/constants.ts AUDIENCES) */
+  audience?: string | null;
   /** 시작 행 인덱스(문자열). 응답의 offset을 그대로 되돌려주면 됩니다. */
   offset?: string | null;
 }
@@ -243,6 +246,12 @@ export async function listPrograms(
       .in("status", VISIBLE_STATUS)
       .or(openEndFilter(today));
     if (params.cat) q = q.eq("category", params.cat);
+    // 대상 필터 — 제목·대상(target)에 그 대상의 말이 있는 자료만. 낱말끼리는 OR 이다.
+    const audience = audienceByKey(params.audience);
+    if (audience) {
+      const terms = audience.terms.slice(0, 4);
+      q = q.or(terms.flatMap((t) => [`name.ilike.%${t}%`, `target.ilike.%${t}%`]).join(","));
+    }
     for (const term of searchTerms(params.q)) {
       q = q.or(SEARCH_FIELDS.map((f) => `${f}.ilike.%${term}%`).join(","));
     }

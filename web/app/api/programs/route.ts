@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listPrograms } from "@/lib/db";
 import { corsHeaders, guardOffsetTraversal } from "@/lib/api-guard";
 import { normalizeSido } from "@/lib/regions";
-import { CATEGORIES } from "@/lib/constants";
+import { CATEGORIES, audienceByKey } from "@/lib/constants";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
   const sort = searchParams.get("sort") || "deadline";
   const pageSize = Math.min(parseInt(searchParams.get("pageSize") || "30", 10) || 30, 100);
   const offset = searchParams.get("offset") || "";
+  const audience = audienceByKey(searchParams.get("aud"))?.key ?? null;
 
   // 허용 목록 검증
   const validCat =
@@ -39,6 +40,7 @@ export async function GET(req: NextRequest) {
       sort,
       pageSize,
       offset,
+      audience,
     });
 
     return NextResponse.json(data, {

@@ -3,8 +3,18 @@ import { categoryLabel } from "./constants";
 /** 사이트 기본 정보 — URL·이름을 한 곳에서 관리 */
 export const SITE_URL = (process.env.NEXT_PUBLIC_URL || "https://edu.mmooaa.com").replace(/\/$/, "");
 export const SITE_NAME = "교원모아";
+/**
+ * 지금 자료를 모으고 있는 교육청 — 수집 소스(pipeline/src/edu_data/sources)에 있는 곳만.
+ * 2026-12-04: "전국 17개 시·도교육청"이라고 쓰고 있었지만 실제로 모으던 곳은 6곳이었다.
+ * 수집이 늘면 이 목록과 파이프라인 SOURCES 를 같이 고친다(화면 문구가 자동으로 따라온다).
+ */
+export const COLLECTED_OFFICES = ["서울", "경기", "인천", "부산", "충북", "경남", "전북", "제주"] as const;
+
+/** 교육청 수집 범위 안내 — 첫 화면·소개·검색 결과가 같은 말을 하도록 한 곳에 둔다 */
+export const COVERAGE_NOTE = `${COLLECTED_OFFICES.join("·")} 교육청의 공개 자료를 모으고 있고, 나머지 교육청도 게시판 구조를 확인하며 차례로 넓히고 있어요.`;
+
 export const SITE_DESCRIPTION =
-  "전국 17개 시·도교육청의 교직원 복지·복무·수당·연수 정보를 한곳에 모아 쉽게 정리했어요.";
+  "교육청마다 흩어진 교직원 복지·복무·수당·연수 자료를 한곳에 모아 쉽게 정리했어요. " + COVERAGE_NOTE;
 
 // 시도 목록은 lib/regions.ts 가 소유한다 (URL 키·DB 표기·순서를 한 곳에서). 기존 import 경로를 위해 재수출
 export { SIDO_LIST } from "./regions";

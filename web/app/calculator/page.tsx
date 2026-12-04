@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   alternates: { canonical: `${SITE_URL}/calculator` },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/calculator`, siteName: SITE_NAME, locale: "ko_KR" },
+  openGraph: { images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630 }], title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/calculator`, siteName: SITE_NAME, locale: "ko_KR" },
 };
 
 const CALCULATORS = [
@@ -48,7 +48,7 @@ const CALCULATORS = [
     title: "맞춤형복지 점수 계산기",
     desc: "교육청·근속연수·부양가족·발령 시기로 올해 복지점수(1점=1,000원)를 계산해요.",
     basis: "교육청 맞춤형복지 업무처리 지침 (서울·경기 확인)",
-    tag: "17개 교육청",
+    tag: "17개 교육청 기준값",
   },
 ];
 

@@ -60,6 +60,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     description: description.slice(0, 150),
     alternates: { canonical: url },
     openGraph: {
+      images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630 }],
       title: post.title,
       description: description.slice(0, 150),
       type: "article",

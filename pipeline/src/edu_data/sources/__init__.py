@@ -82,18 +82,24 @@ SOURCES: dict[str, Any] = {
         default_category="맞춤형복지",
         notes="맞춤형복지제도 업무처리 지침, 단체보험 청구 서식",
     ),
-    "goe_press": BoardSource(
-        code="goe_press",
-        label="경기도교육청 보도자료",
-        base_url="https://www.goe.go.kr",
-        list_path="/goe/na/ntt/selectNttList.do",
-        bbs_id="1922",
-        mi="10102",
-        org="경기도교육청",
-        region="경기",
-        default_category="제휴·생활",
-        notes="복무·수당·복지 정책 보도자료 — 제목에 교직원 주제어가 있는 글만",
-        title_keywords=("복지", "복무", "수당", "휴가", "휴직", "연수", "교직원", "교육공무직", "기간제", "급여", "보험", "건강검진", "상담", "심리"),
+    # ── 2026-12-04: goe_press(경기도교육청 보도자료)는 뺐다 ──────────
+    # 게시판 최신 10건이 "○○고, 나도 작가반 출판 기념회"·"△△축제 성료" 같은 행사 소식이었다.
+    # 제목 필터(복지·복무…)를 걸어도 '축제·수상'이 섞여 들어와, 교직원 복지·복무 자료 사이에
+    # 학교 행사 기사가 공개됐다. 경기 지역은 gew_welfare(교직원복지센터)가 계속 맡는다.
+    # (다른 게시판에 섞여 올라오는 행사 글은 src/edu_data/noise.py 가 제목으로 거른다)
+    # ── 인천 (2026-12-04 라이브 확인: 목록 10건·상세·첨부 hwpx) ─────
+    "ice_labor": BoardSource(
+        code="ice_labor",
+        label="인천광역시교육청 노사협력과 자료실",
+        base_url="https://ice.go.kr",
+        list_path="/ice/na/ntt/selectNttList.do",
+        bbs_id="2084",
+        mi="12306",
+        org="인천광역시교육청",
+        region="인천",
+        default_category="기간제·공무직",
+        notes="교육공무직원 보수·복무·특별휴가, 인사노무관리 연수 자료, 교섭·협의 합의서",
+        title_keywords=("복무", "보수", "급여", "휴가", "휴직", "노무", "인사", "복지", "단체협약", "교섭", "건강검진", "연수"),
     ),
     "pen_hr": BoardSource(
         code="pen_hr",

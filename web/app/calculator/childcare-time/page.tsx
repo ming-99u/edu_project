@@ -17,6 +17,7 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   alternates: { canonical: `${SITE_URL}/calculator/childcare-time` },
   openGraph: {
+    images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630 }],
     title: TITLE,
     description: DESCRIPTION,
     url: `${SITE_URL}/calculator/childcare-time`,
