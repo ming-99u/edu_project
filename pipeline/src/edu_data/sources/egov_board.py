@@ -340,7 +340,9 @@ class EgovBoard:
                         detail = self.detail(entry.ntt_sn)
                     except Exception as error:  # noqa: BLE001 - 한 글의 상세가 막혀도 목록은 살린다
                         detail = Detail()
-                        entry.note = f"상세 실패: {type(error).__name__}"
+                        # 이유까지 남긴다 — 2026-12-05 부산 pen_hr 3건이 "상세 실패: ApiError"만 남겨
+                        # 4xx/5xx/타임아웃 중 무엇이었는지 알 수 없었다(다음날 재현되지 않아 진단 불가)
+                        entry.note = f"상세 실패: {type(error).__name__}: {str(error)[:160]}"
                 program = self.to_program(entry, detail)
                 if detail.title == "" and entry.note:
                     program.extra["detail_warning"] = entry.note
