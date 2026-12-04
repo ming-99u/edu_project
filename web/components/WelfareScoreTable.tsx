@@ -67,6 +67,12 @@ export default function WelfareScoreTable({
 
   return (
     <div className={className}>
+      {/* 640px 표가 390px 화면에서 잘려 보여 "표가 깨졌다"고 느꼈다. 휴대폰에는 밀어 보라는 안내와
+          오른쪽 페이드를 같이 둔다 — 표 자체는 스크롤된다 (2026-12-04) */}
+      <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] leading-relaxed text-[var(--text-subtle)] sm:hidden">
+        <span aria-hidden="true">↔</span> 표를 좌우로 밀면 교육청별 점수를 나란히 볼 수 있어요
+      </p>
+      <div className="relative">
       <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
         <table className="w-full min-w-[640px] border-collapse text-left text-[13.5px] leading-relaxed">
           <caption className="sr-only">서울·경기교육청 2026년 맞춤형복지 배정 점수와 국가 기준 비교</caption>
@@ -91,6 +97,8 @@ export default function WelfareScoreTable({
             ))}
           </tbody>
         </table>
+      </div>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-xl sm:hidden" style={{ background: "linear-gradient(to left, var(--bg), transparent)" }} />
       </div>
       <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--text-subtle)]">
         서울·경기는 2026년 업무처리 지침 원문에서 확인한 값입니다. 국가 기준은 인사혁신처 「맞춤형 복지제도」 구조의

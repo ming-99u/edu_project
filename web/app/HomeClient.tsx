@@ -180,10 +180,12 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
           </dl>
         ) : <p>새로 올라온 자료와 신청 기한이 가까운 자료를 모아 봤어요.</p>}
         {initial?.week?.urgent && initial.week.urgent.length > 0 && (
-          <ul className="mt-3 space-y-1.5">
+          // 제목이 길면 nowrap(truncate)이라 폭을 밀어냈다 — 390px 에서 문서 폭이 571px 로 벌어져
+          // 오른쪽이 잘리고 하단 메뉴까지 밀렸다. 목록이 flex 아이템이라 min-w-0·w-full 로 폭을 묶어 준다 (2026-12-04)
+          <ul className="mt-3 w-full min-w-0 space-y-1.5">
             {initial.week.urgent.map((u) => (
-              <li key={`${u.kind}-${u.href}`} className="flex items-start justify-between gap-2 text-[13px]">
-                <Link href={u.href} className="min-w-0 truncate text-[var(--text)] underline-offset-2 hover:underline">{u.title}</Link>
+              <li key={`${u.kind}-${u.href}`} className="flex min-w-0 items-start justify-between gap-2 text-[13px]">
+                <Link href={u.href} className="min-w-0 flex-1 truncate text-[var(--text)] underline-offset-2 hover:underline">{u.title}</Link>
                 <span className={u.kind === "closing" ? "shrink-0 font-semibold text-[var(--danger)]" : "shrink-0 font-semibold text-[var(--text-subtle)]"}>{u.when}</span>
               </li>
             ))}
@@ -207,11 +209,15 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
       </aside>
     </section>
 
-    <section className="quick-categories" aria-label="교직원 혜택 분야">
-      {CATEGORY_PAGES.map((c, i) => { const n = stats ? (stats.byCategory[c.category] ?? 0) : null; return <Link key={c.slug} href={`/category/${c.slug}`} className={n === 0 ? "is-empty" : undefined} aria-label={n !== null ? `${c.label} ${n}건` : c.label}>
-        <span className={`category-tile tile-${i}`}><CategoryIcon name={c.category} className="h-6 w-6" /></span><span>{c.label}{n !== null && <small className="category-count">{n}</small>}</span>
-      </Link>; })}
-    </section>
+    {/* 휴대폰에서는 6칸 그리드의 마지막 칩('기간제·공무직')이 화면 밖으로 잘렸다 —
+        가로로 밀어 보는 띠로 바꾸고, 오른쪽 끝에 옅은 페이드로 "더 있다"를 알린다 (2026-12-04) */}
+    <div className="quick-categories-wrap">
+      <section className="quick-categories" aria-label="교직원 혜택 분야">
+        {CATEGORY_PAGES.map((c, i) => { const n = stats ? (stats.byCategory[c.category] ?? 0) : null; return <Link key={c.slug} href={`/category/${c.slug}`} className={n === 0 ? "is-empty" : undefined} aria-label={n !== null ? `${c.label} ${n}건` : c.label}>
+          <span className={`category-tile tile-${i}`}><CategoryIcon name={c.category} className="h-6 w-6" /></span><span>{c.label}{n !== null && <small className="category-count">{n}</small>}</span>
+        </Link>; })}
+      </section>
+    </div>
 
     <section className="explore-section" id="explore">
       <div className="section-heading"><div><Heading level={2}>어느 교육청 자료를 찾으세요?</Heading></div></div>

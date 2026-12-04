@@ -15,7 +15,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { APPROVAL_LABEL, type ProgramPractice } from "@/lib/practice";
+import { APPROVAL_LABEL, isThinPractice, type ProgramPractice } from "@/lib/practice";
 
 interface Props {
   practice: ProgramPractice;
@@ -36,6 +36,10 @@ function SubHeading({ children, color }: { children: React.ReactNode; color: str
 export default function PracticeCheckpoint({ practice, color, source }: Props) {
   const { approvalPath, approvalNote, steps, docs, season, systems, basis, confidence } = practice;
   const approval = approvalNote || (approvalPath !== "unknown" ? APPROVAL_LABEL[approvalPath] : "");
+
+  // 「NEIS > 기본」 한 줄만 있는 자료 — 제목·경고문만 있는 빈 카드는 "덜 만든 기능"으로 보인다.
+  // 내용이 없는 블록은 그리지 않고, 본문·원문 첨부로 흐름을 이어 준다 (2026-12-04)
+  if (isThinPractice(practice)) return null;
 
   return (
     <section aria-labelledby="practice">
