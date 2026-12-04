@@ -20,6 +20,10 @@
  */
 import worker from "./.open-next/worker.js";
 
+// wrangler.jsonc 의 Durable Object 바인딩(NEXT_CACHE_DO_QUEUE — ISR 재생성 큐)은
+// 엔트리포인트에서 그 클래스를 내보내야 배포된다. OpenNext 산출물의 것을 그대로 다시 내보낸다.
+export { DOQueueHandler } from "./.open-next/worker.js";
+
 /** 공개 화면 — 여기 있는 경로만 엣지 캐시 대상 */
 const PUBLIC_PATH = [
   /^\/$/,
