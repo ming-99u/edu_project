@@ -4,15 +4,20 @@ import { isThinListing } from "@/lib/ad-policy";
 import { normalizeSido } from "@/lib/regions";
 import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { CALCULATOR_SEO } from "@/lib/calc-seo";
+import { loadWelfareOffices } from "@/lib/calc-rules";
 
 // AI 검색(ChatGPT·Claude·Perplexity 등)이 사이트 구조를 빠르게 파악하도록 하는 안내문 (llmstxt.org 형식)
 export const revalidate = false; // 배포 때 만든 안내문을 그대로 (시간 갱신 없음 — docs/isr-cache.md)
 
 export async function GET() {
-  const [programs, stats] = await Promise.all([
+  const [programs, stats, offices] = await Promise.all([
     listProgramsForLlms().catch(() => []),
     fetchProgramStats().catch(() => []),
+    loadWelfareOffices().catch(() => []),
   ]);
+  // 지침 원문에서 확인한 교육청은 DB(edu_calc_rules) 값에 따라 달라진다 — 안내문이 옛 목록을 말하지 않게 매 배포 때 다시 센다
+  const verifiedOffices = offices.filter((o) => o.verified).map((o) => o.code);
+  const verifiedLabel = verifiedOffices.length ? verifiedOffices.join("·") : "서울·경기";
   const regionCounts = stats.reduce<Record<string, number>>((acc, row) => {
     const sido = row.region ? normalizeSido(row.region) : null;
     if (sido) acc[sido] = (acc[sido] ?? 0) + (Number(row.cnt) || 0);
@@ -51,7 +56,7 @@ export async function GET() {
     `- [맞춤형복지 점수 계산기](${SITE_URL}/calculator/welfare): ${CALCULATOR_SEO.welfare.description}`,
     `  - 파라미터: \`office\`(서울·경기·인천…17개 시도), \`years\`(근속연수 0~60), \`spouse\`(1/0), \`dependents\`(직계존속 수), \`children\`(자녀 수), \`hire\`(올해 발령 월 1~12, 이전 발령은 \`before\`), \`fixed\`(기간제 1/0), \`months\`(계약 개월 1~12), \`health\`(건강검진 1/0), \`optout\`(단체보험 면제 점수)`,
     `  - 예: ${SITE_URL}/calculator/welfare?office=경기&years=12&spouse=1&children=2`,
-    `  - 지표: 1점 = 1,000원. 서울·경기교육청은 2026년 지침 원문 확인값, 나머지 교육청은 국가 기준 참고값(verified=false).`,
+    `  - 지표: 1점 = 1,000원. ${verifiedLabel}교육청은 2026년 지침 원문 확인값, 나머지 교육청은 국가 기준 참고값(verified=false).`,
     `  - 기계 판독 표: [${SITE_URL}/calc-rules.json](${SITE_URL}/calc-rules.json) — 교육청별 기본·근속·가족 점수를 그대로 담았습니다.`,
     `- [연가 일수 계산기](${SITE_URL}/calculator/leave): ${CALCULATOR_SEO.leave.description}`,
     `  - 파라미터: \`hired\`(임용일 YYYY-MM-DD), \`kind\`(official·teacher·staff), \`used\`(사용 연가), \`weekly\`(시간선택제 주당 시간), \`similar\`·\`noabsence\`·\`nosick\`(1/0)`,
