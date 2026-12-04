@@ -162,6 +162,18 @@ function parseBasis(raw: unknown): PracticeBasis[] {
 }
 
 /**
+ * 화면 카드로 보여 줄 만한 내용이 있는가 — 「NEIS > 기본」 한 줄만 남는 경우는 얇다고 본다.
+ *
+ * 2026-12-04: 부산 유연근무제 지침에서 제목 + 경고문 + `NEIS > 기본` 한 줄만 떠서, 대표 차별 기능이
+ * "덜 만든 기능"처럼 보였다. 절차·서류·시기·결재선 안내 중 하나라도 있으면 충분하고,
+ * 시스템 경로만 있으면 메뉴 깊이(2단계 이상)나 설명이 있는 것만 내용으로 친다.
+ */
+export function isThinPractice(p: ProgramPractice): boolean {
+  if (p.approvalNote || p.steps.length || p.docs.length || p.season) return false;
+  return !p.systems.some((s) => !!s.note || s.path.split(">").map((v) => v.trim()).filter(Boolean).length >= 2);
+}
+
+/**
  * guide.practice → 화면용. 그릴 것이 없거나 confidence 가 none 이면 null.
  * 화면이 블록을 숨기는 판단은 이 함수 하나로 끝낸다.
  */

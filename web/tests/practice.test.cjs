@@ -98,3 +98,13 @@ assert.ok(many.approvalNote.endsWith('…'));
 const messy = P.parsePractice({ confidence: 'high', approvalNote: '<b>학교장</b>\n 결재   후\n교육지원청 제출' });
 assert.equal(messy.approvalNote, '학교장 결재 후 교육지원청 제출');
 console.log('bounds and cleanup passed');
+
+// ── 빈약한 블록은 그리지 않는다 (2026-12-04) ─────────────────
+// 「NEIS > 기본」 한 줄만 남으면 제목·경고문만 있는 빈 카드가 되어 "덜 만든 기능"처럼 보였다.
+const thinOnlyMenu = P.parsePractice({ confidence: 'low', neis: [{ system: 'NEIS', path: '기본' }] });
+assert.equal(P.isThinPractice(thinOnlyMenu), true, '「NEIS > 기본」 한 줄은 얇다');
+assert.equal(P.isThinPractice(P.parsePractice({ confidence: 'high', neis: [{ system: 'NEIS', path: '복무 > 휴가신청' }] })), false, '두 단계 메뉴 경로는 내용');
+assert.equal(P.isThinPractice(P.parsePractice({ confidence: 'low', neis: [{ system: '복지포털', note: '본인 직접 신청' }] })), false, '설명이 있으면 내용');
+assert.equal(P.isThinPractice(P.parsePractice({ confidence: 'low', steps: [{ action: '신청서 제출' }] })), false, '단계가 있으면 내용');
+assert.equal(P.parsePractice({ confidence: 'high', approvalPath: 'school' }), null, '결재선 배지만 있고 절차가 없으면 블록 자체를 그리지 않는다');
+console.log('thin practice passed');
