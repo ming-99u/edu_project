@@ -72,7 +72,8 @@ def get_text(
                 return response.read().decode(charset, errors="replace")
         except urllib.error.HTTPError as error:
             last = error
-            if error.code < 500:
+            # 429(요청 과다)는 잠깐 사이에 여러 글을 받을 때 온다 — 5xx 와 같이 한 번 더 시도한다
+            if error.code < 500 and error.code not in (408, 429):
                 raise ApiError(f"HTTP {error.code} — {_redact(target)}") from error
         except (urllib.error.URLError, TimeoutError) as error:
             last = error
