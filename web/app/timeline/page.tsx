@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   alternates: { canonical: `${SITE_URL}/timeline` },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/timeline`, siteName: SITE_NAME, locale: "ko_KR" },
+  openGraph: { images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630 }], title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/timeline`, siteName: SITE_NAME, locale: "ko_KR" },
 };
 
 const VERIFIED_AT = "2026-11-30";

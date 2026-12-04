@@ -52,7 +52,6 @@ export async function generateMetadata({
     ...(thin ? { robots: { index: false, follow: true } } : {}),
     title,
     description,
-    keywords: [`${educationOffice(sido)}`, `${sido} 교직원 복지`, `${sido} 맞춤형복지`, `${sido} 교원 복무`, `${sido} 교육공무직`],
     openGraph: {
       title,
       description,

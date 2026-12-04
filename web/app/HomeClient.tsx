@@ -16,12 +16,13 @@ import { useUrlParams } from "./useUrlParams";
 import ProgramCard from "@/components/ProgramCard";
 import RegionMap from "@/components/RegionMap";
 import CategoryIcon from "@/components/CategoryIcon";
-import { ALL_CATEGORIES, categoryLabel } from "@/lib/constants";
+import { ALL_CATEGORIES, AUDIENCES, audienceByKey, categoryLabel } from "@/lib/constants";
 import { educationOffice, normalizeSido, NATIONWIDE, SIDO_LIST } from "@/lib/regions";
 import AdGate from "@/components/AdGate";
 import { LIST_AD_AFTER } from "@/lib/ad-policy";
 import { CATEGORY_PAGES } from "@/lib/site";
 import { homeFilterKey, HOME_PAGE_SIZE } from "@/lib/home-filter";
+import { nextYearInfo } from "@/lib/next-year";
 import { scrollToElementTop } from "@/lib/scroll";
 import type { ProgramStats } from "@/lib/stats";
 
@@ -73,6 +74,8 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
   const query = params.get("q") || "";
   const sort = params.get("sort") || "deadline";
   const offset = String(Math.max(0, parseInt(params.get("offset") || "0", 10) || 0));
+  // 대상 필터 — 홈 맨 위의 교원 / 기간제교원 / 교육공무직 / 행정직
+  const audience = audienceByKey(params.get("aud"))?.key || "";
 
   useEffect(() => { setSearch(query); }, [query]);
   // 지도·지역 선택에 보여줄 지역별 자료 수 — 서버가 미리 준 값이 없을 때만 불러온다 (5분 캐시)
@@ -104,7 +107,7 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
   useEffect(() => {
     // 저장된 지역을 읽는 동안에는 서버가 그린 첫 목록을 그대로 보여준다
     if (!ready && !explicitRegion) return;
-    const filter = homeFilterKey({ category, query, sort, region, offset });
+    const filter = homeFilterKey({ category, query, sort, region, offset, audience });
     if (!initialUsed.current) {
       initialUsed.current = true;
       if (initial && filter === initial.key) return;   // 서버 목록과 같은 조건 → 다시 불러오지 않음
@@ -125,7 +128,7 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- initial 은 처음 한 번만 쓴다
-  }, [ready, explicitRegion, region, category, query, sort, offset, retry]);
+  }, [ready, explicitRegion, region, category, query, sort, offset, audience, retry]);
 
   function update(values: Record<string, string>, opts?: { scroll?: boolean }) {
     // 목록 위로 올라가야 하는 이동(검색·페이지)은 결과를 기다리지 않고 바로 움직인다
@@ -209,6 +212,44 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
       </aside>
     </section>
 
+    {/* 대상 필터 — 홈 맨 위. "내가 기간제인데"로 시작하는 사람이 목록까지 내려가지 않아도 되게 (2026-12-04) */}
+    <section className="audience-bar" aria-label="대상으로 찾기">
+      <span className="audience-bar-label">누구를 위한 자료인가요?</span>
+      <div className="audience-chips">
+        <button
+          type="button"
+          onClick={() => update({ aud: "" })}
+          aria-pressed={!audience}
+          className={`audience-chip${!audience ? " is-active" : ""}`}
+        >전체</button>
+        {AUDIENCES.map((a) => (
+          <button
+            key={a.key}
+            type="button"
+            onClick={() => update({ aud: a.key })}
+            aria-pressed={audience === a.key}
+            className={`audience-chip${audience === a.key ? " is-active" : ""}`}
+          >{a.label}</button>
+        ))}
+      </div>
+      <p className="audience-note">
+        {audienceByKey(audience)
+          ? `${audienceByKey(audience)!.label} 자료만 보여 드려요. 교육청·분야를 함께 고를 수 있어요.`
+          : "고르면 그 대상 자료만 먼저 보여 드려요. 교육청·분야와 같이 고를 수 있어요."}
+      </p>
+    </section>
+
+    {/* 바로 쓰는 도구 — 자주 찾는 타임라인·계산기·비교표를 목록보다 위로 (2026-12-04) */}
+    <section className="home-pathways home-tools" aria-labelledby="home-tools">
+      <div className="section-heading"><div><Heading level={2} id="home-tools">바로 쓰는 도구</Heading></div><Link href="/calculator">계산기 전체 →</Link></div>
+      <div className="pathway-links">
+        <Link href="/timeline"><span className="pathway-symbol">▤</span><div><Heading level={3}>시즌 타임라인</Heading><p>호봉 승급·성과급·연가 소멸처럼 달마다 오는 일정을 한 줄로 봐요.</p></div><span>↗</span></Link>
+        <Link href="/calculator/welfare"><span className="pathway-symbol">✓</span><div><Heading level={3}>내 복지점수 계산</Heading><p>교육청·근속·가족 수를 넣으면 올해 배정 점수를 바로 계산해요.</p></div><span>↗</span></Link>
+        <Link href="/compare/welfare-score"><span className="pathway-symbol">☷</span><div><Heading level={3}>교육청 비교표</Heading><p>같은 조건이라도 교육청마다 다른 배점·기준을 나란히 봐요.</p></div><span>↗</span></Link>
+        <Link href="/next-year"><span className="pathway-symbol">📅</span><div><Heading level={3}>{nextYearInfo().year}년 달라지는 점</Heading><p>맞춤형복지 점수·호봉·임금협약 — 확정된 일정과 발표 예정을 구분해 모았어요.</p></div><span>↗</span></Link>
+      </div>
+    </section>
+
     {/* 휴대폰에서는 6칸 그리드의 마지막 칩('기간제·공무직')이 화면 밖으로 잘렸다 —
         가로로 밀어 보는 띠로 바꾸고, 오른쪽 끝에 옅은 페이드로 "더 있다"를 알린다 (2026-12-04) */}
     <div className="quick-categories-wrap">
@@ -233,7 +274,7 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
         </aside>
         <div className="results-panel">
           <TabList value={category} onChange={v => update({ cat: v === "전체" ? "" : v })} hasDivider>{ALL_CATEGORIES.map(c => <Tab key={c.name} value={c.name} label={categoryLabel(c.name)} />)}</TabList>
-          <div ref={resultsRef} className="results-toolbar" style={{ scrollMarginTop: 80 }}><div><strong>{regionName}</strong><span>{query ? `‘${query}’ 검색 결과` : `자료${!region && stats ? ` ${categoryTotal}건` : ""}`}</span>{region && !query && <small>{regionCounts ? `교육청 자료 ${regionCounts[region] ?? 0}건 먼저, 전국 공통 ${nationwideCount}건 포함` : "교육청 자료 먼저, 전국 공통 포함"}</small>}</div><Selector label="정렬 방식" isLabelHidden variant="ghost" size="sm" presentation="adaptive" options={[{ value: "deadline", label: "마감임박순" }, { value: "latest", label: "최신순" }, { value: "views", label: "인기순(조회순)" }]} value={sort} onChange={v => v && update({ sort: v })} /></div>
+          <div ref={resultsRef} className="results-toolbar" style={{ scrollMarginTop: 80 }}><div><strong>{regionName}{audienceByKey(audience) ? ` · ${audienceByKey(audience)!.label}` : ""}</strong><span>{query ? `‘${query}’ 검색 결과` : `자료${!region && stats ? ` ${categoryTotal}건` : ""}`}</span>{region && !query && <small>{regionCounts ? `교육청 자료 ${regionCounts[region] ?? 0}건 먼저, 전국 공통 ${nationwideCount}건 포함` : "교육청 자료 먼저, 전국 공통 포함"}</small>}</div><Selector label="정렬 방식" isLabelHidden variant="ghost" size="sm" presentation="adaptive" options={[{ value: "deadline", label: "마감임박순" }, { value: "latest", label: "최신순" }, { value: "views", label: "인기순(조회순)" }]} value={sort} onChange={v => v && update({ sort: v })} /></div>
           <div aria-live="polite" aria-busy={loading}>
             {loading ? <div className="program-grid">{/* 한 쪽과 같은 수만큼 자리만 잡아 둔다 — 페이지를 넘기거나 뒤로 올 때 화면이 위로 튄다 */}{Array.from({ length: HOME_PAGE_SIZE }, (_, i) => <div className="program-skeleton" key={i}><i/><i/><i/><i/></div>)}</div> : error ? <Banner status="error" title="잠시 연결이 어려워요" description={error} endContent={<Button label="다시 불러오기" variant="secondary" className="shrink-0" onClick={() => setRetry(v => v + 1)} />} /> : records.length ? <div className="program-grid">{records.map((r, i) => <Fragment key={r.id}><ProgramCard data={r}/>{LIST_AD_AFTER.has(i) && i + 1 < records.length && records.length > 4 && <div className="col-span-full"><AdGate surface="grid" slot="list-feed" className="ad-banner-wrap ad-infeed"/></div>}</Fragment>)}</div> : <Card padding={8}><EmptyState headingLevel={3} title="조건에 맞는 자료가 아직 없어요" description={query ? `‘${query}’ 관련 자료는 아직 없어요. 다른 낱말로 찾아보세요.` : "검색어를 바꾸거나 교육청·분야를 넓혀보세요."} actions={<div className="flex flex-wrap justify-center gap-2"><Button label="전체 자료 보기" variant="secondary" onClick={() => update({ region: "", all: "1", cat: "", q: "" })} /></div>} /></Card>}
           </div>
@@ -244,13 +285,13 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
 
     {/* 자주 찾는 분야 — 첫 화면에서 한 번 더 이어 준다 */}
     <section className="home-pathways">
-      <div className="section-heading"><div><Heading level={2}>자주 찾는 것</Heading></div><Link href="/community">실무 팁 보기 →</Link></div>
+      <div className="section-heading"><div><Heading level={2}>자주 찾는 것</Heading></div><Link href="/community">자료 오류 제보 →</Link></div>
       <div className="pathway-links">
-        <Link href="/calculator/welfare"><span className="pathway-symbol">✓</span><div><Heading level={3}>내 복지점수는 얼마인가요</Heading><p>교육청·근속·가족 수를 넣으면 올해 배정 점수를 바로 계산해요.</p></div><span>↗</span></Link>
         <Link href="/category/leave"><span className="pathway-symbol">☷</span><div><Heading level={3}>휴가·휴직 신청 서류</Heading><p>연가·병가·육아휴직·가족돌봄휴가의 증빙서류와 절차를 모았어요.</p></div><span>↗</span></Link>
         <Link href="/category/contract"><span className="pathway-symbol">▤</span><div><Heading level={3}>기간제·교육공무직 지침</Heading><p>복지·복무·임금 지침과 단체협약 해설을 한곳에서 찾아요.</p></div><span>↗</span></Link>
       </div>
     </section>
-    <section className="home-alert"><div><Heading level={2}>새 자료와 마감 소식을 놓치지 마세요.</Heading><p>교육청 게시판에 올라온 새 지침과 신청 기한을 정리해 두었어요.</p></div><div className="flex flex-wrap gap-2"><Button label="새로 올라온 자료 →" href="/latest" /><Button label="실무 팁 보기 →" variant="primary" href="/community" /></div></section>
+    {/* 게시판(/community)은 아직 글이 거의 없다 — 화면의 주 버튼으로 밀지 않고, 자료 보기와 오류 제보(text link)로 나눈다 (2026-12-04) */}
+    <section className="home-alert"><div><Heading level={2}>새 자료와 마감 소식을 놓치지 마세요.</Heading><p>교육청 게시판에 올라온 새 지침과 신청 기한을 정리해 두었어요.</p></div><div className="flex flex-wrap gap-2"><Button label="새로 올라온 자료 →" href="/latest" /><Button label="지금 볼 수 있는 자료 전체 →" variant="primary" href="/open" /></div></section>
   </div>;
 }

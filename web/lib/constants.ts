@@ -38,5 +38,23 @@ export const ALL_CATEGORIES = [
   { name: "제휴·생활", color: CATEGORY_COLORS["제휴·생활"] },
 ] as const;
 
+/**
+ * 대상 필터 — 홈 맨 위의 교원 / 기간제교원 / 교육공무직 / 행정직 (2026-12-04).
+ *
+ * 자료에는 "대상" 칸(target)이 자유 문장이라 별도 코드값이 없다. 그래서 제목·대상에 늘 쓰이는
+ * 말(기간제·교육공무직·행정직…)을 낱말로 찾는다. 교원은 거의 모든 자료에 해당해 '전체'와 비슷하지만,
+ * 기간제·교육공무직 자료에 섞인 교원 전용 글을 걸러 볼 때 쓴다.
+ */
+export const AUDIENCES: { key: string; label: string; terms: string[] }[] = [
+  { key: "teacher", label: "교원", terms: ["교원", "교사", "교직원"] },
+  { key: "contract", label: "기간제교원", terms: ["기간제", "계약제", "시간강사"] },
+  { key: "staff", label: "교육공무직", terms: ["교육공무직", "공무직", "무기계약", "실무사"] },
+  { key: "admin", label: "행정직", terms: ["행정직", "지방공무원", "일반직", "행정실"] },
+];
+
+export function audienceByKey(key: string | null | undefined) {
+  return key ? AUDIENCES.find((a) => a.key === key) ?? null : null;
+}
+
 /** 날짜 형식 검사 정규식 */
 export const DATE_FORMAT_REGEX = /^\d{4}-\d{2}-\d{2}$/;

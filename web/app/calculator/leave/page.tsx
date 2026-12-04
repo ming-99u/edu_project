@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   alternates: { canonical: `${SITE_URL}/calculator/leave` },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/calculator/leave`, siteName: SITE_NAME, locale: "ko_KR" },
+  openGraph: { images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630 }], title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/calculator/leave`, siteName: SITE_NAME, locale: "ko_KR" },
 };
 
 // 계산은 브라우저에서만 한다 — 이 페이지는 정적이고 입력값이 서버에 남지 않는다.
