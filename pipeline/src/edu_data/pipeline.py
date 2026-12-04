@@ -23,6 +23,50 @@ from .supabase import Supabase
 
 QUEUE_VERSION = 1
 
+# 날짜는 한국 시간 기준 — Actions(UTC 러너)에서 돌아도 사이트·사용자가 보는 날과 같게
+KST = dt.timezone(dt.timedelta(hours=9))
+
+
+# ── 날짜 기준 ───────────────────────────────────────────────
+def today_kst() -> dt.date:
+    """오늘(KST). 마감 판단 기준을 실행 환경 시간대와 무관하게 고정한다."""
+    return dt.datetime.now(KST).date()
+
+
+def is_expired_end(apply_end: str | None, *, today: dt.date | None = None) -> bool:
+    """신청 마감일이 이미 지났나 — 마감일 당일은 아직 접수 중으로 본다.
+
+    기간 미상(빈 값)이나 날짜가 아닌 글자("상시모집" 등)는 마감으로 보지 않는다.
+    """
+    text = str(apply_end or "").strip()
+    if not text:
+        return False
+    try:
+        end_date = dt.date.fromisoformat(text[:10])
+    except ValueError:
+        return False
+    return end_date < (today or today_kst())
+
+
+def filter_closed(
+    programs: Iterable[NormalizedProgram], *, today: dt.date | None = None
+) -> tuple[list[NormalizedProgram], int]:
+    """이미 신청이 끝난 글을 수집 직후에 뺀다 — 돌려주는 값: (남은 글, 뺀 건수).
+
+    마감된 글은 어차피 목록·검색에 뜨지 않고 새로 공개할 수도 없다. 그런데도 수집 목록에 남겨 두면
+    첨부 다운로드·최신순 자리(--limit)·2차 가공 대기열만 쓴다(2026-12-04).
+    이미 DB 에 있던 글의 마감 처리는 `expire`(status='expired')가 따로 맡는다.
+    """
+    day = today or today_kst()
+    alive: list[NormalizedProgram] = []
+    closed = 0
+    for program in programs:
+        if is_expired_end(program.apply_end, today=day):
+            closed += 1
+            continue
+        alive.append(program)
+    return alive, closed
+
 QUEUE_FIELDS = (
     "id", "source", "source_id", "name", "url", "category", "subcategory", "region",
     "provider", "agency", "contact", "target", "amount", "summary", "apply_method",
@@ -140,8 +184,7 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         row["extra"] = {**dict(row.get("extra") or {}), "title_raw": program.name}
         row["name"] = plain_name
     # 웹(lib/program-status.ts)의 상태 값으로 맞춘다 — 신청 기간이 지난 글은 'expired'
-    today = dt.date.today().isoformat()
-    if program.apply_end and program.apply_end < today:
+    if is_expired_end(program.apply_end):
         row["status"] = "expired"
     else:
         row["status"] = "published"
@@ -366,6 +409,17 @@ def has_practice(guide: dict[str, Any] | None) -> bool:
     if not isinstance(practice, dict):
         return False
     return bool(practice.get("steps") or practice.get("approvalNote"))
+
+
+def expire_programs(db: Supabase, *, today: dt.date | None = None, dry_run: bool = False) -> int:
+    """신청 기간이 지난 글을 status='expired' 로 내린다 — 지우지 않으므로 같은 주소로 계속 열린다.
+
+    수집은 하루 몇십 건만 보므로, 오래된 글은 수집에서 빠지는 순간 상태를 갱올 기회가 없다.
+    화면은 날짜로도 한 번 더 거르지만(lib/deadline.ts), 상세 페이지의 '마감' 안내·noindex 는
+    status 에 달려 있어 DB 에서도 맞춰 준다(2026-12-04). 초안(draft)은 건드리지 않는다.
+    돌려주는 값: 내린(내릴) 건수.
+    """
+    return db.expire_programs(str(today or today_kst()), dry_run=dry_run)
 
 
 def apply_refined(

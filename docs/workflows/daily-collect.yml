@@ -93,6 +93,7 @@ jobs:
           fi
           python -m edu_data export-pending --in data/programs.json --limit 60 --out data/pending_refine.json
           python -m edu_data refine --in data/pending_refine.json --out data/refined.json --db-rules
+          # apply-refined 는 끝나면 신청 기간이 지난 글을 DB 에서 내린다(status=expired, 지우지 않음)
           python -m edu_data apply-refined --in data/refined.json
           # 수집 결과 자체도 DB 에 올린다 (가공 대기열에 안 걸린 새 글 포함)
           python -m edu_data apply-refined --in data/programs.json

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import pathlib
 import sys
 import unittest
@@ -99,6 +100,78 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(changed, 1)
         self.assertEqual([r["id"] for r in merged], [r["id"] for r in rows])
         self.assertIn("guide", merged[2])
+
+
+class FilterClosedTest(unittest.TestCase):
+    """수집 직후 — 이미 신청이 끝난 글을 빼서 첨부·자리를 쓰지 않게(2026-12-04)."""
+
+    def setUp(self) -> None:
+        self.today = dt.date(2026, 12, 4)
+
+    def test_end_date_rules(self):
+        self.assertTrue(pipeline.is_expired_end("2026-12-03", today=self.today))
+        self.assertFalse(pipeline.is_expired_end("2026-12-04", today=self.today), "마감일 당일은 접수 중")
+        for value in (None, "", "  ", "상시모집", "2026년 하반기"):
+            self.assertFalse(pipeline.is_expired_end(value, today=self.today), str(value))
+
+    def test_filter_closed_keeps_open_and_unknown(self):
+        programs = [
+            program(source_id="closed", apply_end="2026-12-03"),
+            program(source_id="today", apply_end="2026-12-04"),
+            program(source_id="open", apply_end="2026-12-31"),
+            program(source_id="unknown", apply_end=None),
+        ]
+        alive, closed = pipeline.filter_closed(programs, today=self.today)
+        self.assertEqual(closed, 1)
+        self.assertEqual([p.source_id for p in alive], ["today", "open", "unknown"])
+
+    def test_collect_today_is_kst_date(self):
+        self.assertIsInstance(pipeline.today_kst(), dt.date)
+
+
+class ExpireSweepTest(unittest.TestCase):
+    """기존 글의 마감 갱신 — DB 에서 지난 글을 status='expired' 로 내린다(지우지 않음)."""
+
+    def test_passes_kst_today_and_returns_count(self):
+        class FakeDb:
+            def __init__(self):
+                self.today = None
+                self.dry_run = None
+
+            def expire_programs(self, today, *, dry_run=False):
+                self.today, self.dry_run = today, dry_run
+                return 5
+
+        db = FakeDb()
+        self.assertEqual(pipeline.expire_programs(db, today=dt.date(2026, 12, 4)), 5)
+        self.assertEqual(db.today, "2026-12-04")
+        self.assertFalse(db.dry_run)
+
+    def test_supabase_patch_shape(self):
+        from edu_data.supabase import Supabase
+
+        calls: list[tuple[str, str, dict, str | None]] = []
+
+        class Fake(Supabase):
+            def __init__(self) -> None:
+                super().__init__("https://example.supabase.co", "service-key")
+
+            def _request(self, method, path, payload=None, *, prefer=None):  # type: ignore[override]
+                calls.append((method, path, payload or {}, prefer))
+                if method == "GET":
+                    return [{"id": "cbe-welfare-1"}]
+                return None
+
+        self.assertEqual(Fake().expire_programs("2026-12-04"), 1)
+        self.assertEqual(calls[0][0], "GET")
+        self.assertIn("apply_end=lt.2026-12-04", calls[0][1])
+        self.assertIn("status=eq.published", calls[0][1], "초안은 건드리지 않는다")
+        method, path, payload, prefer = calls[1]
+        self.assertEqual(method, "PATCH")
+        self.assertIn("edu_programs?", path)
+        self.assertEqual(payload["status"], "expired")
+        self.assertEqual(prefer, "return=minimal")
+        self.assertEqual(Fake().expire_programs("2026-12-04", dry_run=True), 1, "드라이런이면 PATCH 를 안 보낸다")
 
 
 class BalanceTest(unittest.TestCase):

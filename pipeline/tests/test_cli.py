@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from edu_data import cli, enrich  # noqa: E402
+from edu_data import cli, enrich, pipeline  # noqa: E402
 from edu_data.models import NormalizedProgram  # noqa: E402
 
 NOTICE = """[지침.hwpx]
@@ -90,6 +90,149 @@ class CollectOrderTest(unittest.TestCase):
             self.assertEqual([row["source_id"] for row in rows], ["1003", "1002"])
             self.assertTrue(all(row["attachment_text"] for row in rows), "저장된 글은 본문이 있어야 한다")
             self.assertTrue(all((row.get("guide") or {}).get("practice") for row in rows), "절차까지 이어진다")
+
+
+
+def closed_notice(source_id: str, *, apply_end: str | None = None) -> NormalizedProgram:
+    """마감 판단용 글 — 첨부 본문이 있어 가공까지 갈 수 있는 모양으로 둔다."""
+    return NormalizedProgram(
+        source="cbe_welfare",
+        source_id=source_id,
+        name=f"2026년 맞춤형복지 안내 {source_id}",
+        url=f"https://cutis.cbe.go.kr/x?nttSn={source_id}",
+        category="맞춤형복지",
+        region="충북",
+        provider="충청북도교육청",
+        summary="복지점수와 단체보험 기준을 정한 운영계획",
+        posted_at="2026-11-30",
+        apply_end=apply_end,
+        attachment_text=NOTICE,
+    )
+
+
+class CollectSkipClosedTest(unittest.TestCase):
+    """collect — 이미 마감된 글은 첨부·limit 자리를 쓰지 않는다(2026-12-04)."""
+
+    class FakeBoard:
+        source = type("Source", (), {"label": "충청북도교육청 노사정책과 맞춤형복지"})()
+
+        def __init__(self, items):
+            self.items = items
+
+        def collect(self, **kwargs):
+            return list(self.items)
+
+    def _run(self, extra: list[str], *, out: pathlib.Path):
+        board = self.FakeBoard(
+            [
+                closed_notice("closed", apply_end="2026-12-01"),
+                closed_notice("today", apply_end="2026-12-04"),
+                closed_notice("open", apply_end="2026-12-20"),
+                closed_notice("unknown"),
+            ]
+        )
+        enriched: list[str] = []
+
+        def fake_enrich(programs, **_kwargs):
+            enriched.extend(item.source_id for item in programs)
+            return enrich.EnrichStats(tried=len(enriched), ok=len(enriched))
+
+        buffer = io.StringIO()
+        with (
+            mock.patch("edu_data.cli.adapter", return_value=board),
+            mock.patch("edu_data.cli.enrich.enrich", side_effect=fake_enrich),
+            contextlib.redirect_stdout(buffer),
+        ):
+            code = cli.main(
+                [
+                    "collect",
+                    "--source",
+                    "cbe_welfare",
+                    "--limit",
+                    "0",
+                    "--per-source",
+                    "0",
+                    "--attachments",
+                    "3",
+                    "--today",
+                    "2026-12-04",
+                    "--no-refine",
+                    "--out",
+                    str(out),
+                    *extra,
+                ]
+            )
+        return code, enriched, buffer.getvalue(), json.loads(out.read_text(encoding="utf-8"))
+
+    def test_closed_post_is_dropped_before_attachments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "programs.json"
+            code, enriched, printed, rows = self._run([], out=out)
+        self.assertEqual(code, 0)
+        self.assertIn("이미 마감된 글 1건 제외", printed)
+        self.assertNotIn("closed", enriched, "마감된 글에는 첨부를 받지 않는다")
+        self.assertEqual([row["source_id"] for row in rows], ["today", "open", "unknown"])
+
+    def test_include_closed_keeps_everything(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "programs.json"
+            code, enriched, printed, rows = self._run(["--include-closed"], out=out)
+        self.assertEqual(code, 0)
+        self.assertNotIn("제외", printed)
+        self.assertIn("closed", enriched)
+        self.assertEqual([row["source_id"] for row in rows], ["closed", "today", "open", "unknown"])
+        by_id = {row["source_id"]: row for row in rows}
+        self.assertEqual(by_id["closed"]["status"], "expired", "마감된 글은 상태가 expired 로 남는다")
+
+
+class ApplyRefinedExpireTest(unittest.TestCase):
+    """apply-refined — 반영이 끝나면 마감 지난 글을 DB 에서 내린다(기존 글 마감 갱신 유지)."""
+
+    def _row(self) -> dict:
+        return pipeline.program_to_row(
+            closed_notice("open", apply_end="2026-12-20"),
+            guide={"headline": "요약", "attachment_summary": "요약", "quality": {"attachment_chars": 800}},
+        )
+
+    def _db(self, calls: list[str]):
+        class FakeDb:
+            def upsert_program(self, payload):
+                return "updated"
+
+            def apply_refined(self, payload):
+                return "applied"
+
+            def expire_programs(self, today, *, dry_run=False):
+                calls.append(today)
+                return 2
+
+        return FakeDb()
+
+    def _apply(self, extra: list[str], db) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "refined.json"
+            path.write_text(json.dumps([self._row()], ensure_ascii=False), encoding="utf-8")
+            buffer = io.StringIO()
+            with (
+                mock.patch("edu_data.cli.Supabase.from_env", return_value=db),
+                contextlib.redirect_stdout(buffer),
+            ):
+                code = cli.main(["apply-refined", "--in", str(path), "--no-indexnow", *extra])
+        return code, buffer.getvalue()
+
+    def test_sweep_runs_after_apply(self):
+        calls: list[str] = []
+        code, printed = self._apply(["--today", "2026-12-04"], self._db(calls))
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, ["2026-12-04"])
+        self.assertIn("마감 지난 자료 2건 내림", printed)
+
+    def test_no_expire_skips_sweep(self):
+        calls: list[str] = []
+        code, printed = self._apply(["--no-expire"], self._db(calls))
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [])
+        self.assertNotIn("마감 지난 자료", printed)
 
 
 if __name__ == "__main__":

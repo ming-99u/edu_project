@@ -86,6 +86,38 @@ class Supabase:
         result = self._request("POST", "rpc/edu_apply_refined", {"payload": payload})
         return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
 
+    def expire_programs(self, today: str, *, dry_run: bool = False) -> int:
+        """신청 기간이 지난 글을 status='expired' 로 내린다(deleted_at 은 건드리지 않는다 — 상세 주소는 남는다).
+
+        돌려주는 값: 내린(드라이런이면 내릴) 건수. 초안(draft)은 건드리지 않고 공개(published) 글만 본다.
+        """
+        filters = {"apply_end": f"lt.{today}", "status": "eq.published", "deleted_at": "is.null"}
+        ids = self._ids_where(filters, cap=5000)
+        if not ids or dry_run:
+            return len(ids)
+        self._request(
+            "PATCH",
+            f"edu_programs?{urllib.parse.urlencode(filters)}",
+            {"status": "expired"},
+            prefer="return=minimal",
+        )
+        return len(ids)
+
+    def _ids_where(self, filters: dict[str, str], *, cap: int = 5000) -> list[str]:
+        """조건에 맞는 글 id 만 모은다 — PostgREST 1000행 상한을 나눠 받는다."""
+        out: list[str] = []
+        while len(out) < cap:
+            page = min(1000, cap - len(out))
+            query = dict(filters)
+            query.update({"select": "id", "order": "id", "limit": str(page), "offset": str(len(out))})
+            rows = self._request("GET", f"edu_programs?{urllib.parse.urlencode(query)}")
+            if not isinstance(rows, list):
+                break
+            out.extend(str(row["id"]) for row in rows if isinstance(row, dict) and row.get("id"))
+            if len(rows) < page:
+                break
+        return out
+
     def upsert_review(self, payload: dict[str, Any]) -> str:
         """후기·팁 1건 적재(003) — 'inserted' | 'updated' | 'unchanged'.
 
