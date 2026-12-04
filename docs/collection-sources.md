@@ -99,3 +99,24 @@ PYTHONPATH=src python tools/verify_sources.py jne_welfare
 ```
 
 실패하면 `bbsId`·`mi`·`list_path` 가 게시판 주소와 같은지 확인합니다 (목록 주소의 쿼리를 그대로 옮겨 적으면 됩니다).
+
+## 소스 은퇴 — 기존 글까지 같이 내리기 (2026-12-05)
+
+`sources/__init__.py` 에서 소스를 지우는 것이 곧 **은퇴**입니다. 그 소스로 이미 공개된 글은
+다음 반영(`apply-refined`, 매일 06:40 수집의 마지막 단계) 때 `status='retired'` 로 내려가
+홈·`/open`·`/latest`·검색·사이트맵에서 빠지고 상세 주소는 404 가 됩니다. 행은 지우지 않으므로
+레지스트리에 되살리면 그대로 돌아옵니다(다음 반영에서 status 를 다시 published 로 올리는 일은
+없으니, 되살릴 때는 DB 도 같이 고쳐야 합니다).
+
+판단 기준은 **소스 레지스트리**이지 '오늘 수집 0건'이 아닙니다. 게시판이 잠깐 죽어 0건인 날
+기존 글이 내려가면 안 되므로, 소스를 잠시 빼고 싶을 때는 항목을 지우지 말고 그대로 두세요.
+
+```bash
+cd pipeline
+PYTHONPATH=src python -m edu_data retire-sources --dry-run   # 어떤 소스의 몇 건이 내려가는지
+PYTHONPATH=src python -m edu_data retire-sources             # 실제로 내린다(retired)
+```
+
+안전 가드 두 가지 — ① 활성 소스가 5개 미만이면 레지스트리가 고장 난 것으로 보고 건너뜁니다.
+② 보이는 글의 절반을 넘고 5건 넘게 한꺼번에 내려가면 사람이 한 번 보게 건너뜁니다
+(`--force` 로 실행). 첫 적용 사례는 보도자료 1건(`/post/goe-press-2383555`)입니다.

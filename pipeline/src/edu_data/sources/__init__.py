@@ -7,6 +7,11 @@
   * 전북 자체 CMS `/board/list.jbe`                → jbe.JbeBoard (전북교육청)
 
 확인일: 2026-11-30 (전자정부 7곳) · 2026-12-02 (경남·서울·전북 추가)
+
+여기서 항목을 지우는 것이 곧 **소스 은퇴**다. 이미 공개된 그 소스의 글은 다음 반영
+(`apply-refined`) 때 `status='retired'` 로 내려가 목록·검색·상세에서 빠진다
+(`pipeline.retire_orphan_sources`, 2026-12-05). 게시판이 잠깐 죽었을 때는 항목을 지우지 말고
+그대로 두세요 — 수집만 실패하고 기존 글은 남습니다. 지우면 그 글이 다음 날 내려갑니다.
 """
 
 from __future__ import annotations
@@ -222,9 +227,15 @@ def list_sources() -> list[BoardSource]:
     return list(SOURCES.values())
 
 
+def active_codes() -> tuple[str, ...]:
+    """지금 수집 중인 소스 코드 — 은퇴 소스 판별의 유일한 기준(오늘 수집 건수가 아니다)."""
+    return tuple(SOURCES)
+
+
 __all__ = [
     "SOURCES",
     "EDU_REGIONS",
+    "active_codes",
     "adapter",
     "list_sources",
     "list_url_of",

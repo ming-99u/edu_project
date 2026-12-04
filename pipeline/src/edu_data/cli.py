@@ -14,6 +14,8 @@
   python -m edu_data apply-refined --in refined.json            # SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 필요
   python -m edu_data apply-refined --in refined.json --dry-run   # 키 없이 payload 확인
   python -m edu_data apply-refined --in refined.json --no-expire # 마감 지난 글 내림(status=expired) 생략
+  python -m edu_data retire-sources --dry-run                     # 수집 목록에서 빠진 소스 글 내리기 확인(비공개 처리)
+  python -m edu_data retire-sources                                # 실제로 내린다(status=retired)
   python -m edu_data indexnow --in refined.json --dry-run        # 새·바뀐 주소만 확인 (INDEXNOW_KEY 필요)
 
   스냅샷에 바로 해설까지 넣기(웹이 읽는 파일):
@@ -256,6 +258,20 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
         except SupabaseError as error:
             # 마감 내림이 실패해도 반영 결과는 버리지 않는다 — 화면은 날짜로도 거르고 있다
             print(f"  ! 마감 내림 생략: {error}", file=sys.stderr)
+    # 수집 목록에서 뺀(은퇴한) 소스의 기존 공개 글도 내린다 — 소스를 빼도 그 소스 글이
+    # 홈·`/open`·`/latest` 에 남아 있던 일이 없도록(2026-12-05). 판단 기준은 오늘 수집
+    # 건수가 아니라 `sources.SOURCES` 레지스트리다(pipeline.retire_orphan_sources).
+    if db is not None and not args.dry_run and not args.no_retire:
+        try:
+            retired = pipeline.retire_orphan_sources(db)
+            if retired.get("retired"):
+                detail = ", ".join(f"{code} {count}건" for code, count in sorted(retired["sources"].items()))
+                print(f"은퇴 소스 글 {retired['retired']}건 내림(status=retired) — {detail}")
+            if retired.get("skipped"):
+                print(f"  ! 은퇴 소스 정리 건너뜀 — {retired['skipped']}", file=sys.stderr)
+        except SupabaseError as error:
+            # 은퇴 소스 정리가 실패해도 반영 결과는 버리지 않는다
+            print(f"  ! 은퇴 소스 정리 생략: {error}", file=sys.stderr)
     if counts.get("rejected"):
         # 공개하지 않은 글은 이유를 남긴다 — 조용히 사라지면 왜 안 올라갔는지 알 수 없다
         for row in rows:
@@ -295,6 +311,27 @@ def cmd_indexnow(args: argparse.Namespace) -> int:
     rows = pipeline.load_rows(args.input)
     result = notify_indexnow(rows, site_url=args.site or None, dry_run=args.dry_run)
     return 0 if result.get("ok") or args.dry_run or result.get("error") in ("no key",) else 1
+
+
+# ── 은퇴한 수집 소스 정리 ──────────────────────────────
+def cmd_retire_sources(args: argparse.Namespace) -> int:
+    """수집 목록에서 빠진(은퇴한) 소스의 공개 글을 비공개로 내린다.
+
+    이미 `apply-refined` 가 반영 끝에 자동으로 부르지만, 먼저 어떤 글이 내려가는지 보려면
+    `retire-sources --dry-run`, 한 번에 많이 내려가는 날은 `--force` 를 준다.
+    """
+    db = Supabase.from_env()
+    if db is None:
+        raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다.")
+    result = pipeline.retire_orphan_sources(db, dry_run=args.dry_run, force=args.force)
+    if result.get("sources"):
+        detail = ", ".join(f"{code} {count}건" for code, count in sorted(result["sources"].items()))
+        print(f"은퇴 소스: {detail}")
+    if result.get("skipped") and result["skipped"] != "dry-run":
+        print(f"  ! 건너뜀 — {result['skipped']}", file=sys.stderr)
+    label = "내릴" if args.dry_run else "내림"
+    print(f"은퇴 소스 글 {result['retired']}건 {label}(status={pipeline.RETIRED_STATUS}) · 사유: {args.reason or '(소스 목록에서 제외)'}")
+    return 0
 
 
 # ── 계산기 기준값 ────────────────────────────────────────────
@@ -611,8 +648,19 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="반영 뒤 마감 지난 글 내림(status=expired)을 하지 않는다",
     )
+    apply_cmd.add_argument(
+        "--no-retire",
+        action="store_true",
+        help="반영 뒤 은퇴한 수집 소스의 글 내림(status=retired)을 하지 않는다",
+    )
     apply_cmd.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
     apply_cmd.set_defaults(func=cmd_apply_refined)
+
+    retire_cmd = sub.add_parser("retire-sources", help="수집 목록에서 빠진 소스의 공개 글 내리기(비공개)")
+    retire_cmd.add_argument("--dry-run", action="store_true", help="어떤 소스의 몇 건이 내려가는지만 본다")
+    retire_cmd.add_argument("--force", action="store_true", help="안전 가드(활성 소스 부족·한 번에 절반 초과)를 넘어 실행한다")
+    retire_cmd.add_argument("--reason", default="", help="내린 이유 — 로그에 남긴다")
+    retire_cmd.set_defaults(func=cmd_retire_sources)
 
     indexnow_cmd = sub.add_parser("indexnow", help="새·바뀐 주소를 검색 엔진에 알린다(IndexNow)")
     indexnow_cmd.add_argument("--in", dest="input", required=True, help="공개 글 목록(programs.json·refined.json)")
@@ -659,7 +707,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command in ("apply-refined", "reviews-apply", "calc-rules", "reviews-audit", "reviews-hide"):
+    if args.command in ("apply-refined", "retire-sources", "reviews-apply", "calc-rules", "reviews-audit", "reviews-hide"):
         try:
             return args.func(args)
         except SupabaseError as error:

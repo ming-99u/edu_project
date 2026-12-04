@@ -411,6 +411,75 @@ def has_practice(guide: dict[str, Any] | None) -> bool:
     return bool(practice.get("steps") or practice.get("approvalNote"))
 
 
+# ── 은퇴한 수집 소스 정리 ──────────────────────────────
+# 소스 목록(sources.SOURCES)에서 뺀 소스의 기존 글은 'retired' 로 내린다. 지우지 않는다.
+RETIRED_STATUS = "retired"
+# 안전 가드 ① — 활성 소스가 이보다 적으면 레지스트리가 고장 난 것으로 보고 한 건도 손대지 않는다
+RETIRE_MIN_ACTIVE = 5
+# 안전 가드 ② — 공개 글의 절반을 넘고 5건 넘게 한꺼번에 내려가면 사람이 한 번 보게 한다(--force)
+RETIRE_GUARD_ROWS = 5
+RETIRE_GUARD_SHARE = 0.5
+
+
+def orphan_rows(rows: Iterable[dict[str, Any]], active: Iterable[str]) -> list[dict[str, Any]]:
+    """보이는 글 중 지금 수집 목록(active)에 없는 소스의 글만 고른다.
+
+    기준은 **소스 레지스트리**이지 '오늘 수집 0건'이 아니다 — 게시판이 잠깐 죽어 0건인 것과
+    소스 목록에서 은퇴한 것은 다르다. 그래서 오늘 스냅샷을 보지 않고 레지스트리로만 판단한다.
+    """
+    codes = {str(code) for code in (active or []) if code}
+    return [row for row in rows if str(row.get("source") or "") not in codes]
+
+
+def retire_orphan_sources(
+    db: Supabase,
+    *,
+    active: Iterable[str] | None = None,
+    dry_run: bool = False,
+    force: bool = False,
+) -> dict[str, Any]:
+    """수집 목록에서 빠진(은퇴한) 소스의 공개 글을 비공개(status='retired')로 내린다.
+
+    돌려주는 값: {"retired": 내린(드라이런이면 내릴) 건수, "sources": {코드: 건수}, "skipped": 이유}
+    """
+    if active is None:
+        # 순환 임포트를 피하려고 함수 안에서 읽는다
+        from .sources import SOURCES
+
+        active = SOURCES
+    codes = [str(code) for code in active if code]
+    result: dict[str, Any] = {"retired": 0, "sources": {}, "skipped": None}
+    if len(codes) < RETIRE_MIN_ACTIVE and not force:
+        result["skipped"] = (
+            f"활성 소스가 {len(codes)}개뿐입니다(최소 {RETIRE_MIN_ACTIVE}개) — "
+            "레지스트리가 고장 난 것으로 보고 건너뜁니다(--force 로 실행)"
+        )
+        return result
+    rows = db.visible_program_sources()
+    orphans = orphan_rows(rows, codes)
+    if not orphans:
+        return result
+    by_source: dict[str, int] = {}
+    for row in orphans:
+        code = str(row.get("source") or "")
+        by_source[code] = by_source.get(code, 0) + 1
+    result["sources"] = by_source
+    result["retired"] = len(orphans)
+    share = len(orphans) / max(1, len(rows))
+    if not force and len(orphans) > RETIRE_GUARD_ROWS and share > RETIRE_GUARD_SHARE:
+        result["retired"] = 0
+        result["skipped"] = (
+            f"보이는 글 {len(rows)}건 중 {len(orphans)}건({share:.0%})이 은퇴 소스입니다 — "
+            "한 번에 너무 많이 내려가므로 건너뜁니다(--force 로 실행)"
+        )
+        return result
+    if dry_run:
+        result["skipped"] = "dry-run"
+        return result
+    result["retired"] = db.retire_programs([str(row["id"]) for row in orphans])
+    return result
+
+
 def expire_programs(db: Supabase, *, today: dt.date | None = None, dry_run: bool = False) -> int:
     """신청 기간이 지난 글을 status='expired' 로 내린다 — 지우지 않으므로 같은 주소로 계속 열린다.
 
