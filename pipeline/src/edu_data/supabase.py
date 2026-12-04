@@ -118,10 +118,55 @@ class Supabase:
                 break
         return out
 
+    # ── 은퇴한 수집 소스 정리 ─────────────────────────────
+    def visible_program_sources(self, *, cap: int = 5000) -> list[dict[str, Any]]:
+        """아직 보이는 글(공개·초안)의 id·source·slug — 수집 목록에서 빠진(은퇴) 소스를 찾는 데 쓴다.
+
+        이미 내려간 글(status='expired'·'retired')은 다시 볼 필요가 없어 읽지 않는다.
+        """
+        out: list[dict[str, Any]] = []
+        while len(out) < cap:
+            page = min(1000, cap - len(out))
+            query = (
+                "select=id,source,slug,status"
+                "&status=in.(published,draft)"
+                "&deleted_at=is.null"
+                f"&order=id&limit={page}&offset={len(out)}"
+            )
+            rows = self._request("GET", f"edu_programs?{query}")
+            if not isinstance(rows, list):
+                break
+            out.extend(row for row in rows if isinstance(row, dict) and row.get("id"))
+            if len(rows) < page:
+                break
+        return out
+
+    def retire_programs(self, ids: list[str], *, chunk: int = 100) -> int:
+        """글을 비공개로 내린다(status='retired') — 행은 남고 되돌릴 수 있다.
+
+        공개 RLS 정책(`status in ('published','draft')`)과 화면의 VISIBLE_STATUS 에 없는 값이라
+        목록·검색·사이트맵에서 빠지고 상세 주소는 404 가 된다. 지우는 것이 아니다.
+        돌려주는 값: 실제로 바뀐 건수.
+        """
+        clean = [str(value) for value in (ids or []) if value]
+        changed = 0
+        for start in range(0, len(clean), max(1, chunk)):
+            part = clean[start : start + chunk]
+            # uuid·슬러그가 섞여도 안전하게 id=in.(…) 을 만든다 — 괄호는 인코딩하지 않는다
+            query = "id=in.(" + ",".join(urllib.parse.quote(value, safe="") for value in part) + ")"
+            result = self._request(
+                "PATCH",
+                f"edu_programs?{query}",
+                {"status": "retired"},
+                prefer="return=representation",
+            )
+            changed += len(result) if isinstance(result, list) else 0
+        return changed
+
     def upsert_review(self, payload: dict[str, Any]) -> str:
         """후기·팁 1건 적재(003) — 'inserted' | 'updated' | 'unchanged'.
 
-        003_ програм_reviews.sql 을 실행하지 않은 DB 라면 RPC 가 없어 SupabaseError 가 난다.
+        003_program_reviews.sql 을 실행하지 않은 DB 라면 RPC 가 없어 SupabaseError 가 난다.
         호출부(cli reviews-apply)가 그 오류를 '건너뜀'으로 세고 안내한다.
         """
         result = self._request("POST", "rpc/edu_upsert_review", {"payload": payload})

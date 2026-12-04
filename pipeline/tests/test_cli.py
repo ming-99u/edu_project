@@ -194,8 +194,11 @@ class ApplyRefinedExpireTest(unittest.TestCase):
             guide={"headline": "요약", "attachment_summary": "요약", "quality": {"attachment_chars": 800}},
         )
 
-    def _db(self, calls: list[str]):
+    def _db(self, calls: list[str], *, retired_rows: list[dict] | None = None):
         class FakeDb:
+            def __init__(self) -> None:
+                self.retired: list[list[str]] = []
+
             def upsert_program(self, payload):
                 return "updated"
 
@@ -205,6 +208,13 @@ class ApplyRefinedExpireTest(unittest.TestCase):
             def expire_programs(self, today, *, dry_run=False):
                 calls.append(today)
                 return 2
+
+            def visible_program_sources(self):
+                return list(retired_rows or [])
+
+            def retire_programs(self, ids):
+                self.retired.append(list(ids))
+                return len(ids)
 
         return FakeDb()
 
@@ -233,6 +243,21 @@ class ApplyRefinedExpireTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(calls, [])
         self.assertNotIn("마감 지난 자료", printed)
+
+    def test_retire_sweep_runs_after_apply(self):
+        """소스 목록에서 빠진 소스의 글도 반영 끝에 같이 내려간다(2026-12-05)."""
+        db = self._db([], retired_rows=[{"id": "goe-press-2383555", "source": "goe_press", "status": "published"}])
+        code, printed = self._apply([], db)
+        self.assertEqual(code, 0)
+        self.assertEqual(db.retired, [["goe-press-2383555"]])
+        self.assertIn("은퇴 소스 글 1건 내림", printed)
+
+    def test_retire_sweep_can_be_switched_off(self):
+        db = self._db([], retired_rows=[{"id": "goe-press-2383555", "source": "goe_press", "status": "published"}])
+        code, printed = self._apply(["--no-retire"], db)
+        self.assertEqual(code, 0)
+        self.assertEqual(db.retired, [])
+        self.assertNotIn("은퇴 소스", printed)
 
 
 if __name__ == "__main__":
