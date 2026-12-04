@@ -2,7 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // 운영 Worker — edu.mmiinngg.com, 운영 DB. main 에 push 하면 배포 (.github/workflows/cloudflare-deploy.yml)
   "name": "edu-project",
-  "main": ".open-next/worker.js",
+  // main 은 OpenNext 산출물을 감싼 엣지 캐시 워커다 (edge-cache.mjs) — 공개 화면 HTML 을 CDN 에서 바로 내보낸다.
+  "main": "edge-cache.mjs",
+  // 배포 버전 id — 엣지 캐시 키에 넣어, 새 배포가 나가면 묵은 화면이 나오지 않게 한다
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
