@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import html as html_lib
 import re
+import sys
 import urllib.parse
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -182,7 +183,12 @@ class JbeBoard:
         for page in range(1, max(1, pages) + 1):
             try:
                 entries = self.entries(page)
-            except Exception:  # noqa: BLE001
+            except Exception as error:  # noqa: BLE001 - 게시판 하나가 죽어도 나머지는 수집한다
+                # 1쪽이 막히면 그 소스는 이번 수집에서 통째로 0건이 된다. 예전에는 이유 없이 0건만 남아
+                # 전북 재무과처럼 사흘 내리 빈 소스가 고장인지 새 글이 없는 것인지 알 수 없었다(2026-12-06).
+                if page == 1:
+                    raise
+                print(f"  ! {self.source.code} {page}쪽 목록 실패: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
                 break
             if not entries:
                 break
