@@ -109,9 +109,22 @@ def _strip_bullet(line: str) -> str:
 
 
 # '누가' 칸을 찾는 라벨 — 띄어 쓴 표기와 붙여 쓴 표기를 모두 본다
+# 긴 라벨을 먼저 둔다 — "적용 대상자"가 "적용 대상"으로 잘리면 값이 "자 중 근무경력…"이 된다
 TARGET_LABELS = (
+    "적용 대상자", "지원 대상자", "신청 대상자",
     "적용 대상", "지원 대상", "신청 대상", "적용대상", "지원대상", "신청대상", "대상자", "대상",
 )
+
+# 라벨이 아니라 **조문 문장**으로 적는 자료가 있다 — 내규·규칙이 그렇다.
+#   제2조(적용범위) 이 지침의 적용대상 기관은 제주특별자치도교육청(이하 “도교육청”이라 한다)으로 한다.
+# 위 줄은 라벨로 시작하지도, `적용대상:` 꼴도 아니라 '누가' 칸이 비었고, 그래서 제주 당직근무 시행내규가
+# 자료형 공개 기준(적용대상 또는 적용기간 1칸)을 못 넘겨 보류됐다(2026-12-06).
+_TARGET_SENTENCE = re.compile(
+    r"적용\s*(?:대상|범위)\s*(?:기관|대상자|자|학교|기관·학교)?\s*(?:은|는)\s*(?P<value>[^.\n()]{2,60})"
+)
+# 문장 꼬리 — "…으로 한다", "…라고 본다"
+_SENTENCE_TAIL = re.compile(r"\s*(?:으로|라고|이라)?\s*(?:한다|정한다|본다|말한다|규정한다)\s*$")
+_SENTENCE_EMPTY = re.compile(r"^(?:다음|아래|각\s*호|같다)")
 
 
 # ── 글 유형(공고형 · 자료형 · 서식형) ─────────────────────────
@@ -200,6 +213,22 @@ def _explicit_deadline(text: str) -> dict[str, str] | None:
     return None
 
 
+def _target_sentences(text: str) -> list[str]:
+    """`적용대상 기관은 …`처럼 조문 문장으로 적은 '누가'를 모은다 (내규·규칙).
+
+    "다음과 같다"처럼 목록을 가리키는 말은 값이 아니다 — 그 경우는 라벨(`_after`)이 목록을 읽는다.
+    """
+    found: list[str] = []
+    for line in _lines(text):
+        for match in _TARGET_SENTENCE.finditer(line):
+            value = _SENTENCE_TAIL.sub("", match.group("value")).strip(" :：-·")
+            value = value.rstrip("으로").strip()
+            if len(value) < 2 or _SENTENCE_EMPTY.match(value) or value in found:
+                continue
+            found.append(value)
+    return found
+
+
 def _after(text: str, labels: tuple[str, ...], *, max_items: int = 3, max_chars: int = 160) -> list[str]:
     """`적용 대상` 같은 라벨 뒤에 오는 항목 줄을 모은다 (라벨 줄 + 다음 불릿 줄들)."""
     lines = _lines(text)
@@ -216,9 +245,18 @@ def _after(text: str, labels: tuple[str, ...], *, max_items: int = 3, max_chars:
                 picked.append(plain.split(f"{label}:", 1)[1].strip())
                 break
             if plain.startswith(label):
-                rest = plain[len(label):].strip(" :：-")
+                tail = plain[len(label):]
+                # 라벨 뒤에 곧바로 다른 글자가 붙으면 그 라벨이 아니다 — 보험 청구서류 표의
+                # "대상포진진단비"가 "대상"으로 걸려 '누가' 칸이 "포진진단비"가 됐다(2026-12-06).
+                # 붙어 올 수 있는 것은 구분자와 조사(은·는)뿐이다.
+                if tail and not re.match(r"^(?:[\s:：\-–—·]|(?:은|는)(?=\s|$))", tail):
+                    continue
+                rest = tail.strip(" :：-·")
+                # "적용대상은 교육공무직원" — 조사가 라벨에 붙어 오면 "은 …"이 값으로 남는다
+                rest = re.sub(r"^(?:은|는)\s+", "", rest).strip(" :：-·")
                 # 목차 줄("2. 적용 대상자 1")에서 라벨 일부만 걸리면 "자 1" 이 값으로 남는다 — 쪽번호 꼬리는 버린다
-                if rest and not _TOC_TAIL.match(rest) and len(rest) > 2:
+                # "적용대상은 다음과 같다"는 값이 아니라 목록을 가리키는 말이다 — 목록은 아래 불릿이 준다
+                if rest and not _TOC_TAIL.match(rest) and len(rest) > 2 and not _SENTENCE_EMPTY.match(rest):
                     picked.append(rest)
                 break
         for follower in lines[index + 1 : index + 1 + max_items * 2]:
@@ -513,7 +551,7 @@ def build_guide(
 
     # 라벨은 지침마다 띄어쓰기가 다르다 — "적용 대상"도 "적용대상"도 같은 라벨이다
     # (부산 학습휴가·장기재직휴가 지침은 "□ 적용대상"으로 적혀 있어 '누가' 칸이 비었다, 2026-12-04)
-    targets = _after(body, TARGET_LABELS, max_items=4, max_chars=110)
+    targets = _after(body, TARGET_LABELS, max_items=4, max_chars=110) or _target_sentences(body)
     figure = _figure(text)
     period = _period(text) or _clean(program.get("deadline") or program.get("apply_end") or "")
     contact = _contact(text)
