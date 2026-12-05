@@ -31,7 +31,7 @@ import ShareButtons from "@/components/ShareButtons";
 import AddToCalendar from "@/components/AddToCalendar";
 import CompareLinks from "@/components/CompareLinks";
 import { deadlineDisplay, deadlineEnd } from "@/lib/deadline";
-import { periodLabel, periodValue } from "@/lib/doc-type";
+import { docKind, periodLabel, periodValue } from "@/lib/doc-type";
 import TrustBox from "@/components/TrustBox";
 import { applyMode, extractApplyUrl, linkifyHtml, type ApplyMode } from "@/lib/apply";
 import { resolveDetailBlocks, type DetailBlocks, type DetailSource } from "@/lib/detail-blocks";
@@ -220,7 +220,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const description = postDescription(data);
   const pageUrl = `${SITE_URL}/post/${encodeURIComponent(data.슬러그)}`;
   // 레이아웃 template 이 "| 교원모아" 를 붙인다. 규칙은 lib/seo.ts
-  const baseTitle = source === "program" ? programTitle(data.제목, data.확인일, data.지원유형) : data.제목;
+  const baseTitle = source === "program" ? programTitle(data.제목, data.확인일, data.지원유형, data.해설?.docType) : data.제목;
   // 마감으로 내려간 글은 제목에도 표시한다 — 검색 결과에서 지난 공고를 새 공고로 오해하지 않게
   const title = data.마감 ? `(마감) ${baseTitle}` : baseTitle;
   return {
@@ -338,7 +338,13 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   // 캘린더에 저장할 마감일 — 날짜를 못 읽는 상시·기간 미상이면 null 이라 버튼을 두지 않는다
   const calendarDay = deadlineEnd(post.신청마감일, post.마감일);
   const dday = dl.days === null ? null : dl.dday;
-  const deadline = dday ? `${dl.text} · ${dl.dday}` : dl.text;
+  // 제목 카드·옆 칸의 기간 표시 — 자료형은 '적용 기간', 지침에 적힌 '청구 마감'이 있으면 그것을 보여 준다
+  // (lib/doc-type.ts periodValue: "상시 신청 가능" 으로 뭉개지 않게 — 2026-12-05)
+  const g = post.해설;
+  // 글 유형 — 가공 결과(guide.doc_type)가 없던 옛 글도 제목으로 판정해 같은 문구를 쓴다
+  const docType = docKind(post.제목, g?.docType);
+  const period = periodValue(post.제목, dl.text, { kind: docType, deadline: g?.deadline });
+  const deadline = dday ? `${period} · ${dl.dday}` : period;
   // 본문 속 맨글자 주소(gwwell.kr/…, 네이버 단축 주소)는 눌리게
   const [bodyA, bodyB] = post.가공본문 && post.본문_HTML ? splitRefinedHtml(post.본문_HTML, !!post.문의).map(linkifyHtml) as [string, string] : ["", ""];
   const legacyHtml = !post.가공본문 && post.본문_HTML ? linkifyHtml(post.본문_HTML) : null;
@@ -361,7 +367,6 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   const applyAnchor = bodyB ? "#apply" : "#apply-cta";
 
   // 이 글에 실제로 있는 섹션만 — 실무 체크포인트는 목차 두 번째(한눈에 보기 다음)에 둔다
-  const g = post.해설;
   const toc = [
     post.가공본문 && /이런 분이/.test(bodyA) && { id: "who", label: "대상" },
     post.가공본문 && /이만큼/.test(bodyA) && { id: "amount", label: "금액" },
@@ -379,7 +384,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
     // 2차 가공 본문에는 '이만큼 받아요' 섹션이 같은 내용을 담고 있어 카드로 한 번 더 보여주지 않는다
     !post.가공본문 && post.지원금액 && { label: "지원 내용", value: plainText(post.지원금액), strong: true },
     // 지침·운영계획은 '신청 기간'이 아니라 '적용 기간' — 전부 "일정 확인 필요"로 비어 보이던 자리 (lib/doc-type.ts)
-    { label: periodLabel(post.제목), value: periodValue(post.제목, dl.text) }, // D-day 는 바로 위 배지에 있다
+    { label: periodLabel(post.제목, docType), value: period }, // D-day 는 바로 위 배지에 있다
     region && { label: "지역", value: region },
     // 문의처가 부서 이름까지 담고 있으면 담당 칸은 같은 말의 반복이다
     post.담당 && !post.문의 && { label: "담당", value: post.담당 },
@@ -543,7 +548,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
             {/* 이 자료를 읽은 사람이 바로 계산·비교로 이어지게 — 분야별 계산기·비교 글 */}
             <CompareLinks category={post.카테고리} />
 
-            {post.해설?.quick && <GuideQuick quick={post.해설.quick} color={color} />}
+            {post.해설?.quick && <GuideQuick quick={post.해설.quick} color={color} docType={docType} />}
 
             {/* 실무 체크포인트 — 결재선·단계·서류·시기. 한눈에 보기 바로 아래(첫 화면 안)에 둔다 */}
             {post.해설?.practice && (
@@ -731,7 +736,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
           {/* ── 오른쪽: 마감·찜 요약 카드 (광고 없음, 외부 링크 없음) ── */}
           <aside className="lg:w-64 space-y-4 sidebar-sticky self-start hidden lg:block max-h-[calc(100vh-92px)] overflow-y-auto">
             <Card elevation="low" padding={5} style={{ borderTop: `3px solid ${color}` }}>
-              <p className="text-xs text-[var(--text-subtle)] mb-1">{periodLabel(post.제목)}</p>
+              <p className="text-xs text-[var(--text-subtle)] mb-1">{periodLabel(post.제목, docType)}</p>
               <p className={`text-sm font-semibold mb-4 ${dday ? (dl.closed ? "text-stone-500" : "text-[var(--danger)]") : "text-[var(--accent-dark)]"}`}>
                 {deadline}
               </p>

@@ -6,8 +6,21 @@
  */
 import { plainText } from "./site";
 import { parsePractice, type ProgramPractice } from "./practice";
+import { guideDeadlineLabel, type DocKind, type GuideDeadline } from "./doc-type";
 
 export interface ProgramGuide {
+  /**
+   * 글 유형 — 공고형(notice) · 자료형(material) · 서식형(form). 파이프라인 refine.doc_kind 가 판정한다.
+   * 화면은 이 값으로 기간 칸 이름·요약 칸 제목·"원문 핵심 요약" 모드를 고른다.
+   */
+  docType?: DocKind;
+  /**
+   * 자료형인데 실무 절차(practice)가 없을 때 — 억지 빈 칸 대신 원문 첨부에서 읽은 요약을 본문처럼 보여 준다.
+   * (파이프라인 refine.build_guide 의 summary_mode = "source")
+   */
+  summaryMode?: "source";
+  /** 지침 본문에 적힌 명시적 마감일 — "청구 마감 2026. 12. 15." 같은 줄 (lib/doc-type.ts periodValue) */
+  deadline?: GuideDeadline;
   /** 상단 4문장 — 누가 · 얼마 · 언제 · 어디서 */
   quick?: { who?: string; amount?: string; when?: string; where?: string };
   /**
@@ -135,7 +148,21 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   const g = raw as Record<string, unknown>;
   const q = (g.quick && typeof g.quick === "object" ? g.quick : {}) as Record<string, unknown>;
   const quick = { who: str(q.who, 200), amount: str(q.amount, 200), when: str(q.when, 200), where: str(q.where, 200) };
-  const hasQuick = Object.values(quick).filter(Boolean).length >= 3; // 4문장 중 3개 이상일 때만
+  const docType: DocKind | undefined =
+    g.doc_type === "notice" || g.doc_type === "material" || g.doc_type === "form" ? g.doc_type : undefined;
+  // 공고형은 "누가·얼마·언제·어디서" 중 3개 이상일 때만 카드로 그린다. 자료형·서식형은 한 칸이라도 있으면 보여 준다 —
+  //   지침은 생기는 칸이 적은 게 자연스럽고, 숨기면 첫 화면이 빈 것처럼 보인다(2026-12-05).
+  const minQuick = docType && docType !== "notice" ? 1 : 3;
+  const hasQuick = Object.values(quick).filter(Boolean).length >= minQuick;
+  const summaryMode = g.summary_mode === "source" ? ("source" as const) : undefined;
+  const deadline = (() => {
+    const d = (g.deadline ?? {}) as Record<string, unknown>;
+    const date = typeof d.date === "string" ? d.date.trim() : "";
+    const label = str(d.label, 20);
+    const text = str(d.text, 120);
+    const parsed: GuideDeadline = { date, ...(label ? { label } : {}), ...(text ? { text } : {}) };
+    return guideDeadlineLabel(parsed) ? parsed : undefined;
+  })();
 
   const compare = Array.isArray(g.compare)
     ? g.compare
@@ -211,6 +238,9 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
 
   const attachmentSummary = str(g.attachment_summary, 400);
   const guide: ProgramGuide = {
+    ...(docType ? { docType } : {}),
+    ...(summaryMode ? { summaryMode } : {}),
+    ...(deadline ? { deadline } : {}),
     ...(hasQuick ? { quick } : {}),
     ...(attachmentSummary ? { attachmentSummary } : {}),
     checklist,
@@ -224,6 +254,9 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
     ...(practice ? { practice } : {}),
     ...(forms.length ? { forms } : {}),
   };
-  const filled = Object.values(guide).some((v) => v !== undefined);
-  return filled ? guide : null;
+  // 유형·모드·마감일 같은 표시용 값만 있는 해설은 "내용이 있는 해설"이 아니다 — null 을 돌려줘야
+  // 상세 페이지의 원문 기반 칸(함정·서류·기준 변경) 폴백이 살아 있다
+  const content = [guide.quick, guide.attachmentSummary, guide.checklist, guide.documents, guide.mistakes,
+    guide.compare, guide.faq, guide.examples, guide.sources, guide.practice, guide.forms].some((v) => v !== undefined);
+  return content ? guide : null;
 }

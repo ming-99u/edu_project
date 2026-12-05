@@ -4,16 +4,26 @@
 그래서 검증도 그 모양을 본다: 공고문 첨부를 읽었는가, 상단 4칸 중 2칸 이상이 찼는가(어디서 만 있는
 글은 안내가 없다), 절차·서류·함정 중 하나라도 있는가.
 
+다만 그 기준은 **공고형(모집·신청)** 글의 모양이다. 교육청 게시판에는 신청 공고보다 지침·운영계획·
+단체협약 해설·내규 같은 **자료형** 글이 더 많고, 그런 글은 "얼마를 언제까지 신청"이 아니라
+"누구에게 어떤 기준이 적용되는가"를 담는다. 자료형에 공고형 기준을 들이대면 적용대상·적용기간만
+적힌 지침이 영영 공개되지 않는다(2026-12-05). 그래서 게이트를 둘로 나눈다.
+
 원칙
   * 판정은 `guide.quality` 에 남긴다 — 왜 공개하지 않았는지 로그·대기열·보고에서 읽을 수 있게.
   * 고치지 않는다. 규격을 넘으면 잘라 내지 않고 문제로 돌려준다.
   * 새 글이 공개되지 않는다고 해서 이미 공개된 글을 지우지 않는다(호출부가 정한다 — apply 단계는 건너뛰기만 한다).
 
-공개 조건(`check(...)["ok"]`)
-  1) 공고문 첨부를 실제로 읽었다 — `attachment_chars >= MIN_ATTACHMENT_CHARS`
-  2) `headline` 이 있다
-  3) `quick`(누가·얼마·언제·어디서) 중 2칸 이상이 찼거나 실무 절차(`practice`)가 있다
-  4) 규격 위반(길이·HTML·마크다운)이 없다
+공개 조건(`check(...)["ok"]`) — 두 유형 모두
+  0) `attachment_chars >= MIN_ATTACHMENT_CHARS` — 원문/첨부 본문을 실제로 읽었다
+  1) `headline` 이 있다
+  2) 아래 유형별 요약 조건을 넘었다
+  3) 규격 위반(길이·HTML·마크다운)이 없다
+
+유형별 요약 조건
+  * 공고형(`notice`) — `quick`(누가·얼마·언제·어디서) 중 2칸 이상, 또는 실무 절차(`practice`)
+  * 자료형(`material`·`form`) — 적용대상(`who`) 또는 적용기간(`when`) 중 1칸 이상
+    (`deadline` — 지침에 적힌 청구 마감일 — 도 기간 근거로 센다)
 """
 
 from __future__ import annotations
@@ -22,12 +32,20 @@ import datetime as dt
 import re
 from typing import Any
 
+# 글 유형 — 공고형(모집·신청) · 자료형(지침·운영계획·단체협약 해설·내규) · 서식형(서식·양식)
+DOC_NOTICE = "notice"
+DOC_MATERIAL = "material"
+DOC_FORM = "form"
+
 GUIDE_VERSION = 1
 
 HEADLINE_MAX = 120
 QUICK_KEYS = ("who", "amount", "when", "where")
 QUICK_ITEM_MAX = 200
 MIN_QUICK = 2
+# 자료형(지침·자료·서식)은 "적용대상 또는 적용기간" 한 칸이면 공개한다 — 공고가 아니라 기준 문서다
+MIN_QUICK_MATERIAL = 1
+MATERIAL_KINDS = (DOC_MATERIAL, DOC_FORM)
 MIN_ATTACHMENT_CHARS = 200
 MISTAKES_MAX = 5
 MISTAKE_ITEM_MAX = 250
@@ -51,11 +69,14 @@ def check(
     *,
     attachment_chars: int | None = None,
     checked_at: dt.datetime | None = None,
+    kind: str | None = None,
 ) -> dict[str, Any]:
     """해설 하나를 공개 기준으로 본다 — 고치지 않고 판정만 돌려준다."""
     problems: list[str] = []
     guide = guide if isinstance(guide, dict) else {}
     chars = int(attachment_chars if attachment_chars is not None else guide.get("attachment_chars") or 0)
+    doc_kind = str(kind or guide.get("doc_type") or DOC_NOTICE)
+    material = doc_kind in MATERIAL_KINDS
 
     headline = _text(guide.get("headline"))
     if not headline:
@@ -85,7 +106,12 @@ def check(
         practice.get("steps") or practice.get("approvalNote")
     )
 
-    if filled < MIN_QUICK and not has_practice:
+    if material:
+        # 지침·자료형 — 적용대상 또는 적용기간 중 한 칸. 청구 마감일(deadline)도 기간 근거로 본다
+        has_period = bool(_text(quick.get("when"))) or bool(guide.get("deadline"))
+        if not (_text(quick.get("who")) or has_period):
+            problems.append("자료형인데 적용대상·적용기간이 모두 비어 있음(원문에서 한 칸은 확인해야 한다)")
+    elif filled < MIN_QUICK and not has_practice:
         problems.append(f"상단 요약이 {filled}칸(누가·얼마·언제·어디서 중 {MIN_QUICK}칸 이상) 이고 실무 절차도 없음")
 
     documents = guide.get("documents") or []
@@ -130,6 +156,7 @@ def check(
         "version": GUIDE_VERSION,
         "ok": not problems,
         "problems": problems[:12],
+        "doc_type": doc_kind,
         "quick_filled": filled,
         "practice": has_practice,
         "attachment_chars": chars,
@@ -144,8 +171,8 @@ def publishable(guide: dict[str, Any] | None) -> bool:
 
 
 def annotate(guide: dict[str, Any], *, attachment_chars: int | None = None) -> dict[str, Any]:
-    """guide 에 quality 를 붙여 돌려준다(같은 dict 를 고친다)."""
-    guide["quality"] = check(guide, attachment_chars=attachment_chars)
+    """guide 에 quality 를 붙여 돌려준다(같은 dict 를 고친다). guide.doc_type 을 유형으로 쓴다."""
+    guide["quality"] = check(guide, attachment_chars=attachment_chars, kind=guide.get("doc_type"))
     return guide
 
 

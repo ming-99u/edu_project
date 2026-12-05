@@ -256,3 +256,95 @@ class ErrorReportTest(unittest.TestCase):
         row = pipeline.program_to_row(pipeline.row_to_program(program()), guide=refine.build_guide(program()))
         counts = pipeline.apply_refined([row], _FailingDb())
         self.assertEqual(counts["errors"], 1)
+
+
+class MaterialGateTest(unittest.TestCase):
+    """자료형(지침·자료·서식) 게이트 — 적용대상 또는 적용기간 한 칸이면 공개한다 (2026-12-05).
+
+    공고형 기준(4칸 중 2칸 + 실무 절차)만 있으면 적용대상·적용기간만 적힌 지침은 영영 공개되지 않는다.
+    """
+
+    def _guide(self, name, text, **overrides):
+        base = program(name=name, source_id="1590001", attachment_text=text, practice_text="")
+        base.update(overrides)
+        return refine.build_guide(base)
+
+    def test_material_with_target_and_period_publishes(self):
+        text = (
+            "부산광역시교육감 소속 지방공무원 유연근무제 운영지침(2025 개정)\n"
+            "□ 적용대상\n◦ 부산광역시교육감 소속 지방공무원\n"
+            "□ 기본방침\n◦ 근무시간은 주 40시간을 기준으로 한다. 업무에 지장이 없는 범위에서 유연근무를 허용한다.\n"
+            + "◦ 유연근무제는 근로자의 신청에 따라 운영하되, 기관의 업무 사정을 고려하여 승인 여부를 결정한다. " * 3
+        )
+        guide = self._guide(
+            "부산광역시교육감 소속 지방공무원 유연근무제 운영지침(2025 개정)", text, provider=""
+        )
+        self.assertEqual(guide["doc_type"], refine.DOC_MATERIAL)
+        self.assertTrue(guide["quality"]["ok"], guide["quality"]["problems"])
+        self.assertEqual(guide["quality"]["quick_filled"], 1, "공고형 기준으로는 데이터가 부족한 글이다")
+        # 실무 절차가 없으면 빈 절차 칸을 만들지 않고 원문 핵심 요약 모드로 보여 준다
+        self.assertEqual(guide.get("summary_mode"), "source")
+
+    def test_material_without_target_or_period_is_held(self):
+        text = "□ 목적\n" + "이 지침은 유연근무제 운영에 관한 사항을 정한다. " * 12
+        guide = self._guide("유연근무제 운영지침", text)
+        self.assertEqual(guide["doc_type"], refine.DOC_MATERIAL)
+        self.assertFalse(guide["quality"]["ok"])
+        self.assertIn("적용대상", quality.pending_reason(guide))
+
+    def test_notice_still_needs_two_quick(self):
+        """공고형은 기존 기준 그대로 — '어디서' 한 칸만 찬 공고는 공개하지 않는다."""
+        text = "[(공고문.hwpx)]\n2026년 나눔 장학금 모집 공고\n" + "자세한 내용은 붙임 공고문을 참고하세요. " * 10
+        guide = self._guide("2026년 나눔 장학금 모집 공고", text)
+        self.assertEqual(guide["doc_type"], refine.DOC_NOTICE)
+        self.assertFalse(guide["quality"]["ok"])
+
+    def test_material_deadline_counts_as_period(self):
+        """적용기간은 없어도 지침에 '청구 마감' 날짜가 있으면 기간 근거가 있다."""
+        text = (
+            "□ 적용대상\n◦ 충청북도교육감 소속 공무원\n"
+            "□ 복지점수 청구\n◦ 청구 마감: 2026. 12. 15.\n"
+            + "◦ 복지점수는 매년 1회 배정되며, 배정된 점수는 해당 연도에 모두 사용하는 것을 원칙으로 한다. " * 3
+        )
+        guide = self._guide("2026년 공무원 맞춤형복지제도 업무처리 지침", text)
+        self.assertEqual(guide.get("deadline", {}).get("date"), "2026-12-15")
+        self.assertTrue(guide["quality"]["ok"], guide["quality"]["problems"])
+
+    def test_form_doc_is_material_gate(self):
+        text = "□ 작성 요령\n" + "신청서는 인적사항과 신청 항목을 빠짐없이 적어 제출합니다. " * 10
+        guide = self._guide("2026년 맞춤형복지 신청서 서식", text)
+        self.assertEqual(guide["doc_type"], refine.DOC_FORM)
+        # 적용대상·기간도 없으면 서식이라고 해도 공개하지 않는다 — 껍데기만 있는 글
+        self.assertFalse(guide["quality"]["ok"])
+
+
+class DeadlineTest(unittest.TestCase):
+    """지침에 적힌 명시적 마감일 — '상시 신청 가능'으로 뭉개지지 않게 한다 (2026-12-05)."""
+
+    def test_label_with_date_is_read(self):
+        found = refine._explicit_deadline("복지점수 청구 마감: 2026. 12. 15.")
+        self.assertEqual(found["date"], "2026-12-15")
+        self.assertIn("청구", found["label"])
+
+    def test_table_row_is_read(self):
+        found = refine._explicit_deadline("| 복지점수 청구 | 2026. 12. 15. |")
+        self.assertEqual(found["date"], "2026-12-15")
+
+    def test_range_is_not_a_deadline(self):
+        self.assertIsNone(refine._explicit_deadline("적용기간: 2026. 1. 1. ~ 2026. 12. 31."))
+
+    def test_plain_notice_line_is_not_a_deadline(self):
+        self.assertIsNone(refine._explicit_deadline("일시: 2026년 11월 30일 월요일 13:30 ~ 16:30"))
+        self.assertIsNone(refine._explicit_deadline("회의 결과를 2026. 12. 1. 게시합니다."))
+
+
+class DocKindTest(unittest.TestCase):
+    def test_title_wins(self):
+        self.assertEqual(refine.doc_kind("2026년 단체협약 해설 및 이행계획"), refine.DOC_MATERIAL)
+        self.assertEqual(refine.doc_kind("2026년 교육공무직원 채용 공고"), refine.DOC_NOTICE)
+        self.assertEqual(refine.doc_kind("2026년 맞춤형복지 신청서 서식"), refine.DOC_FORM)
+
+    def test_body_fallback(self):
+        body = "□ 적용대상\n◦ 소속 공무원\n□ 적용기간\n◦ 2026. 1. 1. ~ 12. 31."
+        self.assertEqual(refine.doc_kind("2026년 안내", body), refine.DOC_MATERIAL)
+        self.assertEqual(refine.doc_kind("2026년 안내", "신청기간: 2026. 3. 1. ~ 3. 31."), refine.DOC_NOTICE)

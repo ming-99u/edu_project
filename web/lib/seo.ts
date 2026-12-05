@@ -3,6 +3,8 @@
  *
  * title
  *  - 상세: "{자료명} 대상·기간·서류 (2026)"  (레이아웃 template 이 " | 교원모아" 를 붙인다)
+ *    꼬리표는 글 유형(lib/doc-type.ts)을 따른다 — 공고형만 "대상·기간·지원내용/준비서류" 이고
+ *    자료형(지침·매뉴얼)은 "개정 내용·적용 기준", 서삭형은 "서식·작성요령".
  *    사업명에 이미 연도가 있으면 "(2026)" 은 붙이지 않는다.
  *    교육·서비스·공간처럼 돈을 주는 사업이 아니면 "금액" 대신 "내용" (benefit_type 으로 판단).
  *
@@ -13,6 +15,7 @@
  */
 import { plainText } from "./site";
 import { normalizeSido } from "./regions";
+import { docKind, type DocKind } from "./doc-type";
 
 /** 글 제목에 붙는 기준 연도 — 법정 수치가 바뀌면 함께 올린다 */
 export const CALC_BASE_YEAR = 2026;
@@ -187,9 +190,24 @@ export function isCashBenefit(benefitType?: string | null): boolean {
   return true;
 }
 
-export function programTitle(name: string, checkedAt?: string | null, benefitType?: string | null): string {
+export function programTitle(
+  name: string,
+  checkedAt?: string | null,
+  benefitType?: string | null,
+  kind?: DocKind | null,
+): string {
   const n = plainText(name);
-  const tail = isCashBenefit(benefitType) ? "대상·기간·지원내용" : "대상·기간·준비서류";
+  // 꼬리표는 글 유형마다 다르다 — 지침은 "언제까지 신청"하는 글이 아니고, 서식은 작성 요령이 핵심이다.
+  //   공고형: 대상·기간·지원내용(현금성) / 대상·기간·준비서류 · 자료형: 개정 내용·적용 기준 · 서식형: 서식·작성요령
+  const docType = kind ?? docKind(n);
+  const tail =
+    docType === "material"
+      ? "개정 내용·적용 기준"
+      : docType === "form"
+        ? "서식·작성요령"
+        : isCashBenefit(benefitType)
+          ? "대상·기간·지원내용"
+          : "대상·기간·준비서류";
   if (/20\d{2}/.test(n)) return `${n} ${tail}`;
   const y = checkedAt?.match(/^(20\d{2})/)?.[1] ?? String(currentYearKst());
   return `${n} ${tail} (${y})`;

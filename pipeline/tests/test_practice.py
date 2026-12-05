@@ -259,3 +259,79 @@ class BuildPracticeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuideStyleStepsTest(unittest.TestCase):
+    """지침형 자료의 절차 표기 — Ⅲ·Ⅳ 목차 아래 불릿, 표 행 (2026-12-05).
+
+    지침·운영계획은 "추진절차" 라벨도 ①~⑳ 도 안 쓰고 `Ⅲ. 신청 및 승인` 아래 ‣ 불릿이나
+    `신청 | 담당 | 내용` 표로 적는다. 라벨·번호만 보면 이런 글이 "절차 없음"이 된다.
+    """
+
+    SECTION = """부산광역시교육감 소속 지방공무원 유연근무제 운영지침
+Ⅰ. 목적
+이 지침은 유연근무제 운영에 관한 사항을 정한다.
+Ⅱ. 적용대상
+◦ 부산광역시교육감 소속 지방공무원
+Ⅲ. 신청 및 승인
+‣ 신청자는 유연근무 신청서를 작성하여 학교장에게 제출한다.
+‣ 학교장은 신청 내용을 검토한 뒤 승인 여부를 결정한다.
+‣ 승인된 사항은 NEIS에 등록한다.
+Ⅳ. 운영
+◦ 근무시간은 주 40시간을 기준으로 한다.
+"""
+
+    TABLE = """2026년 유연근무제 운영
+| 구분 | 담당 | 내용 |
+| 신청 | 교직원 | 유연근무 신청서를 작성해 학교장에게 제출 |
+| 검토 | 학교장 | 근무 계획 검토 후 승인 여부 결정 |
+| 등록 | 행정실 | NEIS에 근무 유형 등록 |
+| 제출서류 | - | 유연근무 신청서, 근무계획서 |
+"""
+
+    def test_section_bullets_become_steps(self):
+        steps = refine._section_steps(self.SECTION)
+        self.assertEqual(len(steps), 3, steps)
+        self.assertIn("검토", steps[1])
+        practice = refine.build_practice(
+            {"practice_text": self.SECTION, "attachments": [{"name": "지침.hwpx", "url": "https://a"}]},
+            seed={"items": []},
+        )
+        self.assertEqual(practice["confidence"], "high")
+        self.assertEqual(len(practice["steps"]), 3)
+        # "신청자는 … 학교장에게 제출한다" 의 주어는 신청자다 — 마지막에 나온 학교장이 아니다
+        self.assertEqual(practice["steps"][0]["actor"], "신청자")
+        self.assertEqual(practice["steps"][1]["actor"], "학교장")
+        self.assertTrue(practice["basis"][0]["quote"].startswith("신청자는"))
+
+    def test_table_rows_become_steps_with_actor(self):
+        practice = refine.build_practice(
+            {"practice_text": self.TABLE, "attachments": [{"name": "지침.hwpx", "url": "https://a"}]},
+            seed={"items": []},
+        )
+        self.assertEqual(practice["confidence"], "high")
+        self.assertEqual(
+            [step["action"] for step in practice["steps"]],
+            ["유연근무 신청서를 작성해 학교장에게 제출", "근무 계획 검토 후 승인 여부 결정", "NEIS에 근무 유형 등록"],
+        )
+        self.assertEqual([step["actor"] for step in practice["steps"]], ["신청자", "학교장", "행정실"])
+        self.assertEqual(practice["steps"][2]["system"], "NEIS")
+
+    def test_table_docs_are_collected(self):
+        """`| 제출서류 | - | 신청서, 근무계획서 |` 는 단계가 아니라 챙길 서류다."""
+        docs = refine._docs_from_table(self.TABLE)
+        self.assertEqual([doc["name"] for doc in docs], ["유연근무 신청서", "근무계획서"])
+        self.assertEqual([step for step in refine._table_steps(self.TABLE) if "제출서류" in step[0]], [])
+
+    def test_plain_body_is_still_not_steps(self):
+        """목차 제목만 있고 그 아래가 설명 문장이면 단계로 올리지 않는다."""
+        text = "Ⅲ. 신청 및 승인\n◦ 이 지침은 2025년 1월 1일부터 시행한다."
+        self.assertEqual(refine._section_steps(text), [])
+
+    def test_practice_slice_catches_section_headings(self):
+        """라벨·①~⑳·⇨ 이 없어도 Ⅲ·Ⅳ 목차 주변을 잘라 와야 build_practice 가 절차를 본다."""
+        filler = "◦ 근무시간은 주 40시간을 기준으로 한다. " * 300
+        text = f"{filler}\nⅢ. 신청 및 승인\n{self.SECTION.split('Ⅲ. 신청 및 승인')[1]}"
+        sliced = enrich.practice_slice(text, max_chars=3_000)
+        self.assertIn("Ⅲ. 신청 및 승인", sliced)
+        self.assertIn("NEIS에 등록", sliced)

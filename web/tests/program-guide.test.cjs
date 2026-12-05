@@ -84,3 +84,37 @@ const full = parseGuide({
 });
 assert.equal(full.quick.amount, '월 20만 원');
 assert.equal(full.forms.length, 1);
+
+// ── 글 유형·원문 요약 모드·지침 마감일 (2026-12-05) ─────────────
+// 자료형(지침)은 상단 칸이 한두 개뿐인 게 자연스럽다 — 숨기지 않고 그대로 보여 준다
+const material = parseGuide({
+  doc_type: 'material',
+  quick: { who: '부산광역시교육감 소속 지방공무원' },
+  attachment_summary: '유연근무제 신청과 승인 절차를 정한 지침이에요.',
+  summary_mode: 'source',
+});
+assert.equal(material.docType, 'material');
+assert.equal(material.summaryMode, 'source');
+assert.equal(material.quick.who, '부산광역시교육감 소속 지방공무원', '자료형은 한 칸이라도 보여 준다');
+assert.equal(material.attachmentSummary, '유연근무제 신청과 승인 절차를 정한 지침이에요.');
+
+// 공고형은 예전 그대로 — 4칸 중 3칸 미만이면 상단 칸을 그리지 않는다
+const notice = parseGuide({ doc_type: 'notice', quick: { who: '청년', when: '12월 31일까지' } }) ?? {};
+assert.equal(notice.quick, undefined);
+
+// 지침 마감일 — 모양이 맞는 값만 화면으로
+const withDeadline = parseGuide({
+  doc_type: 'material',
+  deadline: { date: '2026-12-15', label: '청구 마감', text: '복지점수 청구 마감: 2026. 12. 15.' },
+  quick: { who: '공무원' },
+});
+assert.deepEqual(withDeadline.deadline, {
+  date: '2026-12-15',
+  label: '청구 마감',
+  text: '복지점수 청구 마감: 2026. 12. 15.',
+});
+assert.equal(parseGuide({ doc_type: 'material', deadline: { date: '2026-12' } }), null, '날짜가 아니면 해설이 아니다');
+
+// 표시용 값(유형·모드)만 있는 해설은 내용이 아니다 — 상세의 원문 기반 칸 폴백을 막지 않는다
+assert.equal(parseGuide({ doc_type: 'material', summary_mode: 'source' }), null);
+console.log('program-guide doc-type checks passed');
