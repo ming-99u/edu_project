@@ -48,3 +48,30 @@ class ReviewDbTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PendingQueueTest(unittest.TestCase):
+    """가공 대기열 — 해설 없음·첨부 변경(view) + 가공 규칙 버전이 다른 글 (2026-12-05)."""
+
+    class _Db(Supabase):
+        def __init__(self):
+            super().__init__("https://example.supabase.co", "service-key")
+
+        def _request(self, method, path, payload=None, *, prefer=None):  # type: ignore[override]
+            if path.startswith("edu_refine_queue"):
+                return [{"id": "old-hash", "guide": {"version": 2}}]
+            # guide->>version=neq.2 — 규칙 버전이 다른 글
+            return [
+                {"id": "old-hash", "guide": {"version": 2}},
+                {"id": "old-version", "guide": {"version": 1}},
+                {"id": "no-guide", "guide": None},
+            ]
+
+    def test_version_mismatch_rows_are_added_once(self):
+        db = self._Db()
+        rows = db.pending(limit=10)
+        self.assertEqual([row["id"] for row in rows], ["old-hash", "old-version", "no-guide"])
+
+    def test_limit_is_kept(self):
+        rows = self._Db().pending(limit=2)
+        self.assertEqual(len(rows), 2)

@@ -244,9 +244,42 @@ class Supabase:
 
     # ── 읽기 ──────────────────────────────────────────────
     def pending(self, limit: int = 50) -> list[dict[str, Any]]:
-        query = urllib.parse.urlencode({"select": "*", "limit": str(max(1, limit))})
+        """가공 대기열 — 해설이 없거나 첨부가 바뀐 글 + **가공 규칙(버전)이 바뀐 글**.
+
+        view(`edu_refine_queue`)는 앞의 두 경우만 본다. 규칙을 고쳐 guide 버전을 올려도
+        옛 해설이 그대로 남지 않도록, 버전이 다른 공개 글을 한 번 더 읽어 뒤에 잇는다
+        (2026-12-05: 목차 요약·사례 함정을 걷어낸 규칙으로 기존 글을 다시 만들기 위해).
+        """
+        size = max(1, limit)
+        query = urllib.parse.urlencode({"select": "*", "limit": str(size)})
         rows = self._request("GET", f"edu_refine_queue?{query}")
-        return rows if isinstance(rows, list) else []
+        out: list[dict[str, Any]] = rows if isinstance(rows, list) else []
+        seen = {str(row.get("id")) for row in out if isinstance(row, dict)}
+        from .refine import GUIDE_VERSION  # 순환 임포트를 피해 함수 안에서
+
+        try:
+            extra_query = urllib.parse.urlencode(
+                {
+                    "select": "*",
+                    "status": "in.(published,draft)",
+                    "guide->>version": f"neq.{GUIDE_VERSION}",
+                    "limit": str(size),
+                }
+            )
+            extra = self._request("GET", f"edu_programs?{extra_query}")
+        except SupabaseError:
+            extra = []
+        for row in extra if isinstance(extra, list) else []:
+            if not isinstance(row, dict):
+                continue
+            row_id = str(row.get("id") or "")
+            if not row_id or row_id in seen:
+                continue
+            seen.add(row_id)
+            out.append(row)
+            if len(out) >= size:
+                break
+        return out[:size]
 
     def refine_rules(self) -> dict[str, Any]:
         """운영자가 `/admin/rules` 에서 고친 지금의 2차 가공 규칙(edu_refine_rules).
