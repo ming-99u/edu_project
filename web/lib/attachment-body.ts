@@ -43,7 +43,10 @@ export function isAttachmentDump(html: string | null | undefined): boolean {
 // (파이프라인 pipeline/plain.display_blocks 와 같은 규칙, 화면용 축소판).
 
 const FILE_HEAD = /^[\[(<]?\s*[^\[\]()<>]{0,120}\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz)\s*[\]()>]?$/i;
-const TOC_HEADING = /^[\[(<]?\s*(?:차\s*례|목\s*차)\s*[\]()>]?$/;
+const FILE_INLINE = /\[{1,2}.{0,160}?\.(?:hwpx|hwp|hml|pdf|docx?|xlsx?|pptx?|zip|alz)\]{1,2}/gi;
+const TOC_HEADING = /^[=\[\](<>\s]*(?:차\s*례|목\s*차)[=\[\])<>\s]*$/;
+// 문장 뒤에 붙은 목차 표제(`… 계획 (노사협력과) = 목 차 =`) — 그 앞까지는 본문, 뒤부터는 목차
+const TOC_HEADING_INLINE = /(?:^|\s)[=\[]*\s*(?:차\s*례|목\s*차)\s*[=\]]*\s*/;
 const TOC_LINE = /(?:[·ㆍ‧•]\s*){3,}|\.(?:\s*\.){4,}|\s\d{1,3}\s*$/;
 const PAGE_LINE = /^(?:-\s*\d{1,4}\s*-|\d{1,4}\s*(?:\/|of)\s*\d{1,4}|page\s*\d{1,4})$/i;
 const BARE_NO = /^\d{1,3}$/;
@@ -75,7 +78,7 @@ function splitInline(text: string): string[] {
   value = value.replace(/(?:^|\s)-\s*\d{1,4}\s*-\s*/g, "\n");
   value = value.replace(/\s{2,}/g, " ").trim();
   value = value.replace(
-    /(?=\s(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,3}\s|[❍○□■▶▷※☞]|\d{1,2}\.\s|[-•]\s))/g,
+    /(?=\s(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,3}\s|[❍○□■▶▷※☞]|\d{1,2}\.\s(?=[가-힣])|[-•]\s))/g,
     "\n",
   );
   return value
@@ -106,11 +109,29 @@ function displayLines(html: string): string[] {
       continue;
     }
     if (FILE_HEAD.test(line)) continue;
+    // 문장 뒤에 붙은 첨부 파일명(`… 계획 [[붙임2]_….hwpx]`)은 이름이 아니라 표식이다
+    line = line.replace(FILE_INLINE, "").replace(/\s{2,}/g, " ").trim();
+    if (!line) continue;
+    // 한글이 없는 짧은 조각(`29.)`, `(2022)`)은 문장이 아니다
+    if (!/[가-힣]/.test(line) && line.length < 25) continue;
     if (TOC_HEADING.test(line)) {
       inToc = true;
       continue;
     }
-    if (inToc && !TOC_LINE.test(line)) inToc = false;
+    const tocAt = line.length < 200 ? TOC_HEADING_INLINE.exec(line) : null;
+    if (tocAt && (tocAt.index ?? 0) > 0) {
+      inToc = true;
+      line = line.slice(0, tocAt.index).trim();
+      if (!line) continue;
+    }
+    // 목차 블록은 점선 줄이거나, 짧은 항목 이름이 이어진다 — 문장·긴 줄이 나오면 끝난다
+    if (
+      inToc &&
+      !TOC_LINE.test(line) &&
+      (HEADING.test(line) || BULLET.test(line) || line.length > 30 || /[:：]/.test(line) || SENTENCE_END.test(line))
+    ) {
+      inToc = false;
+    }
     if (TOC_LINE.test(line)) continue;
     if (PAGE_LINE.test(line) || BARE_NO.test(line) || ROMAN.test(line)) continue;
     if (inToc) continue;

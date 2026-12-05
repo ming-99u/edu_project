@@ -126,12 +126,16 @@ _FILE_NAME = re.compile(
     r"^[\[\(<]?\s*[^\[\]\(\)<>]{0,120}\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz)\s*[\]\)>]?$",
     re.I,
 )
-_TOC_HEADING = re.compile(r"^[\[\(<]?\s*(?:차\s*례|목\s*차)\s*[\]\)>]?$")
+_TOC_HEADING = re.compile(r"^[=\[\](<>\s]*(?:차\s*례|목\s*차)[=\[\]\)<>\s]*$")
+# 문장 뒤에 붙은 목차 표제(`… 계획 (노사협력과) = 목 차 =`) — 그 앞까지는 본문, 뒤부터는 목차
+_TOC_HEADING_INLINE = re.compile(r"(?:^|\s)[=\[]*\s*(?:차\s*례|목\s*차)\s*[=\]]*\s*")
 # 목차 한 줄 — 점선으로 쪽번호를 잇는 줄(공문 목차의 표준 모양)
 _TOC_LINE = re.compile(
     r"(?:[·ㆍ‧•]\s*){3,}|(?:[·ㆍ‧•]\s*){2,}\d{1,3}\s*$|\.{4,}\s*\d{1,3}\s*$|\.(?:\s*\.){4,}"
 )
 _TOC_TAIL_LEADER = re.compile(r"\s*(?:[·ㆍ‧•]\s*|\.\s*){3,}.*$")
+_FILE_INLINE = re.compile(r"\[{1,2}.{0,160}?\.(?:hwpx|hwp|hml|pdf|docx?|xlsx?|pptx?|zip|alz)\]{1,2}", re.I)
+_HANGUL = re.compile(r"[가-힣]")
 _PAGE_MARK = re.compile(
     r"^(?:-\s*\d{1,4}\s*-|\d{1,4}\s*(?:/|of)\s*\d{1,4}|page\s*\d{1,4}(?:\s*(?:/|of)\s*\d{1,4})?)$",
     re.I,
@@ -167,7 +171,7 @@ def _split_inline(text: str) -> list[str]:
     value = re.sub(r"(?:^|\s)-\s*\d{1,4}\s*-\s*", "\n", value)
     value = re.sub(r"\s{2,}", " ", value).strip()
     value = re.sub(
-        r"(?=\s(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,3}\s|[❍○□■▶▷※☞]|\d{1,2}\.\s|[-•]\s))",
+        r"(?=\s(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,3}\s|[❍○□■▶▷※☞]|\d{1,2}\.\s(?=[가-힣])|[-•]\s))",
         "\n",
         value,
     )
@@ -189,6 +193,13 @@ def _display_lines(text: str) -> list[str]:
             continue
         if _FILE_NAME.match(line):
             continue
+        # 문장 뒤에 붙은 첨부 파일명(`… 계획 [[붙임2]_… .hwpx]`)은 이름이 아니라 표식이다
+        line = _FILE_INLINE.sub("", line).strip()
+        if not line:
+            continue
+        # 한글이 없는 짧은 조각(`29.)`, `(2022)`)은 문장이 아니다
+        if len(line) < 25 and not _HANGUL.search(line):
+            continue
         if _FILE_HEAD_INLINE.match(line):
             line = _FILE_HEAD_INLINE.sub("", line, count=1).strip()
             if not line:
@@ -198,9 +209,24 @@ def _display_lines(text: str) -> list[str]:
         if _TOC_HEADING.match(line):
             in_toc = True
             continue
+        toc_at = _TOC_HEADING_INLINE.search(line) if len(line) < 200 else None
+        if toc_at and toc_at.start() > 0:
+            in_toc = True
+            line = line[: toc_at.start()].strip()
+            if not line:
+                continue
         # 목차 블록은 점선 줄에서만 이어진다 — 첫 실제 제목("Ⅰ. 적용 대상")에서 끝난다
+        # 목차 블록은 점선 줄이거나 짧은 항목 이름이 이어진다 — 문장·긴 줄이 나오면 끝난다
         if in_toc and not _TOC_LINE.search(line) and not re.search(r"\s\d{1,3}\s*$", line):
-            in_toc = False
+            if (
+                _HEADING_MARK.match(line)
+                or _BULLET_MARK.match(line)
+                or len(line) > 30
+                or ":" in line
+                or "：" in line
+                or _SENTENCE_END.search(line)
+            ):
+                in_toc = False
         if _TOC_LINE.search(line):
             continue
         # 문장 뒤에 붙은 목차 점선(`제2장 노동조합 활동 · · · · ·`)은 꼬리만 뗀다
