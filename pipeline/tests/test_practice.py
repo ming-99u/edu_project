@@ -232,6 +232,43 @@ class BuildPracticeTest(unittest.TestCase):
         )
         self.assertIn("공무원", refine._after(lesson, refine.TARGET_LABELS, max_items=1)[0])
 
+    def test_target_in_article_sentence(self):
+        """내규는 라벨이 아니라 조문으로 적는다 — "적용대상 기관은 제주특별자치도교육청"(2026-12-06).
+
+        제주 당직근무 시행내규는 이 한 줄이 전부인데 '누가' 칸이 비어 자료형 공개 기준을 못 넘겼다.
+        """
+        text = (
+            "제주특별자치도교육청 당직근무 시행내규\n"
+            "제1조(목적) 이 지침은 필요한 사항을 규정함을 목적으로 한다.\n"
+            "제2조(적용범위) 이 지침의 적용대상 기관은 제주특별자치도교육청(이하 “도교육청”이라 한다)으로 한다.\n"
+            "제3조(당직근무 방법) 전자기계경비의 외부용역에 의한 경비와 당직근무를 병행하여 운영한다."
+        )
+        self.assertEqual(refine._target_sentences(text), ["제주특별자치도교육청"])
+
+        guide = refine.build_guide({"name": "당직근무 시행내규", "attachment_text": text})
+        self.assertEqual(guide["quick"]["who"], "제주특별자치도교육청")
+        self.assertEqual(guide["doc_type"], refine.DOC_MATERIAL)
+
+    def test_label_glued_to_another_word_is_not_a_target(self):
+        """"대상포진진단비"는 라벨 "대상"이 아니다 — 제주 단체보험 청구서류 표(2026-12-06).
+
+        화면 '적용 대상' 칸에 "포진진단비"가 떠 있었다. 라벨 뒤에 곷바로 다른 글자가 붙으면 다른 낱말이다.
+        """
+        text = (
+            "보험금청구 구비서류\n입원일당\n1. 병명 확인되는 입퇴원확인서\n"
+            "대상포진진단비\n(FAX 접수) 1. 진단서(확정)\n암진단비\n(원본 접수) 1. 암확정진단서"
+        )
+        self.assertEqual(refine._after(text, refine.TARGET_LABELS, max_items=1), [])
+
+        # 조사가 붙은 라벨은 지금처럼 읽는다
+        self.assertEqual(refine._after("적용대상은 교육공무직원", refine.TARGET_LABELS, max_items=1)[0], "교육공무직원")
+
+    def test_target_sentence_pointing_to_list_is_not_a_value(self):
+        """"적용대상은 다음과 같다"는 값이 아니다 — 목록은 라벨(`_after`)이 읽는다."""
+        text = "적용대상은 다음과 같다.\n❍ 교육공무직원\n❍ 기간제 교원"
+        self.assertEqual(refine._target_sentences(text), [])
+        self.assertEqual(refine._after(text, refine.TARGET_LABELS, max_items=2)[0], "교육공무직원")
+
     def test_schedule_reason_survives_merge(self):
         """일정표로 판정한 절차는 옛 해설을 되살리지 않는다(퇴행 방지 규칙의 예외)."""
         old = {"practice": {"steps": [{"n": 1, "action": "9.18. 학교"}], "confidence": "high"}}
