@@ -102,6 +102,20 @@ class JbeParseTest(unittest.TestCase):
         self.assertIn("jbe_budget", SOURCES)
         self.assertIsInstance(adapter("jbe_budget"), JbeBoard)
 
+    def test_first_page_failure_is_not_silent(self):
+        """1쪽 목록이 막히면 0건으로 삼키지 않고 올려보낸다 — 수집 로그에 이유가 남는다(2026-12-06).
+
+        전북 재무과는 사흘 내리 "→ 0건"만 남아 게시판이 빈 것인지 요청이 막힌 것인지 알 수 없었다.
+        """
+        board = adapter("jbe_budget")
+
+        def boom(page: int = 1):
+            raise TimeoutError("read timed out")
+
+        board.entries = boom  # type: ignore[method-assign]
+        with self.assertRaises(TimeoutError):
+            board.collect(pages=1)
+
 
 if __name__ == "__main__":
     unittest.main()
