@@ -24,10 +24,12 @@ export interface ProgramGuide {
   /** 상단 4문장 — 누가 · 얼마 · 언제 · 어디서 */
   quick?: { who?: string; amount?: string; when?: string; where?: string };
   /**
-   * 첨부(공고문·지침)에서 뽑은 요약 — 게시판 본문이 "붙임 참고" 한 줄인 글에서 내용을 보여 준다.
-   * (파이프라인 refine.build_guide 의 attachment_summary)
+   * 첨부(공고문·지침)에서 읽은 보조 원문 발췌 — 파일명·목차·쪽번호를 걷어낸 1,200~1,500자.
+   * 본문이 첨부 덤프였던 옛 글에서만 `<details>` 로 접어 보여 준다(기본 닫힘).
+   * 목차 앞 3줄을 그대로 펼쳐 놓던 "첨부 지침에서 확인한 내용" 칸은 없앴다(2026-12-05).
+   * (파이프라인 refine.build_guide 의 attachment_excerpt)
    */
-  attachmentSummary?: string;
+  attachmentExcerpt?: string;
   /** 자격 체크리스트 (질문형) */
   checklist?: string[];
   /**
@@ -109,6 +111,27 @@ const FORM_PLACEHOLDER_NAMES = new Set([
 ]);
 const FORM_EXT = /\.(hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz|7z|rar|txt|csv|jpe?g|png|gif|bmp|tiff?)$/i;
 const FORM_NAME_NOISE = /[\s.,·、…\-_~'"“”‘’()[\]{}<>|/\\]+/g;
+
+/**
+ * 파일명 앞에 붙은 원문 기관 표식·꼬리표를 뗀 표시용 이름 — `★2026년 지침(2025.09.누리집).pdf`
+ * 다운로드 화면 제목(H1)이 파일명 그대로여서 별표가 화면 맨 위에 보였다(2026-12-05).
+ */
+export function displayFormName(name: string): string {
+  const raw = (name || "").trim();
+  if (!raw) return "";
+  const EXT = /(\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz))\s*[\])>]?\s*$/i;
+  // 앞머리 기호(★☆●○■□▶▷◆◇※·- 등)는 파일명의 표식이지 내용이 아니다
+  let value = raw.replace(/^[\s★☆●○◎■□▶▷◆◇◈▪▫※·•\-–—_]+/, "");
+  // 파일명 전체를 감싼 괄호([ … ])만 뗀다 — `[붙임1] 신청서.hwp` 의 대괄호는 이름의 일부다
+  const wrapped = /^[\[(<]\s*(.+?)(\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz))\s*[\])>]\s*$/i.exec(value);
+  if (wrapped) value = `${wrapped[1]}${wrapped[2]}`;
+  // `(2025.09.누리집)`·`(홈페이지 게시용)` 같은 출처 꼬리표는 확장자 앞에서만 뗀다
+  value = value
+    .replace(/\s*\((?:\d{4}[.\-/]?\d{0,2}[^)]*|누리집|홈페이지[^)]*)\)\s*(?=\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?))/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return value || raw;
+}
 
 export function isPlaceholderFormName(name: string): boolean {
   const raw = (name || "").trim();
@@ -223,7 +246,7 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
     const seenFormUrls = new Set<string>();
     for (const x of g.forms) {
       const o = (x ?? {}) as Record<string, unknown>;
-      const name = str(o.name, 100);
+      const name = str(displayFormName(str(o.name, 200) ?? ""), 100);
       const url = typeof o.url === "string" ? o.url.trim() : "";
       if (!name || isPlaceholderFormName(name) || !isFormUrl(url) || seenFormUrls.has(url)) continue;
       seenFormUrls.add(url);
@@ -236,13 +259,14 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   const modeRaw = g.checklist_mode ?? g.checklistMode;
   const checklistMode: "all" | "any" = modeRaw === "any" ? "any" : "all";
 
-  const attachmentSummary = str(g.attachment_summary, 400);
+  // 옛 해설(attachment_summary)은 받지 않는다 — 지침 PDF 의 목차 앞 3줄이 그대로 실려 있었다
+  const attachmentExcerpt = str(g.attachment_excerpt, 2000);
   const guide: ProgramGuide = {
     ...(docType ? { docType } : {}),
     ...(summaryMode ? { summaryMode } : {}),
     ...(deadline ? { deadline } : {}),
     ...(hasQuick ? { quick } : {}),
-    ...(attachmentSummary ? { attachmentSummary } : {}),
+    ...(attachmentExcerpt ? { attachmentExcerpt } : {}),
     checklist,
     ...(checklist ? { checklistMode } : {}),
     documents: list(g.documents, 10, 120),
@@ -256,7 +280,7 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   };
   // 유형·모드·마감일 같은 표시용 값만 있는 해설은 "내용이 있는 해설"이 아니다 — null 을 돌려줘야
   // 상세 페이지의 원문 기반 칸(함정·서류·기준 변경) 폴백이 살아 있다
-  const content = [guide.quick, guide.attachmentSummary, guide.checklist, guide.documents, guide.mistakes,
+  const content = [guide.quick, guide.attachmentExcerpt, guide.checklist, guide.documents, guide.mistakes,
     guide.compare, guide.faq, guide.examples, guide.sources, guide.practice, guide.forms].some((v) => v !== undefined);
   return content ? guide : null;
 }

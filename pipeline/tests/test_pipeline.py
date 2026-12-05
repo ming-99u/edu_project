@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
-from edu_data import pipeline  # noqa: E402
+from edu_data import pipeline, refine  # noqa: E402
 from edu_data.models import NormalizedProgram  # noqa: E402
 
 
@@ -61,7 +61,9 @@ class RowTest(unittest.TestCase):
         item.extra = {**item.extra, "body_text": "붙임 참고"}
         guide = refine.build_guide(item.to_dict())
         row = pipeline.program_to_row(item, guide=guide)
-        self.assertIn("맞춤형복지제도 운영계획", row["content_html"], "첨부 글자가 본문이 된다")
+        self.assertIn("교육감 소속 공무원", row["content_html"], "첨부 글자가 본문이 된다")
+        self.assertIn("1,100점", row["content_html"])
+        self.assertNotIn("[지침.hwpx]", row["content_html"], "파일명 머리는 본문에 남지 않는다")
         self.assertTrue(row["summary"].strip(), "요약이 비지 않는다")
 
     def test_short_summary_is_kept_when_attachment_missing(self):
@@ -78,8 +80,14 @@ class QueueTest(unittest.TestCase):
     def test_needs_refine(self):
         row = pipeline.program_to_row(program())
         self.assertTrue(pipeline.needs_refine(row), "guide 가 없으면 가공 대상")
-        row["guide"] = {"headline": "요약", "attachment_hash": row["attachment_hash"]}
+        row["guide"] = {
+            "version": refine.GUIDE_VERSION,
+            "headline": "요약",
+            "attachment_hash": row["attachment_hash"],
+        }
         self.assertFalse(pipeline.needs_refine(row))
+        row["guide"] = {**row["guide"], "version": 1}
+        self.assertTrue(pipeline.needs_refine(row), "가공 규칙(버전)이 바뀌면 다시 가공")
         row["attachment_hash"] = "다른해시"
         self.assertTrue(pipeline.needs_refine(row), "첨부가 바뀌면 다시 가공")
 

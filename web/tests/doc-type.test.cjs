@@ -27,7 +27,12 @@ assert.equal(doc.isGuideDoc('2026년 채용 공고'), false);
 
 // ── 카드 마감 문구·기간 칸 이름 ──────────────────────────────
 assert.equal(doc.deadlineNote('2026년 유연근무제 운영지침'), '2026년 기준');
-assert.equal(doc.deadlineNote('유연근무제 운영지침'), '상시 참고');
+assert.equal(doc.deadlineNote('유연근무제 운영지침'), doc.NO_PERIOD_TEXT, '카드와 상세가 같은 기간 문구를 쓴다');
+assert.equal(
+  doc.periodValue('유연근무제 운영지침', '상시 신청 가능', { kind: 'material' }),
+  doc.NO_PERIOD_TEXT,
+  '상세 적용 기간도 카드와 같은 말',
+);
 assert.equal(doc.deadlineNote('2026년 채용 공고'), '일정 확인 필요');
 
 assert.equal(doc.periodLabel('2026년 유연근무제 운영지침'), '적용 기간');

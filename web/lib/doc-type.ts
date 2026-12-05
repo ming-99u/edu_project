@@ -49,11 +49,17 @@ export function titleYear(name: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * 연도를 못 읽은 자료형의 기간 문구 — 목록 카드와 상세가 **같은 말**을 쓴다.
+ * 카드 "상시 참고" / 상세 "원문에 적힌 적용 기간 확인" 으로 갈려 있던 것을 하나로 모았다(2026-12-05).
+ */
+export const NO_PERIOD_TEXT = "원문에 적힌 적용 기간 확인";
+
 /** 카드의 마감 칸에 쓸 문구 — 자료형·서식형은 '2026년 기준', 공고형은 '일정 확인 필요' */
 export function deadlineNote(name: string | null | undefined, fromGuide?: string | null): string {
   if (docKind(name, fromGuide) === "notice") return "일정 확인 필요";
   const year = titleYear(name);
-  return year ? `${year}년 기준` : "상시 참고";
+  return year ? `${year}년 기준` : NO_PERIOD_TEXT;
 }
 
 /** 상세의 기간 칸 이름 — 공고형만 '신청 기간', 나머지는 '적용 기간' */
@@ -105,5 +111,5 @@ export function periodValue(
   if (dlText !== "일정 확인 필요" && dlText !== "상시 신청 가능") return dlText;
   if (kind === "notice") return dlText;
   const year = titleYear(name);
-  return year ? `${year}년 기준` : "원문에 적힌 적용 기간 확인";
+  return year ? `${year}년 기준` : NO_PERIOD_TEXT;
 }

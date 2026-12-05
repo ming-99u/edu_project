@@ -348,3 +348,32 @@ class DocKindTest(unittest.TestCase):
         body = "□ 적용대상\n◦ 소속 공무원\n□ 적용기간\n◦ 2026. 1. 1. ~ 12. 31."
         self.assertEqual(refine.doc_kind("2026년 안내", body), refine.DOC_MATERIAL)
         self.assertEqual(refine.doc_kind("2026년 안내", "신청기간: 2026. 3. 1. ~ 3. 31."), refine.DOC_NOTICE)
+
+
+class BodyDumpGuardTest(unittest.TestCase):
+    """첨부 원문 덤프 가드 — 한 문단 800자·목차 점선·쪽 번호·파일명 머리 (2026-12-05)."""
+
+    def test_clean_body_has_no_problem(self):
+        html = "<h3>적용 대상</h3><p>충청북도교육감 소속 공무원</p><p>1,000점을 배정합니다.</p>"
+        self.assertEqual(quality.body_problems(html), [])
+
+    def test_long_paragraph_is_a_dump(self):
+        html = "<p>" + ("아주 긴 문장입니다. " * 200) + "</p>"
+        problems = quality.body_problems(html)
+        self.assertTrue(any("한 문단" in problem for problem in problems), problems)
+
+    def test_toc_dots_page_number_and_file_name(self):
+        html = "<p>Ⅰ. 적용 대상 ······························· 1</p><p>- 12 -</p><p>[지침.hwp]</p>"
+        problems = quality.body_problems(html)
+        self.assertTrue(any("목차 점선" in problem for problem in problems), problems)
+        self.assertTrue(any("쪽 번호" in problem for problem in problems), problems)
+        self.assertTrue(any("파일명" in problem for problem in problems), problems)
+
+    def test_gate_blocks_row_built_from_attachment_dump(self):
+        """첨부에서 만든 본문이 덤프 모양이면 공개하지 않는다 — guide 만 봐서는 통과하던 글."""
+        item = pipeline.row_to_program(program(attachment_text=BODY))
+        item.extra = {**item.extra, "body_text": "붙임 참고"}
+        guide = refine.build_guide(item.to_dict())
+        row = pipeline.program_to_row(item, guide=guide)
+        self.assertTrue(row["guide"]["quality"]["body_checked"])
+        self.assertEqual(quality.body_problems(row["content_html"]), [], "표시용 정리본은 덤프가 아니다")

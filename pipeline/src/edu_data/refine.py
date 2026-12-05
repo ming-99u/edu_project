@@ -26,7 +26,9 @@ from typing import Any
 from . import quality
 from . import plain as plaintext
 
-GUIDE_VERSION = 1
+# 2 — 2026-12-05: 첨부 앞 3줄(목차)을 요약으로 쓰던 것을 걷어내고 표시용 발췌(attachment_excerpt)를 넣었다.
+#     버전이 다른 해설은 대기열(pipeline.needs_refine)이 다시 만든다.
+GUIDE_VERSION = 2
 PRACTICE_VERSION = 1
 
 _SPACES = re.compile(r"[ \t\u00a0]+")
@@ -77,6 +79,15 @@ _PITFALL_SOFT = re.compile(r"불요|이월(?:하여|해서)?\s*사용\s*(?:가�
 _PITFALL_LABEL = re.compile(r"^([^:：]{2,40})[:：]\s*\S")
 _DEADLINE = re.compile(r"마감|기한\s*(?:내|까지)")
 _EXPIRY = re.compile(r"이월|미사용|불용|환수|초과\s*사용")
+# 사례·예시 문장 — "(사례1)", "09:10분 출근 : 유연근무 신청 불가" 처럼 지침에 든 예시는 함정 칸이 아니다
+_EXAMPLE_LINE = re.compile(r"^\s*\(?\s*(?:사례|예시)\s*\d*\s*\)?|^\s*\d{1,2}\s*:\s*\d{2}")
+# 요약으로 쓰면 정보가 0인 공문 상투어 — "…을 붙임과 같이 안내드립니다"
+_HOLLOW_SUMMARY = re.compile(
+    r"붙임(?:과|과|\s*및)?\s*같이|붙임\s*참고|첨부(?:와|\s*및)?\s*같이|첨부\s*참고|"
+    r"탑재|게시(?:하였|했)습니다|안내\s*(?:드립니다|합니다|하여\s*드립니다)|참고하시기\s*바랍니다"
+)
+# 요약으로 쓸 만한 문장 모양 — 문장이 끝난 줄만
+_SUMMARY_END = re.compile(r"(?:다|요|함|음|됨|까|죠|습니다|입니다|됩니다)\s*[.。]?$")
 
 
 def _clean(value: object) -> str:
@@ -291,14 +302,45 @@ def _checklist(targets: list[str]) -> list[str]:
     return out[:5]
 
 
+def _summary_lines(text: str, *, limit: int = 3) -> list[str]:
+    """요약에 쓸 문장 — 목차 점선·사례 문장·"붙임과 같이 안내" 같은 공허한 줄은 뺀다.
+
+    2026-12-05 점검: 교원모아 공개 25건 중 14건의 카드 요약이 "…을 붙임과 같이 안내드립니다"
+    였고, 지침 PDF 는 목차 앞 3줄(점선 줄)이 그대로 요약이 됐다.
+    """
+    out: list[str] = []
+    for line in _lines(text):
+        plain = _strip_bullet(line)
+        if not (20 <= len(plain) <= 160) or "|" in plain:
+            continue
+        if _TOC_LINE.search(plain) or _EXAMPLE_LINE.match(plain):
+            continue
+        if _HOLLOW_SUMMARY.search(plain) and len(plain) < 80:
+            continue
+        if not _SUMMARY_END.search(plain):
+            continue
+        if plain in out:
+            continue
+        out.append(plain)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def _documents(text: str) -> list[str]:
     items = _after(text, ("제출서류", "구비서류", "첨부서류", "신청서류", "제출 서류"), max_items=8, max_chars=80)
+    # 목차 점선·쪽번호 꼬리가 서류 이름으로 남지 않게 (`붙임 1. 신청서 ········· 15`)
+    items = [re.sub(r"\s*[·ㆍ.]{3,}\s*\d*\s*$", "", item).strip() for item in items]
+    items = [item for item in items if item and not _TOC_LINE.search(item) and not _HOLLOW_SUMMARY.search(item)]
     if items:
         return items
     # 서식 이름만 따로 적힌 경우 (붙임1, 서식2 …)
     out: list[str] = []
     for line in _lines(text):
         plain = _strip_bullet(line)
+        plain = re.sub(r"\s*[·ㆍ.]{3,}\s*\d*\s*$", "", plain).strip()
+        if not plain or _TOC_LINE.search(plain) or _HOLLOW_SUMMARY.search(plain):
+            continue
         if re.match(r"^\[?\s*(?:붙임|서식)\s*\d*\]?\s*[.:]?\s*\S", plain) and len(plain) <= 90:
             out.append(plain)
         if len(out) >= 6:
@@ -339,6 +381,9 @@ def _pitfall_body(plain: str) -> str:
 def _is_pitfall(plain: str) -> bool:
     """이 줄이 '놓치면 손해'인 문장인가 — 조문·정의·목차·질문·표 조각은 아니다."""
     if len(plain) < 10 or len(plain) > 120 or "|" in plain:
+        return False
+    # 사례·예시로 든 문장("09:10분 출근 : 유연근무 신청 불가")은 함정이 아니다 — 교직원이 놓치는 규칙만 남긴다
+    if _EXAMPLE_LINE.match(plain):
         return False
     label = _PITFALL_LABEL.match(plain)
     if label and _DEADLINE.search(label.group(1)):
@@ -504,7 +549,7 @@ def build_guide(
         headline = f"{headline} — {plaintext.plainify(figure)[:60]}"
     headline = headline[: rules.headline_max]
 
-    summary_lines = [line for line in _lines(text) if 20 <= len(line) <= 160 and not line.startswith(("|", "["))][:3]
+    summary_lines = _summary_lines(text)
 
     guide: dict[str, Any] = {
         "version": GUIDE_VERSION,
@@ -522,6 +567,9 @@ def build_guide(
         "forms": forms,
         "sources": ([{"label": f"{org} 원문" if org else "원문", "url": url}] if url.startswith("https://") else []),
         "attachment_summary": plaintext.plain_summary(summary_lines, max_chars=400),
+        # 화면 보조용 원문 발췌(파일명·목차·쪽번호를 걷어낸 1,200~1,500자). 본문이 첨부 덤프였던
+        # 옛 글은 이 발췌를 <details> 로 접어 둔다 — 목차 앞 3줄을 그대로 펼쳐 놓지 않는다(2026-12-05)
+        **({"attachment_excerpt": excerpt} if (excerpt := plaintext.display_text(text, limit=1400)) and len(excerpt) >= 80 else {}),
         "contact": contact,
         "target_raw": targets,
     }

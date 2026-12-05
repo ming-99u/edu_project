@@ -31,6 +31,8 @@ import ShareButtons from "@/components/ShareButtons";
 import AddToCalendar from "@/components/AddToCalendar";
 import CompareLinks from "@/components/CompareLinks";
 import { deadlineDisplay, deadlineEnd } from "@/lib/deadline";
+import { cleanAttachmentBody, isAttachmentDump } from "@/lib/attachment-body";
+import { downloadPath } from "@/lib/form-download";
 import { docKind, periodLabel, periodValue } from "@/lib/doc-type";
 import TrustBox from "@/components/TrustBox";
 import { applyMode, extractApplyUrl, linkifyHtml, type ApplyMode } from "@/lib/apply";
@@ -347,7 +349,14 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   const deadline = dday ? `${period} · ${dl.dday}` : period;
   // 본문 속 맨글자 주소(gwwell.kr/…, 네이버 단축 주소)는 눌리게
   const [bodyA, bodyB] = post.가공본문 && post.본문_HTML ? splitRefinedHtml(post.본문_HTML, !!post.문의).map(linkifyHtml) as [string, string] : ["", ""];
-  const legacyHtml = !post.가공본문 && post.본문_HTML ? linkifyHtml(post.본문_HTML) : null;
+  // 첨부 글자를 문단 나눔 없이 올린 옛 본문(한 문단 800자↑·목차 점선·쪽번호·파일명 머리)은 펼치지 않는다.
+  // 해설 칸(한눈에 보기·절차·체크리스트·서류·함정)과 접어 둔 원문 발췌가 그 자리를 맡는다 (2026-12-05).
+  const dumpBody = isAttachmentDump(post.본문_HTML);
+  const showBody = !!post.본문_HTML && !dumpBody;
+  // 옛 덤프는 화면에서 다시 정리해 보여 준다 — 파일명·목차·쪽번호를 걷어내고 제목/불릿/문단으로,
+  // 1,500자에서 문장 경계로 끊는다(새 본문은 파이프라인이 같은 규칙으로 만든다).
+  const cleanedDumpHtml = dumpBody && post.본문_HTML ? cleanAttachmentBody(post.본문_HTML) : "";
+  const legacyHtml = !post.가공본문 && showBody && post.본문_HTML ? linkifyHtml(post.본문_HTML) : null;
 
   // 신청 버튼 — 방문 전용인데 "공식 사이트에서 신청하기" 라고 쓰면 눌러도 공고문만 나온다
   // 마감된 글은 신청 페이지 대신 공고 원문으로 보낸다 (신청 페이지는 이미 닫혔거나 오류 화면이다)
@@ -580,7 +589,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               />
             )}
 
-            {post.가공본문 && post.본문_HTML ? (
+            {post.가공본문 && showBody ? (
               <Card elevation="low" padding={0}><div className="prose prose-lg max-w-none p-6 sm:p-8 prose-h2:text-lg prose-h2:mt-8 prose-h2:mb-3 first:prose-h2:mt-0">
                 <div dangerouslySetInnerHTML={{ __html: bodyA }} />
                 {/* 본문 광고 1개 — '신청은 이렇게' 섹션이 있으면 그 앞, 없으면 본문 끝 (어느 쪽이든 항상 1개) */}
@@ -589,7 +598,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 </div>
                 {bodyB && <div dangerouslySetInnerHTML={{ __html: bodyB }} />}
               </div></Card>
-            ) : post.본문_HTML ? (
+            ) : legacyHtml ? (
               <>
                 <Card elevation="low" padding={0}>
                   <div className="prose prose-lg max-w-none p-6" dangerouslySetInnerHTML={{ __html: legacyHtml ?? "" }} />
@@ -598,6 +607,39 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               </>
             ) : (
               <Card elevation="low" padding={6}><div className="space-y-5">
+                {/* 본문이 첨부 덤프였던 글 — 같은 내용을 다시 펼치지 않고, 해설과 접어 둔 원문 발췌로 안내한다 */}
+                {dumpBody && (
+                  <section>
+                    <Banner
+                      status="info"
+                      title="이 자료는 교육청 첨부 파일(한글·PDF)로 안내돼요"
+                      description="아래는 첨부 파일(한글·PDF)에서 읽은 내용을 목차·쪽번호 없이 정리한 것이에요. 전체 문장과 서식은 첨부 파일로 확인하세요."
+                    />
+                    {cleanedDumpHtml ? (
+                      <div
+                        className="prose prose-lg mt-3 max-w-none prose-h3:text-base prose-h3:mt-5 prose-h3:mb-2 prose-p:my-2"
+                        dangerouslySetInnerHTML={{ __html: cleanedDumpHtml }}
+                      />
+                    ) : post.해설?.attachmentExcerpt ? (
+                      <details className="mt-3 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--bg-subtle)] p-4">
+                        <summary className="cursor-pointer text-sm font-semibold text-[var(--text)]">원문 발췌 보기</summary>
+                        <div className="mt-2 whitespace-pre-line text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+                          {post.해설.attachmentExcerpt}
+                        </div>
+                      </details>
+                    ) : null}
+                    {post.해설?.forms && post.해설.forms.length > 0 && (
+                      <p className="mt-3 text-sm">
+                        <Link
+                          href={downloadPath(post.슬러그, 0)}
+                          className="text-[var(--accent-dark)] underline underline-offset-2"
+                        >
+                          첨부 파일(서식·공고문) 받으러 가기 →
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                )}
                 {post.지원대상 && (
                   <section>
                     <Heading level={2} className="mb-3">
