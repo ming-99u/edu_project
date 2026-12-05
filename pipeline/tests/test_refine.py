@@ -144,3 +144,58 @@ class PitfallsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AttachmentCleanupTest(unittest.TestCase):
+    """첨부 앞 3줄(목차)·사례 문장·목차 점선이 요약·서류·함정 칸에 남지 않는지 (2026-12-05)."""
+
+    TEXT = """[2026년 지침.pdf]
+차 례
+Ⅰ. 적용 대상 ···································· 1
+Ⅱ. 복지점수 ···································· 5
+- 1 -
+Ⅰ. 적용 대상
+❍ 충청북도교육감 소속 공무원
+제출서류: 신청서 ················· 3
+제출서류: 재직증명서
+❍ 자율항목 복지점수 청구 마감: 2026. 12. 15.
+(사례1) 09:10분 출근 : 유연근무 신청 불가
+복지점수는 다음 연도로 이월되지 않습니다.
+"""
+
+    def setUp(self):
+        self.program = {
+            "name": "2026년 지침",
+            "summary": "",
+            "attachment_text": self.TEXT,
+            "attachments": [],
+        }
+        self.guide = refine.build_guide(self.program)
+
+    def test_summary_has_no_toc_or_hollow_line(self):
+        summary = self.guide.get("attachment_summary", "")
+        self.assertNotIn("····", summary)
+        self.assertNotIn("차 례", summary)
+        self.assertNotIn("붙임과 같이", summary)
+
+    def test_documents_strip_leader_dots(self):
+        docs = self.guide.get("documents") or []
+        self.assertIn("신청서", docs)
+        for doc in docs:
+            self.assertNotIn("····", doc)
+            self.assertFalse(doc.endswith("3"), doc)
+
+    def test_pitfalls_skip_case_sentences(self):
+        mistakes = self.guide.get("mistakes") or []
+        self.assertFalse(any("유연근무 신청 불가" in m for m in mistakes), mistakes)
+        self.assertTrue(any("이월되지 않습니다" in m for m in mistakes), mistakes)
+
+    def test_excerpt_is_clean_and_visible_copy(self):
+        excerpt = self.guide.get("attachment_excerpt") or ""
+        self.assertIn("충청북도교육감 소속 공무원", excerpt)
+        self.assertNotIn(".pdf]", excerpt)
+        self.assertNotIn("····", excerpt)
+
+    def test_guide_version_bumped_for_requeue(self):
+        self.assertEqual(self.guide["version"], refine.GUIDE_VERSION)
+        self.assertGreaterEqual(refine.GUIDE_VERSION, 2)

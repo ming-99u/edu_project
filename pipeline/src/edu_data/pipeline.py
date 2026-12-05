@@ -190,11 +190,17 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         row["status"] = "published"
     row["slug"] = slug_for(program.source, program.source_id)
     # 본문 — 게시판 본문이 거의 없고 첨부(공고문·지침)에만 내용이 있는 글이 많다.
-    # 그런 글은 첨부에서 읽은 글자로 본문을 만든다 (예전에는 빈 본문이 그대로 나왔다).
+    # 그런 글은 첨부에서 읽은 내용을 **표시용으로 정리한** 본문으로 만든다.
+    # 예전에는 첨부 글자를 그대로(파일명·목차·쪽번호·표 조각까지) 한 문단 8,000자로 올려
+    # 화면이 읽을 수 없는 덩어리가 됐다(2026-12-05 점검: 공개 29건 중 7건).
     body_text = str(program.extra.get("body_text") or "")
-    if len(body_text.strip()) < 200 and program.attachment_text.strip():
-        body_text = program.attachment_text
-    row["content_html"] = paragraphs_html(body_text or program.summary or "")
+    from_attachment = False
+    if len(body_text.strip()) >= 200:
+        row["content_html"] = paragraphs_html(body_text)
+    else:
+        structured = body_html(program.attachment_text)
+        row["content_html"] = structured or paragraphs_html(program.summary or "")
+        from_attachment = bool(structured)
     # 요약 — 본문이 "붙임 참고" 한 줄뿐이면 첨부에서 뽑은 요약(guide.attachment_summary)을 쓴다
     if guide is not None and len(str(row.get("summary") or "").strip()) < 40:
         attachment_summary = str(guide.get("attachment_summary") or "").strip()
@@ -213,7 +219,12 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))
-        row["guide"] = guide
+        # 본문까지 한 번 더 본다 — 첨부에서 만든 본문이 덤프 모양이면 공개하지 않는다(2026-12-05)
+        row["guide"] = quality.annotate(
+            guide,
+            attachment_chars=len(program.attachment_text),
+            content_html=row["content_html"] if from_attachment else None,
+        )
     return row
 
 
@@ -232,11 +243,50 @@ def paragraphs_html(text: str) -> str:
     return "\n".join(f"<p>{html_lib.escape(p)}</p>" for p in parts[:80])
 
 
+def body_html(text: str, *, limit: int = 1500) -> str:
+    """첨부 본문 → 화면용 본문(제목·불릿·문단).
+
+    `plain.display_blocks` 가 파일명·목차·쪽번호·표 조각을 걷어낸 블록을 주면 허용 태그(h3·p·ul·li)로
+    다시 그린다. 글자를 새로 만들지 않고, 1,500자에서 문장 경계로 끊는다. 정리하고 나서 남는 내용이
+    없으면 빈 문자열 — 호출부가 요약으로 내려간다.
+    """
+    import html as html_lib
+
+    blocks = plain.display_blocks(text, limit=limit)
+    if not blocks:
+        return ""
+    parts: list[str] = []
+    bullets: list[str] = []
+
+    def flush_bullets() -> None:
+        if bullets:
+            items = "".join(f"<li>{html_lib.escape(item)}</li>" for item in bullets)
+            parts.append(f"<ul>{items}</ul>")
+            bullets.clear()
+
+    for kind, body in blocks:
+        if not body.strip():
+            continue
+        if kind == "bullet":
+            bullets.append(body)
+            continue
+        flush_bullets()
+        if kind == "heading":
+            parts.append(f"<h3>{html_lib.escape(body)}</h3>")
+        else:
+            parts.append(f"<p>{html_lib.escape(body)}</p>")
+    flush_bullets()
+    return "\n".join(parts)
+
+
 # ── 대기열 ──────────────────────────────────────────────────
 def needs_refine(row: dict[str, Any]) -> bool:
-    """해설이 없거나, 첨부 본문이 바뀌었으면 다시 가공한다."""
+    """해설이 없거나, 첨부 본문이 바뀌었거나, 가공 규칙이 바뀌었으면 다시 가공한다."""
     guide = row.get("guide") or {}
     if not guide or (not guide.get("headline") and not guide.get("attachment_summary") and not guide.get("quick")):
+        return True
+    # 규칙(버전)이 바뀌면 옛 해설을 그대로 두지 않는다 — 목차 요약·사례 함정이 남지 않게(2026-12-05)
+    if str(guide.get("version") or "") != str(refine.GUIDE_VERSION):
         return True
     return str(guide.get("attachment_hash") or "") != str(row.get("attachment_hash") or "")
 

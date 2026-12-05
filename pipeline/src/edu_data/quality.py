@@ -55,6 +55,44 @@ DOCUMENT_ITEM_MAX = 120
 _HTML = re.compile(r"<[a-zA-Z/!]")
 _SPACES = re.compile(r"\s+")
 
+# ── 첨부 원문 덤프 가드 (2026-12-05) ─────────────────────────
+# 화면 본문에 첨부 글자가 그대로 올라가면 읽을 수 없는 덩어리가 된다(공개 29건 중 7건).
+# 본문을 새로 만들 때(`pipeline.body_html`) 막고, 여기서도 한 번 더 본다 — 규칙이 바뀌어도 회귀하지 않게.
+DUMP_PARAGRAPH_CHARS = 800
+_DUMP_DOTS = re.compile(r"(?:[·ㆍ‧•]\s*){3,}")
+_DUMP_PAGE = re.compile(r"(?m)^\s*-\s*\d{1,4}\s*-\s*$")
+_DUMP_FILE = re.compile(r"\[[^\]\n]{0,120}\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?)\]", re.I)
+_PARAGRAPH = re.compile(r"<p[^>]*>(.*?)</p>", re.S | re.I)
+_TAGS = re.compile(r"<[^>]+>")
+
+
+def body_problems(body: str | None) -> list[str]:
+    """본문(HTML 또는 글)이 첨부 원문 덤프인가 — 문제 목록(없으면 빈 목록).
+
+    * 한 문단이 800자 이상 — 첨부 글자를 문단 나눔 없이 올린 모양
+    * 목차 점선(`····`) — 지침 목차가 그대로 남은 모양
+    * 쪽 번호(`- 12 -`) — PDF 쪽 표시가 본문에 남은 모양
+    * 파일명 머리(`[…hwp]`·`[…pdf]`) — 첨부 파일 이름이 본문에 남은 모양
+    """
+    raw = str(body or "")
+    if not raw.strip():
+        return []
+    problems: list[str] = []
+    paragraphs = [part for part in _PARAGRAPH.findall(raw)] or raw.split("\n\n")
+    longest = max((len(_SPACES.sub(" ", _TAGS.sub("", part)).strip()) for part in paragraphs), default=0)
+    if longest >= DUMP_PARAGRAPH_CHARS:
+        problems.append(f"본문 한 문단이 {longest}자 (최대 {DUMP_PARAGRAPH_CHARS}자) — 첨부 원문 덤프")
+    # 태그를 줄바꿈으로 바꿔 문단 경계를 남긴다 — 쪽 번호(`- 12 -`)는 줄 하나로 판정한다
+    plain_body = _TAGS.sub("\n", raw)
+    if _DUMP_DOTS.search(plain_body):
+        problems.append("본문에 목차 점선(····)이 남아 있음")
+    if _DUMP_PAGE.search(plain_body):
+        problems.append("본문에 쪽 번호(- 12 -)가 남아 있음")
+    header = _DUMP_FILE.search(plain_body)
+    if header:
+        problems.append(f"본문에 첨부 파일명({header.group(0)[:40]})이 남아 있음")
+    return problems
+
 
 def _text(value: Any) -> str:
     return _SPACES.sub(" ", str(value or "")).strip()
@@ -70,6 +108,7 @@ def check(
     attachment_chars: int | None = None,
     checked_at: dt.datetime | None = None,
     kind: str | None = None,
+    content_html: str | None = None,
 ) -> dict[str, Any]:
     """해설 하나를 공개 기준으로 본다 — 고치지 않고 판정만 돌려준다."""
     problems: list[str] = []
@@ -144,6 +183,8 @@ def check(
                     problems.append("mistakes 항목에 HTML·마크다운 기호")
                     break
 
+    problems.extend(body_problems(content_html))
+
     for form in guide.get("forms") or []:
         if not isinstance(form, dict):
             problems.append("forms 항목이 객체가 아님")
@@ -170,9 +211,20 @@ def publishable(guide: dict[str, Any] | None) -> bool:
     return bool(isinstance(quality, dict) and quality.get("ok"))
 
 
-def annotate(guide: dict[str, Any], *, attachment_chars: int | None = None) -> dict[str, Any]:
+def annotate(
+    guide: dict[str, Any],
+    *,
+    attachment_chars: int | None = None,
+    content_html: str | None = None,
+) -> dict[str, Any]:
     """guide 에 quality 를 붙여 돌려준다(같은 dict 를 고친다). guide.doc_type 을 유형으로 쓴다."""
-    guide["quality"] = check(guide, attachment_chars=attachment_chars, kind=guide.get("doc_type"))
+    guide["quality"] = check(
+        guide,
+        attachment_chars=attachment_chars,
+        kind=guide.get("doc_type"),
+        content_html=content_html,
+    )
+    guide["quality"]["body_checked"] = bool(content_html)
     return guide
 
 

@@ -38,6 +38,68 @@ class PlainTest(unittest.TestCase):
         self.assertEqual(plain.plain_title(None), "")
 
 
+class DisplayTextTest(unittest.TestCase):
+    """첨부 글자 → 화면에 올릴 글 — 파일명·목차·쪽번호·표 조각을 걷어내고 문장 경계에서 끊는다."""
+
+    TEXT = """[★2026년 지침(누리집).pdf]
+차 례
+Ⅰ. 적용 대상 ···································· 1
+Ⅱ. 복지점수 ···································· 5
+- 1 -
+Ⅰ. 적용 대상
+❍ 충청북도교육감 소속 공무원
+❍ 사립 중·고·특수학교 교직원(교원, 사무직원)
+적용기간: 2026. 1. 1.~12. 31.
+| 구분 | 내용 |
+복지점수는 당해 연도에만 사용할 수 있고 다음 연도로 이월되지 않습니다.
+가입 제한 | 지급 제한 | 중 복 보 상
+Ⅲ. 복지점수
+- 2 -
+기본복지점수는 1,000점을 일률 배정하고, 가족복지점수는 배우자 100점·자녀 첫째 50점을 더합니다.
+"""
+
+    def test_strips_file_name_toc_and_page_numbers(self):
+        text = plain.display_text(self.TEXT)
+        self.assertNotIn(".pdf]", text)
+        self.assertNotIn("····", text)
+        self.assertNotIn("- 1 -", text)
+        self.assertNotIn("|", text, "표 행은 문장으로 풀거나 버린다")
+        self.assertIn("적용 대상", text)
+        self.assertIn("1,000점", text)
+
+    def test_blocks_keep_headings_bullets_paragraphs(self):
+        kinds = [kind for kind, _ in plain.display_blocks(self.TEXT)]
+        self.assertIn("heading", kinds)
+        self.assertIn("bullet", kinds)
+        self.assertIn("para", kinds)
+
+    def test_limit_cuts_at_sentence_boundary(self):
+        long_text = "\n".join(f"{i}번째 문장은 이렇게 이어집니다. 다음 문장도 계속 이어집니다." for i in range(80))
+        text = plain.display_text(long_text, limit=400)
+        self.assertLessEqual(len(text), 420)
+        self.assertTrue(text.endswith("…") or text.endswith("."), text[-40:])
+
+    def test_one_line_dump_is_split_again(self):
+        """문단 구분이 사라져 한 줄에 8,000자가 들어 있는 옛 본문도 절·불릿 표시에서 다시 나눈다."""
+        text = (
+            "[★2026년 지침(2025.09.누리집).pdf] 2026년 지침 차 례 Ⅰ. 관련 근거 ········· 1 "
+            "Ⅱ. 기본 방침 ········· 1 - 1 - Ⅰ 관련 근거 ❍ 「지방공무원 복무규정」 제2조, 제3조 "
+            "Ⅱ 기본 방침 ❍ 대국민 행정서비스에 차질이 없는 범위 내에서 시행한다. "
+            "❍ 유연근무 이용자에 대한 불이익을 금지한다."
+        )
+        blocks = plain.display_blocks(text)
+        self.assertGreaterEqual(len(blocks), 3, blocks)
+        body = plain.display_text(text)
+        self.assertNotIn(".pdf]", body)
+        self.assertNotIn("····", body)
+        self.assertNotIn("- 1 -", body)
+        self.assertIn("복무규정", body)
+
+    def test_empty_and_table_only(self):
+        self.assertEqual(plain.display_text(""), "")
+        self.assertEqual(plain.display_text("[x.hwp]\n- 1 -\n1\n2\n"), "")
+
+
 class RulesTest(unittest.TestCase):
     def test_defaults(self):
         rules = refine.parse_rules(None)

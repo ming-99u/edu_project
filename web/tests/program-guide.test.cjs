@@ -17,7 +17,7 @@ function load(rel) {
   return mod.exports;
 }
 
-const { parseGuide, isFormUrl, isPlaceholderFormName } = load('../lib/program-guide.ts');
+const { parseGuide, isFormUrl, isPlaceholderFormName, displayFormName } = load('../lib/program-guide.ts');
 
 // ── 주소 검증 ────────────────────────────────────────────────
 assert.equal(isFormUrl('https://www.bokjiro.go.kr/ssis-tbu/CmmFileUtil/a.do?atcflId=1'), true);
@@ -90,13 +90,15 @@ assert.equal(full.forms.length, 1);
 const material = parseGuide({
   doc_type: 'material',
   quick: { who: '부산광역시교육감 소속 지방공무원' },
-  attachment_summary: '유연근무제 신청과 승인 절차를 정한 지침이에요.',
+  attachment_excerpt: 'Ⅰ. 적용 대상 ········· 1\n유연근무제 신청과 승인 절차를 정한 지침이에요.',
   summary_mode: 'source',
+  attachment_summary: '목차 앞 3줄은 더 이상 화면 칸으로 쓰지 않는다',
 });
 assert.equal(material.docType, 'material');
 assert.equal(material.summaryMode, 'source');
 assert.equal(material.quick.who, '부산광역시교육감 소속 지방공무원', '자료형은 한 칸이라도 보여 준다');
-assert.equal(material.attachmentSummary, '유연근무제 신청과 승인 절차를 정한 지침이에요.');
+assert.ok(material.attachmentExcerpt.includes('유연근무제 신청과 승인 절차를 정한 지침이에요.'), '발췌는 보조 칸으로만 남는다');
+assert.equal(material.attachmentSummary, undefined, '목차 앞 3줄 칸은 없앴다');
 
 // 공고형은 예전 그대로 — 4칸 중 3칸 미만이면 상단 칸을 그리지 않는다
 const notice = parseGuide({ doc_type: 'notice', quick: { who: '청년', when: '12월 31일까지' } }) ?? {};
@@ -118,3 +120,11 @@ assert.equal(parseGuide({ doc_type: 'material', deadline: { date: '2026-12' } })
 // 표시용 값(유형·모드)만 있는 해설은 내용이 아니다 — 상세의 원문 기반 칸 폴백을 막지 않는다
 assert.equal(parseGuide({ doc_type: 'material', summary_mode: 'source' }), null);
 console.log('program-guide doc-type checks passed');
+
+// ── 표시용 서식 이름 — 다운로드 제목(H1)에 ★ 같은 원문 표식이 남지 않게 (2026-12-05)
+assert.equal(displayFormName('★2026년 지침(2025.09.누리집).pdf'), '2026년 지침.pdf');
+assert.equal(displayFormName('[(게시용) 2026년 운영계획.hwpx]'), '(게시용) 2026년 운영계획.hwpx');
+assert.equal(displayFormName('[붙임1] 신청서.hwp'), '[붙임1] 신청서.hwp', '이름의 일부인 대괄호는 남긴다');
+assert.equal(displayFormName('[(게시용) 2026년 운영계획.hwpx]'), '(게시용) 2026년 운영계획.hwpx');
+assert.equal(displayFormName('2026년 지침.pdf'), '2026년 지침.pdf');
+console.log('form display-name checks passed');

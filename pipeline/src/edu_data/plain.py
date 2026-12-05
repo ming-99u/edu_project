@@ -110,3 +110,233 @@ def plain_summary(lines: list[str], *, max_chars: int = 400) -> str:
     """요약 문장 목록 — 공문투를 걷어내고 한 문단으로."""
     cleaned = [plainify(line) for line in lines if str(line or "").strip()]
     return " ".join(part for part in cleaned if part)[:max_chars]
+
+
+# ── 첨부 본문 표시용 정리 (2026-12-05) ───────────────────────
+# 첨부(한글·PDF)에서 뽑은 글자는 그대로 화면에 올리기 어렵다.
+#   [★2026년 지침(누리집).pdf]      ← 파일명 머리
+#   차 례
+#   Ⅰ. 적용 대상 ··································· 1
+#   - 3 -                            ← 쪽 번호
+# 표·목차 조각이 한 문단 8,000자로 이어져 화면이 스크롤만 길어졌다.
+# 그래서 표시에는 ① 파일명·목차·쪽번호를 걷어내고 ② 제목/불릿/문단으로 나눈 뒤
+# ③ 1,200~1,500자에서 문장 경계로 끊는다. 원칙: 글자를 새로 만들지 않고, 보이는
+# 모양만 다듬는다(원문 저장값 `attachment_text` 는 그대로 둔다 — 검색·재가공 근거).
+_FILE_NAME = re.compile(
+    r"^[\[\(<]?\s*[^\[\]\(\)<>]{0,120}\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz)\s*[\]\)>]?$",
+    re.I,
+)
+_TOC_HEADING = re.compile(r"^[\[\(<]?\s*(?:차\s*례|목\s*차)\s*[\]\)>]?$")
+# 목차 한 줄 — 점선으로 쪽번호를 잇는 줄(공문 목차의 표준 모양)
+_TOC_LINE = re.compile(
+    r"(?:[·ㆍ‧•]\s*){3,}|(?:[·ㆍ‧•]\s*){2,}\d{1,3}\s*$|\.{4,}\s*\d{1,3}\s*$|\.(?:\s*\.){4,}"
+)
+_TOC_TAIL_LEADER = re.compile(r"\s*(?:[·ㆍ‧•]\s*|\.\s*){3,}.*$")
+_PAGE_MARK = re.compile(
+    r"^(?:-\s*\d{1,4}\s*-|\d{1,4}\s*(?:/|of)\s*\d{1,4}|page\s*\d{1,4}(?:\s*(?:/|of)\s*\d{1,4})?)$",
+    re.I,
+)
+_BARE_NUMBER = re.compile(r"^\d{1,3}$")
+_ROMAN_ONLY = re.compile(r"^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,4}[.)]?$")
+# 제목 표시 — ㅁ·□·Ⅰ·1. 처럼 절을 여는 기호만. ❍·○·●·※ 는 불릿이라 제목으로 올리지 않는다
+_HEADING_MARK = re.compile(
+    r"^(?:[□■▣◈◇▤▥▦▧▨▩▶▷►❏❑ㅁ]|"
+    r"[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,4}[.)]?|\d{1,2}[.)]|[가-하][.)])\s*"
+)
+_BULLET_MARK = re.compile(r"^(?:[-–—•·∙‣❍○◦◎◇◆□■▸▶▷☞※✓✔]|[①-⑳])\s*")
+# 문장이 끝난 모양 — 여기서만 문단을 끊는다(문장 중간에서 자르지 않는다)
+_SENTENCE_END = re.compile(r"(?:다|요|함|음|됨|함\.|까|죠|네요|습니다|입니다|됩니다|하세요|바랍니다)\s*[.。!?]?$")
+# 글 안에 문장이 하나라도 있는가 — PDF 표에서 뽑힌 "구분 항목 항목 값 값" 조각을 문단으로 올리지 않는다
+_SENTENCE_ANY = re.compile(r"(?:다|요|함|음|됨|까|죠|습니다|입니다|됩니다|하세요|바랍니다)\s*[.。!?]?(?:\s|$)")
+# 줄 앞에 붙은 파일명 머리 — `[(게시용) 2026년 … .hwpx] ㅁ 2026년 …`
+_FILE_HEAD_INLINE = re.compile(
+    r"^\[?\s*[^\[\]]{0,120}\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz)\s*\]?\s*", re.I
+)
+# 목차를 한 줄에 몰아 적은 머리줄 — 로마숫자 장 표시가 둘 이상
+_TOC_INLINE = re.compile(r"(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\s*\S+.*?){2,}")
+_DATE_IN_LINE = re.compile(r"20\d{2}\s*[.\-/년]")
+
+
+def _split_inline(text: str) -> list[str]:
+    """한 줄로 붙은 덤프(문단 구분·줄바꿈이 사라진 글)를 절·불릿 표시에서 다시 나눈다.
+
+    `paragraphs_html` 이 공백을 정리하면서 `\n` 이 사라져 8,000자가 한 줄에 들어 있는 글이 있다.
+    """
+    value = _FILE_HEAD_INLINE.sub(" ", text, count=1)
+    value = re.sub(r"(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\s*)?[^·ㆍ]{0,90}?(?:[·ㆍ]\s*){3,}\s*\d{1,3}", " ", value)
+    value = re.sub(r"(?:^|\s)-\s*\d{1,4}\s*-\s*", "\n", value)
+    value = re.sub(r"\s{2,}", " ", value).strip()
+    value = re.sub(
+        r"(?=\s(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,3}\s|[❍○□■▶▷※☞]|\d{1,2}\.\s|[-•]\s))",
+        "\n",
+        value,
+    )
+    return [line.strip() for line in value.split("\n") if line.strip()]
+
+
+def _display_lines(text: str) -> list[str]:
+    """표시용 한 줄 목록 — 파일명 머리·목차·쪽번호·표 조각을 걷어낸다."""
+    out: list[str] = []
+    in_toc = False
+    raw_lines = [line for line in str(text or "").replace("\r", "").splitlines() if line.strip()]
+    # 문단 구분이 사라진 한 줄 덤프는 절·불릿 표시에서 다시 나눈다
+    if len(raw_lines) < 3:
+        raw_lines = _split_inline(" ".join(raw_lines))
+    for raw in raw_lines:
+        line = re.sub(r"[ \t\u00a0]+", " ", raw).strip()
+        if not line:
+            in_toc = False
+            continue
+        if _FILE_NAME.match(line):
+            continue
+        if _FILE_HEAD_INLINE.match(line):
+            line = _FILE_HEAD_INLINE.sub("", line, count=1).strip()
+            if not line:
+                continue
+        if len(line) <= 120 and _TOC_INLINE.search(line):
+            continue
+        if _TOC_HEADING.match(line):
+            in_toc = True
+            continue
+        # 목차 블록은 점선 줄에서만 이어진다 — 첫 실제 제목("Ⅰ. 적용 대상")에서 끝난다
+        if in_toc and not _TOC_LINE.search(line) and not re.search(r"\s\d{1,3}\s*$", line):
+            in_toc = False
+        if _TOC_LINE.search(line):
+            continue
+        # 문장 뒤에 붙은 목차 점선(`제2장 노동조합 활동 · · · · ·`)은 꼬리만 뗀다
+        if _TOC_TAIL_LEADER.search(line):
+            line = _TOC_TAIL_LEADER.sub("", line).strip()
+            if not line:
+                continue
+        if _PAGE_MARK.match(line) or _BARE_NUMBER.match(line) or _ROMAN_ONLY.match(line):
+            continue
+        if in_toc:
+            continue
+        # 표 행(값 | 값)은 문장이 아니라 조각이다 — 두 칸이면 "라벨: 값"으로, 아니면 버린다
+        if "|" in line:
+            cells = [cell.strip() for cell in line.split("|") if cell.strip()]
+            if len(cells) == 2 and cells[0] not in ("구분", "항목", "내용", "비고", "연번", "번호"):
+                line = f"{cells[0]}: {cells[1]}"
+            else:
+                continue
+        # 같은 줄이 쪽마다 되풀이되는 머리글·바닥글은 한 번만
+        if out and out[-1] == line:
+            continue
+        out.append(line)
+    return out
+
+
+def _split_long(paragraph: str, *, paragraph_chars: int) -> list[str]:
+    """긴 문단을 문장 경계에서 나눈다 — 한 문단이 화면 폭을 넘어 한 덩어리로 보이지 않게."""
+    parts: list[str] = []
+    rest = paragraph.strip()
+    while len(rest) > paragraph_chars:
+        cut = -1
+        for match in re.finditer(r"(?<=[.。!?])\s+", rest[: paragraph_chars + 40]):
+            cut = match.start()
+        if cut < paragraph_chars // 2:
+            cut = rest.rfind(" ", 0, paragraph_chars)
+        if cut < paragraph_chars // 2:
+            cut = paragraph_chars
+        parts.append(rest[:cut].strip())
+        rest = rest[cut:].strip()
+    if rest:
+        parts.append(rest)
+    return [part for part in parts if part]
+
+
+def display_blocks(
+    text: str, *, limit: int = 1500, paragraph_chars: int = 460
+) -> list[tuple[str, str]]:
+    """첨부 본문 → 표시용 블록 목록 `[(kind, text)]` (kind: heading·bullet·para).
+
+    글자를 새로 만들지 않는다. 파일명·목차·쪽번호만 걷어내고, 제목/불릿/문단으로 나눈 뒤
+    `limit` 자에서 문장 경계로 끊는다. 화면(pipeline.body_html)과 요약(refine)이 함께 쓴다.
+    """
+    blocks: list[tuple[str, str]] = []
+    buffer: list[str] = []
+    total = 0
+
+    def flush() -> None:
+        nonlocal buffer, total
+        if not buffer:
+            return
+        paragraph = " ".join(buffer).strip()
+        buffer = []
+        if paragraph:
+            for part in _split_long(paragraph, paragraph_chars=paragraph_chars):
+                blocks.append(("para", part))
+                total += len(part)
+
+    for index, line in enumerate(_display_lines(text)):
+        heading = _HEADING_MARK.match(line)
+        bullet = _BULLET_MARK.match(line)
+        body = re.sub(r"^[\s:：·.\-–—]+|^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]{1,4}[.)]?\s*", "", _HEADING_MARK.sub("", line)).strip(" -–—·")
+        if not body:
+            continue
+        # 표지·머리말 조각(짧고 문장이 아닌 줄)은 첫 제목 전까지만 버린다
+        before_start = not blocks and not buffer
+        if before_start and not heading and not bullet and len(line) < 20 and not _SENTENCE_END.search(line):
+            continue
+        if (
+            heading
+            and len(body) <= 45
+            and not _SENTENCE_END.search(body)
+            and not body.endswith(":")
+            and not _DATE_IN_LINE.search(body)
+            and "~" not in body
+        ):
+            flush()
+            blocks.append(("heading", body))
+            total += len(body)
+            continue
+        if bullet or _BULLET_MARK.match(line):
+            flush()
+            item = _BULLET_MARK.sub("", line).strip()
+            # 숫자만 늘어선 표 행(`- - 600 400 -`)은 불릿이 아니다
+            if len(item) >= 8 and (re.search(r"[가-힣]", item) or len(item.split()) <= 3):
+                blocks.append(("bullet", item))
+                total += len(item)
+            continue
+        if heading:
+            # 제목처럼 보이지만 문장이 끝난 줄 — 문단으로 이어 붙인다
+            line = body
+        buffer.append(line)
+        if len(" ".join(buffer)) >= paragraph_chars:
+            flush()
+        if total >= limit:
+            break
+
+    flush()
+    # 쪽마다 되풀이되는 머리글("Ⅰ 단체보험구성" 등)은 한 번만 — 두 번째부터는 같은 말의 반복이다
+    seen_headings: dict[str, int] = {}
+    cleaned: list[tuple[str, str]] = []
+    for kind, body in blocks:
+        if kind == "heading":
+            seen_headings[body] = seen_headings.get(body, 0) + 1
+            if seen_headings[body] > 1:
+                continue
+        # 문장이 없는 문단은 표 조각이다(화면에서는 읽을 수 없는 낱말 나열)
+        if kind == "para" and len(body) < 400 and not _SENTENCE_ANY.search(body):
+            continue
+        cleaned.append((kind, body))
+    blocks = cleaned
+    # 상한에서 자른다 — 마지막 블록은 문장 경계에서
+    out: list[tuple[str, str]] = []
+    used = 0
+    for kind, body in blocks:
+        if used + len(body) > limit:
+            remain = limit - used
+            if remain >= 80:
+                cut = body.rfind(" ", 0, remain)
+                out.append((kind, body[: cut if cut > 0 else remain].rstrip(" ,·-") + " …"))
+            break
+        out.append((kind, body))
+        used += len(body)
+    return out
+
+
+def display_text(text: str, *, limit: int = 1500, paragraph_chars: int = 460) -> str:
+    """첨부 본문 → 화면에 올릴 글(문단 사이 빈 줄). 파일명·목차·쪽번호를 걷어내고 문장 경계에서 끊는다."""
+    blocks = display_blocks(text, limit=limit, paragraph_chars=paragraph_chars)
+    return "\n\n".join(body for _, body in blocks).strip()
