@@ -36,6 +36,9 @@ __pycache__/
 # 2차 가공 규칙 자동 백업
 docs/.refine-rules-backup/
 
+# 수집 첨부 캐시·수집 이력 (CI 는 actions/cache 로만 보존한다 — 저장소에는 남기지 않는다)
+pipeline/tmp/
+
 # 피클 2차 가공 대기열 (로컬 작업 사본 — 실제 대기열은 pipeline/queue 브랜치에만 있다)
 .queue/
 

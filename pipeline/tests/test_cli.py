@@ -74,6 +74,7 @@ class CollectOrderTest(unittest.TestCase):
                         code = cli.main(
                             [
                                 "collect",
+                                "--force",
                                 "--source",
                                 "cbe_welfare",
                                 "--out",
@@ -146,6 +147,7 @@ class CollectSkipClosedTest(unittest.TestCase):
             code = cli.main(
                 [
                     "collect",
+                    "--force",
                     "--source",
                     "cbe_welfare",
                     "--limit",
