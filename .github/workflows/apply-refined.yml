@@ -1,5 +1,9 @@
 name: 가공 결과 반영 (refined.json → Supabase)
 
+permissions:
+  contents: read
+  actions: read
+
 # refine.yml 이 만든 artifact(edu-refined)를 받아 DB 에 반영한다.
 # workflow_dispatch 의 run_id 에 refine 실행 번호를 넣는다 (비우면 최근 성공 실행).
 on:
