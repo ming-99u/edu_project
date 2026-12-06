@@ -264,3 +264,71 @@ class ApplyRefinedExpireTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RefreshTest(unittest.TestCase):
+    """이미 공개된 글 다시 읽기 — 게시판 3쪽에 있는 글도 찾아 새 해설을 만든다(2026-12-06).
+
+    매일 수집은 1쪽만 본다. 지침을 제대로 못 읽은 옛 글이 1쪽에서 밀려나면 규칙을 고쳐도
+    영원히 실무 체크포인트가 비어 있어, 게시판을 거슬러 올라가 다시 읽는 명령을 두었다.
+    """
+
+    class Entry:
+        def __init__(self, ntt_sn, title):
+            self.ntt_sn = ntt_sn
+            self.title = title
+            self.posted_at = "2025-10-01"
+            self.views = 0
+            self.author = ""
+
+    class FakeBoard:
+        source = type("Source", (), {"label": "부산 인사e-커뮤니티 자료실(복무)"})()
+
+        def __init__(self):
+            self.pages = []
+
+        def entries(self, page: int):
+            self.pages.append(page)
+            if page == 1:
+                return [RefreshTest.Entry("2000", "새 글")]
+            if page == 2:
+                return [RefreshTest.Entry("1999", "지난 글")]
+            if page == 3:
+                return [RefreshTest.Entry("1180537", "유연근무제 운영지침")]
+            return []
+
+        def detail(self, ntt_sn):
+            return {
+                "title": "유연근무제 운영지침",
+                "body_text": "Ⅱ. 신청 및 승인\n❍ 신청시기: 당일까지 신청\n❍ 신청방법: 시차출퇴근형 신청서 내부결재\n❍ 승인: 부서장은 지장이 없는 한 승인",
+                "attachments": [],
+            }
+
+        def to_program(self, entry, detail=None):
+            detail = detail or {}
+            return NormalizedProgram(
+                source_id=entry.ntt_sn,
+                source="pen_hr",
+                name=detail.get("title") or entry.title,
+                url=f"https://www.pen.go.kr/x?nttSn={entry.ntt_sn}",
+                practice_text=detail.get("body_text") or "",
+                posted_at=entry.posted_at,
+            )
+
+    def test_finds_post_on_later_page_and_builds_practice(self):
+        board = self.FakeBoard()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "refresh.json"
+            with mock.patch("edu_data.cli.adapter", return_value=board):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = cli.main(["refresh", "--ids", "pen_hr:1180537", "--pages", "4", "--out", str(out)])
+            self.assertEqual(code, 0)
+            self.assertEqual(board.pages[:3], [1, 2, 3], "찾을 때까지 쪽을 넘긴다")
+            rows = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual([row["source_id"] for row in rows], ["1180537"])
+            practice = (rows[0].get("guide") or {}).get("practice") or {}
+            self.assertGreaterEqual(len(practice.get("steps") or []), 2)
+
+    def test_bad_ids_format_is_refused(self):
+        with self.assertRaises(SystemExit):
+            cli.main(["refresh", "--ids", "1180537"])

@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException, RemoteDisconnected
 from http.cookiejar import CookieJar
 from typing import Any
 
@@ -77,8 +78,18 @@ def get_text(
                 raise ApiError(f"HTTP {error.code} — {_redact(target)}") from error
         except (urllib.error.URLError, TimeoutError) as error:
             last = error
+        except (RemoteDisconnected, ConnectionError, HTTPException) as error:
+            # 전북교육청(www.jbe.go.kr)은 TLS 핸드셰이크까지 받고 요청을 보내면 응답 없이 끊는다
+            # (2026-12-06: curl·브라우저·클라우드 어디서도 ERR_EMPTY_RESPONSE). 한 번은 다시 시도하고,
+            # 그래도 안 되면 "왜 실패했는지"를 남긴다 — 예전에는 RemoteDisconnected 가 그대로 올라가
+            # 관리자 화면에 원인 없이 실패로만 뽀였다.
+            last = error
         if attempt < retries:
             time.sleep(1.5**attempt)
+    if isinstance(last, (RemoteDisconnected, ConnectionError, HTTPException)):
+        raise ApiError(
+            f"서버가 연결을 끊었습니다({type(last).__name__}{' — 응답 없이 종료' if not str(last).strip() else ''}) — {_redact(target)}"
+        ) from last
     raise ApiError(f"요청이 실패했습니다({type(last).__name__}) — {_redact(target)}")
 
 

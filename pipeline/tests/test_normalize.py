@@ -65,3 +65,26 @@ class DateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoticePeriodTest(unittest.TestCase):
+    """채용 공고의 접수 기간 — 2026-12-06 부산 학교인력채용 실측 본문.
+
+    한국어 날짜(`2026년 12월 4일(금)`)와 시각(`10:00`), 요일 괄호가 날짜와 구분자 사이에 끼어
+    기간을 못 읽었다. 그 글들은 마감일이 없어 `/open`에 오르지 않았다.
+    """
+
+    def test_korean_date_with_weekday(self):
+        start, end = normalize.parse_period("가. 접수기간: 2026년 12월 4일(금)~ 2026년 12월 9일(수) 15:00시까지")
+        self.assertEqual((start, end), ("2026-12-04", "2026-12-09"))
+
+    def test_start_with_time_and_end_without_year(self):
+        start, end = normalize.parse_period("가. 원서접수: 2026.12.8.(화) 10:00~ 12.12.(토) 10:00")
+        self.assertEqual((start, end), ("2026-12-08", "2026-12-12"))
+
+    def test_until_with_time_is_a_deadline(self):
+        self.assertEqual(normalize.parse_deadline("접수기간: 2026. 12. 4.(금) ~ 2026. 12. 10.(목) 15:00까지"), "2026-12-10")
+        self.assertEqual(normalize.parse_deadline("2026년 12월 9일(수) 15:00시까지"), "2026-12-09")
+
+    def test_recruitment_label(self):
+        self.assertEqual(normalize.parse_period("모집기간: 2026.12.01.~2026.12.20."), ("2026-12-01", "2026-12-20"))

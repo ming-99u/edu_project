@@ -188,6 +188,34 @@ SOURCES: dict[str, Any] = {
         notes="맞춤형복지제도 업무처리 세부지침, 단체보험 약관·청구서식",
         title_keywords=("복지", "복무", "수당", "휴가", "휴직", "급여", "보험", "교직원", "교육공무직", "기간제", "건강검진", "임차", "주택"),
     ),
+    # ── 공고형: 실제 접수 마감일이 있는 게시판 (2026-12-06) ──────────
+    # 기존 10곳은 모두 '자료실(지침)'이라 /open(7일 내 마감)에 뜨는 글이 없었다.
+    # 아래 두 곳은 학교·교육공무직 채용 공고로, 본문에 접수기간이 적혀 마감일이 만들어진다.
+    "pen_job": BoardSource(
+        code="pen_job",
+        label="부산광역시교육청 학교인력채용",
+        base_url="https://www.pen.go.kr",
+        list_path="/main/na/ntt/selectNttList.do",
+        bbs_id="2364",
+        mi="30367",
+        org="부산광역시교육청",
+        region="부산",
+        default_category="기간제·공무직",
+        notes="시간강사·배움터지킴이·조리사 등 학교 채용 공고 — 본문 '접수기간/원서접수' 에서 마감일",
+    ),
+    "gne_job": OpenworksSource(
+        code="gne_job",
+        label="경상남도교육청 교육공무직원 채용시험",
+        base_url="https://www.gne.go.kr",
+        bbs_sn="1254",
+        org="경상남도교육청",
+        region="경남",
+        default_category="기간제·공무직",
+        list_path="/user/bbs/BD_selectBbsList.do",
+        # 부서 필터(q_clsfNo·q_lwrkCdId)를 걸면 다른 부서 게시판이라 0건이 된다 — 이 게시판은 파라미터 없이 연다
+        list_params=(),
+        notes="교육공무직원 채용시험 시행계획·응시원서 접수 안내",
+    ),
 }
 
 # 17개 시·도교육청 + 전국 — `region` 값과 화면 필터가 같은 표기를 쓴다

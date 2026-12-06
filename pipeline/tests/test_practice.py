@@ -372,3 +372,95 @@ class GuideStyleStepsTest(unittest.TestCase):
         sliced = enrich.practice_slice(text, max_chars=3_000)
         self.assertIn("Ⅲ. 신청 및 승인", sliced)
         self.assertIn("NEIS에 등록", sliced)
+
+
+class LongGuideProcedureTest(unittest.TestCase):
+    """긴 지침서의 절차 본문 살리기 — 2026-12-06 공개 14건 빈 체크포인트 점검.
+
+    증상: 경기 기간제 맞춤형복지 기준(39,056자)·제주 유연근무제(20,312자)·경기 급여 매뉴얼은
+    앞쪽 목차·총칙의 ①이 practice_text 예산(3,000자)을 다 먹어, 뒤쪽 `청구 절차`·`신청 및 승인`이
+    통째로 빠졌다. 화면에는 "실무 체크포인트"가 없거나, 변경사항 목록이 절차처럼 올라왔다.
+    """
+
+    CHARGE = (
+        "2) 등록한 카드 사용·청구 절차\n"
+        "○ 수동청구 : 등록한 카드로 결제 시 사용자의 신청이 있어야 카드청구 및 승인 됨\n"
+        "- 카드사용 ⇨ 시스템에서 매출내역 선택(신청) ⇨ 지급처리\n"
+        "○ 영수증청구 : 선사용 ⇨ 영수증 및 증빙자료를 스캔·첨부하여 신청 ⇨ 승인 처리(행정실) ⇨ 지급처리\n"
+        "4) 지급일 및 지급계좌\n"
+        "○ 승인된 날 기준으로 다음달 17일 개인별 계좌로 이체\n"
+    )
+
+    def test_charge_section_survives_the_budget(self):
+        front = ("Ⅰ. 총칙 1\n① 적용 대상은 다음과 같다. ② 지급 대상 ③ 행정 사항\n" * 40)
+        filler = "◦ 복지점수는 당해 연도 내에 사용하는 것을 원칙으로 한다. " * 600
+        text = f"{front}{filler}\n{self.CHARGE}"
+        sliced = enrich.practice_slice(text)
+        self.assertIn("등록한 카드 사용·청구 절차", sliced, "예산이 늘어 절차 본문이 살아야 한다")
+        practice = refine.build_practice({"practice_text": sliced}, seed={"items": []})
+        self.assertIn("청구", " ".join(step["action"] for step in practice["steps"]))
+        self.assertEqual(practice["confidence"], "high")
+
+    def test_section_bullets_with_colons_become_steps(self):
+        text = (
+            "Ⅱ. 신청 및 승인\n"
+            "❍ 신청시기: 당일까지 신청하되 당일 24시까지 기관(부서)장 승인\n"
+            "❍ 신청방법: 시차출퇴근형 신청서(첨부 서식) 내부결재\n"
+            "❍ 승인: 기관(부서)장은 업무수행에 특별한 지장이 없는 한 승인\n"
+        )
+        practice = refine.build_practice({"practice_text": text}, seed={"items": []})
+        actions = [step["action"] for step in practice["steps"]]
+        self.assertGreaterEqual(len(actions), 3)
+        self.assertTrue(actions[0].startswith("신청시기"))
+        self.assertIn("신청방법", " ".join(actions))
+
+    def test_change_notice_table_is_not_steps(self):
+        """변경사항 표(`구 분 | 년도2025 | 년도2026 | 기준금액 | 변경내용 | 적용시기`)는 절차가 아니다."""
+        text = (
+            "주요 변경 사항\n"
+            "구 분 | 년도2025 | 년도2026 | 기준금액 | 변경내용 | 적용시기\n"
+            "기본급 | 2,266,000 | 2,344,500 | 78,500 인상 | 신청 서류 추가 | 2026.1\n"
+            "① — ‣ 소정근로일 관련 근거 규정 명시 - 취업규칙 개정 사항 추가\n"
+            "② — ‣ 휴일 근무 시 복무처리 방법 설명 추가 - 상신 방법 변경\n"
+        )
+        practice = refine.build_practice({"practice_text": text}, seed={"items": []})
+        self.assertEqual(practice.get("steps") or [], [], "변경사항 목록이 '이 순서로 하세요' 가 되면 안 된다")
+
+    def test_table_of_contents_line_is_not_a_heading(self):
+        """`Ⅸ. 맞춤형복지제도 업무 처리 서식 35` 는 목차 줄이다 — 그 아래 변경사항을 절차로 올리지 않는다."""
+        text = (
+            "Ⅸ. 맞춤형복지제도 업무 처리 서식 35\n"
+            "⋅사후배정(청구 지급, 증빙 필요)   ○ (변경)\n"
+            "⋅의료비 보장   ○ (변경)\n"
+            "선배정(자동 차감, 증빙 불필요)\n"
+        )
+        practice = refine.build_practice({"practice_text": text}, seed={"items": []})
+        self.assertEqual(practice.get("steps") or [], [])
+
+    def test_two_cell_flow_fragment_is_not_steps(self):
+        """⇨ 두 칸만 우연히 붙은 조각은 단계가 아니다 — 급여 매뉴얼의 경력증명서 서식."""
+        text = "서식 ⇨ 경력증명서 발급 전 ⇨ 경력증명서 제출 교육공무직원"
+        practice = refine.build_practice({"practice_text": text}, seed={"items": []})
+        self.assertFalse(practice["confidence"] in ("high", "low") and practice.get("steps"))
+
+
+class RemoteDisconnectedTest(unittest.TestCase):
+    """전북교육청처럼 응답 없이 끊는 서버 — 원인이 로그·관리자 화면에 남아야 한다(2026-12-06)."""
+
+    def test_remote_disconnect_is_wrapped_with_reason(self):
+        import http.client as http_client
+        from unittest import mock
+
+        from edu_data import http as edu_http
+
+        class FakeOpener:
+            def open(self, request, timeout=None):
+                raise http_client.RemoteDisconnected("Remote end closed connection without response")
+
+        with mock.patch.object(edu_http, "_OPENER", FakeOpener()), mock.patch.object(edu_http.time, "sleep", lambda *_: None):
+            with self.assertRaises(edu_http.ApiError) as caught:
+                edu_http.get_text("https://www.jbe.go.kr/office/board/list.jbe?boardId=BBS_0000191", retries=1)
+        message = str(caught.exception)
+        self.assertIn("서버가 연결을 끊었습니다", message)
+        self.assertIn("RemoteDisconnected", message)
+        self.assertIn("jbe.go.kr", message)

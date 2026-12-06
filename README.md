@@ -40,7 +40,7 @@ edu_project/
 │   │   ├── sources/egov_board.py   전자정부 표준프레임워크 게시판 공통 어댑터
 │   │   ├── sources/openworks.py    오픈웍스 게시판(경남·서울 부서 홈페이지)
 │   │   ├── sources/jbe.py          전북 자체 CMS(/board/list.jbe)
-│   │   ├── sources/__init__.py     실제 검증한 게시판 10곳 설정(전자정부 7 + 경남·서울·전북)
+│   │   ├── sources/__init__.py     실제 검증한 게시판 13곳 설정(지침 11 + 채용 공고 2)
 │   │   ├── plain.py                공문체 → 교직원 말투(제목·요약)
 │   │   ├── reviews.py              블로그 후기 수집 → 1인칭 각색·검증
 │   │   ├── attachments.py          HWP5 / HWPX / HWPML / PDF 텍스트 추출
@@ -75,7 +75,7 @@ cd ../pipeline
 pip install pypdf olefile
 PYTHONPATH=src python -m unittest discover -s tests -v
 PYTHONPATH=src python -m edu_data sources          # 등록된 게시판 보기
-PYTHONPATH=src python tools/verify_sources.py      # 실제 200 OK·첨부 추출 점검(10곳)
+PYTHONPATH=src python tools/verify_sources.py      # 실제 200 OK·첨부 추출 점검(13곳)
 PYTHONPATH=src python -m edu_data reviews --limit 2 --out data/reviews.json   # 후기·팁(네이버 키 필요)
 PYTHONPATH=src python -m edu_data collect --source cbe_welfare --pages 1 --limit 3 --attachments 1 --out data/programs.json
 ```

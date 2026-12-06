@@ -68,6 +68,71 @@ def _attach_config(args: argparse.Namespace) -> enrich.AttachConfig:
     )
 
 
+# ── 오래된 글 다시 읽기 ──────────────────────────────────────
+def cmd_refresh(args: argparse.Namespace) -> int:
+    """이미 공개된 글을 게시판에서 다시 읽어 첨부·해설을 새로 만든다.
+
+    매일 수집은 게시판 1쪽(최신 20건)만 본다. 그때 지침 본문을 제대로 못 읽어
+    실무 체크포인트가 빈 글은, 글이 1쪽에서 밀려나면 규칙을 고쳐도 영원히 안 채워진다
+    (2026-12-06 공개 14건). `source:source_id` 로 지정해 다시 읽고 `apply-refined` 로 반영한다.
+    """
+    wanted: dict[str, set[str]] = {}
+    for item in args.ids.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        if ":" not in item:
+            raise SystemExit(f"--ids 는 source:source_id 형식입니다 — {item}")
+        code, source_id = item.split(":", 1)
+        wanted.setdefault(code.strip(), set()).add(source_id.strip())
+
+    rows: list[dict] = []
+    missing: list[str] = []
+    for code, ids in wanted.items():
+        board = adapter(code, timeout=args.timeout)
+        print(f"[{code}] {board.source.label} — 찾을 글 {len(ids)}건", flush=True)
+        found: set[str] = set()
+        for page in range(1, max(1, args.pages) + 1):
+            try:
+                entries = board.entries(page)
+            except Exception as error:  # noqa: BLE001 - 게시판이 죽어도 나머지 소스는 계속
+                print(f"  ! {page}쪽 목록 실패: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+                break
+            if not entries:
+                break
+            for entry in entries:
+                if entry.ntt_sn not in ids or entry.ntt_sn in found:
+                    continue
+                try:
+                    detail = board.detail(entry.ntt_sn)
+                except Exception as error:  # noqa: BLE001
+                    print(f"  ! {entry.ntt_sn} 상세 실패: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+                    continue
+                program = board.to_program(entry, detail)
+                enrich.enrich([program], config=_refresh_attach_config(args), limit=1, progress=_progress)
+                guide = refine.build_guide(program.to_dict())
+                guide["attachment_hash"] = program.attachment_hash()
+                rows.append(pipeline.program_to_row(program, guide=guide))
+                found.add(entry.ntt_sn)
+        for source_id in sorted(ids - found):
+            missing.append(f"{code}:{source_id}")
+    if missing:
+        print(f"  ! {args.pages}쪽까지 찾지 못한 글 {len(missing)}건: {', '.join(missing)}", file=sys.stderr, flush=True)
+    _write(Path(args.out), rows)
+    print(f"{len(rows)}건 → {args.out}")
+    return 0 if rows else 1
+
+
+def _refresh_attach_config(args: argparse.Namespace) -> enrich.AttachConfig:
+    return enrich.AttachConfig(
+        max_files=args.attachment_files,
+        max_file_bytes=args.attachment_bytes,
+        max_chars=args.attachment_chars,
+        budget_seconds=args.budget,
+        cache_dir=Path(args.cache_dir) if args.cache_dir else None,
+    )
+
+
 # ── sources ─────────────────────────────────────────────────
 def cmd_sources(_args: argparse.Namespace) -> int:
     for source in list_sources():
@@ -680,6 +745,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     apply_cmd.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
     apply_cmd.set_defaults(func=cmd_apply_refined)
+
+    refresh_cmd = sub.add_parser("refresh", help="이미 공개된 글을 게시판에서 다시 읽어 해설·첨부를 새로 만든다")
+    refresh_cmd.add_argument("--ids", required=True, help="source:source_id (쉼표로 여러 개) 예: pen_hr:1180537,jje_hr:1437000")
+    refresh_cmd.add_argument("--pages", type=int, default=5, help="게시판 몇 쪽까지 뒤질지")
+    refresh_cmd.add_argument("--out", default="data/refresh.json")
+    refresh_cmd.add_argument("--attachment-files", type=int, default=2)
+    refresh_cmd.add_argument("--attachment-bytes", type=int, default=12_000_000)
+    refresh_cmd.add_argument("--attachment-chars", type=int, default=8_000)
+    refresh_cmd.add_argument("--budget", type=float, default=240)
+    refresh_cmd.add_argument("--cache-dir", default="")
+    refresh_cmd.add_argument("--timeout", type=float, default=30)
+    refresh_cmd.set_defaults(func=cmd_refresh)
 
     retire_cmd = sub.add_parser("retire-sources", help="수집 목록에서 빠진 소스의 공개 글 내리기(비공개)")
     retire_cmd.add_argument("--dry-run", action="store_true", help="어떤 소스의 몇 건이 내려가는지만 본다")

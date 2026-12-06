@@ -27,8 +27,11 @@ from . import quality
 from . import plain as plaintext
 
 # 2 — 2026-12-05: 첨부 앞 3줄(목차)을 요약으로 쓰던 것을 걷어내고 표시용 발췌(attachment_excerpt)를 넣었다.
+# 3 — 2026-12-06: 실무 체크포인트 추출을 고쳤다(절차 제목 아래 불릿 묶음 · 변경사항 표/목차 줄/두 칸 ⇨ 배제 ·
+#     practice_text 구간 점수). 이미 공개된 글도 DB의 practice_text 로 다시 만들어 절차가 채워지게 한다 —
+#     새 결과에 절차가 없으면 merge_guide 가 옛 절차를 그대로 남긴다.
 #     버전이 다른 해설은 대기열(pipeline.needs_refine)이 다시 만든다.
-GUIDE_VERSION = 2
+GUIDE_VERSION = 3
 PRACTICE_VERSION = 1
 
 _SPACES = re.compile(r"[ \t\u00a0]+")
@@ -784,7 +787,13 @@ def _is_action_step(candidate: str, *, sentences: bool = False) -> bool:
     "‣ 신청서를 작성해 학교장에게 제출한다." 는 서술형이지만 절차다 — 길이만으로 버리지 않는다.
     """
     plain = candidate.strip()
-    if len(plain) < 2:
+    if len(plain) < 3:
+        return False
+    # 표·PDF 에서 셀이 여러 줄로 붙어 온 조각(`경력증명서 발급\n전`)·제어문자(\x00)·목차 번호(`07 개인실손…`)는
+    # 단계가 아니라 추출 부스러기다 — 화면에 그대로 올리면 글이 깨져 보인다(2026-12-06)
+    if "\n" in plain or any(ord(char) < 32 for char in plain):
+        return False
+    if re.match(r"^0\d\s", plain):
         return False
     if plain in _HEADING_ONLY:
         return False
@@ -810,6 +819,20 @@ def _looks_like_schedule(steps: list[str]) -> bool:
         return False
     dated = sum(1 for step in steps if _SCHEDULE_DATE.search(step))
     return dated * 2 >= len(steps)
+
+
+def _flow_ok(flow: list[tuple[str, str]]) -> bool:
+    """두 칸짜리 흐름은 결재·승인·제출이 있을 때만 단계로 본다.
+
+    급여 매뉴얼의 경력증명서 서식 흐름처럼 ⇨ 두 칸이 우연히 붙은 것을
+    "1. 경력증명서 발급 전 / 2. 경력증명서 제출 교육공무직원" 으로 올리지 않게(2026-12-06).
+    """
+    if len(flow) >= 3:
+        return True
+    short = [action for action, _ in flow if len(action) <= 8]
+    return len(flow) == 2 and any(
+        any(word in action for word in ("결재", "승인", "제출", "신청")) for action in short
+    )
 
 
 def _numbered_steps(text: str, *, min_ratio: float = 0.0) -> list[str]:
@@ -850,6 +873,8 @@ def _flow_steps(text: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for raw in parts[1:]:
         chunk = _SPACES.sub(" ", raw.replace("|", " ")).strip()
+        # 줄바꿈은 공백으로 — PDF 표의 여러 줄 셀이 "경력증명서 발급\n전" 처럼 단계로 올라오지 않게
+        chunk = re.sub(r"\s*\n\s*", " ", chunk)
         if not chunk:
             continue
         head, _, tail = chunk.partition("☞")
@@ -881,6 +906,62 @@ def _label_steps(text: str) -> list[str]:
     return []
 
 
+# ── 절차 제목 아래 불릿 묶음 ────────────────────────────────
+# `신청 및 승인`·`청구 절차` 처럼 절차라고 밝힌 제목 바로 아래의 ○·‣ 줄이 실제 절차다.
+# 예전에는 ①~⑳ 이 보이면 문서 어느 구간이든 번호를 모아, 단체협약 해설·변경사항 목록이
+# '1. … 하세요' 로 나왔다(2026-12-06 goegn 1358668·cbe 1581361).
+_PROC_HEAD = (
+    "추진절차", "처리절차", "신청절차", "업무절차", "업무처리 절차", "업무 처리 절차",
+    "처리흐름", "신청 및 승인", "검토 및 승인", "신청 및 배정", "지급 절차", "지급절차",
+    "청구 절차", "청구절차", "처리 단계", "추진 절차",
+)
+# 제목 줄 끝의 쪽번호(`Ⅸ. 업무 처리 서식 35`) — 목차 줄이다
+_PAGE_NO_TAIL = re.compile(r"\s\d{1,3}\s*$")
+_TOC_LIKE = re.compile(r"[·．.\u2026]{4,}")
+# 절차 제목이 아닌 것 — 목차·서식 안내·변경사항 요약은 `청구 절차` 같은 제목이 아니다
+_NOT_PROC_HEAD = ("서식", "목차", "목 차", "차례", "변경 사항", "변경사항", "주요 변경", "개정 사항")
+
+
+def _procedure_block(text: str) -> list[str]:
+    """절차 제목 + 그 아래 불릿 줄들을 단계로 — 가장 알찬 묶음 하나만 돌려준다.
+
+    "신청기간: … / 신청방법: … / 승인: …" 처럼 라벨이 불릿마다 붙은 지침(유연근무제)과
+    "○ 카드사용 ⇨ … ⇨ 지급처리" 처럼 흐름을 불릿으로 적은 지침(맞춤형복지 기준)이 이 모양이다.
+    """
+    lines = _lines(text)
+    best: list[str] = []
+    for index, line in enumerate(lines):
+        plain = _strip_bullet(line).strip()
+        if not (2 <= len(plain) <= 40) or not any(head in plain for head in _PROC_HEAD):
+            continue
+        if _TOC_LIKE.search(plain) or _PAGE_NO_TAIL.search(plain):
+            continue  # 목차 줄 — 제목이 아니라 차례다
+        if any(word in plain for word in _NOT_PROC_HEAD):
+            continue
+        items: list[str] = []
+        blank = 0
+        for raw in lines[index + 1 : index + 18]:
+            if not raw.strip():
+                blank += 1
+                if blank >= 2:
+                    break
+                continue
+            item = _SPACES.sub(" ", _strip_bullet(raw).replace("|", " ")).strip()
+            if not item:
+                continue
+            if _SECTION_HEAD.match(raw) or (len(item) <= 40 and any(head in item for head in _PROC_HEAD)):
+                break  # 다음 절차 제목 — 이 묶음은 끝
+            if len(item) > 120:
+                continue
+            items.append(item)
+            blank = 0
+        steps = [item for item in items if _is_action_step(item, sentences=True)]
+        # 제목 줄 자체도 단계일 때가 있다("복지점수 청구")
+        if len(steps) > len(best):
+            best = steps
+    return best[:8]
+
+
 # ── 지침형 절차: Ⅲ·Ⅳ 목차 아래 불릿 · 표 행 ─────────────────
 # 지침·운영계획은 절차를 "추진절차" 라벨로도, `Ⅲ. 신청 및 승인` 목차 아래 ‣ 불릿으로도,
 # `신청 | 담당자 | 내용` 표로도 적는다. 라벨·ⓐ~ⓘ 만 보면 이런 지침은 절차가 비어
@@ -890,7 +971,7 @@ _SECTION_HEAD = re.compile(
     r"|제\s*\d+\s*[장절][.\s]{0,4})\s*(?P<title>[^\n]{0,30})$"
 )
 # 이 목차는 절차를 담는다 — 제목에 이 낱말이 있어야 그 아래 줄을 단계로 본다
-_SECTION_WORDS = ("절차", "신청", "승인", "검토", "심사", "청구", "지급", "제출", "처리", "배정", "정산")
+_SECTION_WORDS = ("절차", "신청", "승인", "검토", "심사", "청구", "지급", "제출", "배정", "정산")
 # 표 형식 절차의 머리행·단계 이름
 _TABLE_HEADER = {
     "단계", "구분", "구 분", "절차", "추진절차", "순서", "담당", "담당자", "내용", "비고", "비 고",
@@ -938,6 +1019,8 @@ def _table_steps(text: str) -> list[tuple[str, str]]:
     """
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
+    header: list[str] = []
+    stage_headers = ("단계", "절차", "추진절차", "담당", "담당자", "주관", "기관", "처리", "업무")
     for line in _lines(text):
         if "|" not in line:
             continue
@@ -946,6 +1029,11 @@ def _table_steps(text: str) -> list[tuple[str, str]]:
         if len(cells) < 2:
             continue
         if cells[0] in _TABLE_HEADER or cells[0].replace(" ", "") in _TABLE_HEADER:
+            header = cells
+            continue
+        # 머리행이 단계·담당을 말하지 않는 표는 절차 표가 아니다 —
+        # 변경사항(년도별 기준금액·변경내용·적용시기) 표가 "① — ‣ … 추가" 를 단계로 올렸다(2026-12-06 goegn 1358668)
+        if not any(word in cell.replace(" ", "") for cell in header for word in stage_headers):
             continue
         if any(word in cells[0].replace(" ", "") for word in _DOC_LABEL_CELL):
             continue  # 제출서류 행 — 단계가 아니라 `_docs_from_table` 이 맡는다
@@ -1165,12 +1253,21 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
     # ①~⑳ 은 법령 조문 번호로도 쓰인다 — 조문 표식이 있는 문서에서는 먼저 ⇩ 흐름을 본다
     numbered: list[str] = []
     flow: list[tuple[str, str]] = []
+    # 절차라고 밝힌 제목(`신청 및 승인`·`청구 절차`) 아래 불릿이 가장 믿을 만한 절차다
+    block = _procedure_block(body)
     if _STATUTE_HINT.search(body):
         flow = _flow_steps(body)
-    if len(flow) < 2:
-        numbered = _numbered_steps(body, min_ratio=0.0)
+        if not _flow_ok(flow):
+            flow = []
+    if len(flow) < 2 and len(block) < 2 and not _STATUTE_HINT.search(body):
+        # 번호 목록은 절차 목록일 때만 — 절반도 단계로 안 읽히면 조문·목록이다
+        numbered = _numbered_steps(body, min_ratio=0.6)
         if len(numbered) < 2:
             flow = [item for item in _flow_steps(body) if _is_action_step(item[0])]
+            if not _flow_ok(flow):
+                flow = []
+    if len(flow) < 2 and len(block) >= 2:
+        numbered = block
     if len(numbered) < 2 and len(flow) < 2:
         numbered = _label_steps(body)
     # 라벨·ⓐ~ⓘ 이 없는 지침은 Ⅲ·Ⅳ 목차 아래 불릿, 또는 표 행으로 절차를 적는다 (2026-12-05)
