@@ -5,7 +5,7 @@
   * 글당 파일 수(max_files, 기본 2개) · 파일당 용량(max_file_bytes, 기본 12MB)
   * 파일당 타임아웃(timeout, 기본 30초) · 전체 시간 예산(budget_seconds, 기본 240초)
   * 저장 글자수(max_chars, 기본 8,000자)
-  * 실무 절차 텍스트(practice_chars, 기본 40,000자까지 훑어 practice_max 3,000자만 저장)
+  * 실무 절차 텍스트(practice_chars, 기본 40,000자까지 훑어 practice_max 6,000자만 저장)
   * 디스크 캐시(cache_dir) — 같은 파일을 다시 받지 않는다
 
 실패는 예외가 아니라 meta 의 warning 으로 남긴다 — 한 글의 첨부가 깨져도
@@ -232,29 +232,135 @@ def _merge_spans(spans: list[tuple[int, int]], body: str, max_chars: int) -> str
     return "\n…\n".join(pieces)[:max_chars]
 
 
+# 절차라고 밝히는 섹션 제목 — ①~⑳·⇨ 가 여러 곳에 흩어진 긴 지침에서 이 제목 주변이 실제 절차다
+_STRONG = (
+    "업무처리 절차", "업무처리절차", "업무 처리 절차", "추진절차", "추진 절차",
+    "처리절차", "신청절차", "신청 및 승인", "검토 및 승인", "신청 및 배정",
+    "지급 절차", "지급절차", "청구 절차", "청구절차", "처리 단계", "처리흐름",
+)
+# 목차 줄 표식 — `Ⅰ. 복무 관리 개요 ········· 3` 처럼 점선과 쪽번호가 붙는다.
+# 긴 지침 PDF 의 앞부분 목차는 ①·라벨을 다 품고 있어, 목차 구간을 절차로 담으면 정작 본문 절차가 밀려난다.
+_TOC_MARK = re.compile(r"[·．.\u2026]{5,}")
+_PAGE_TAIL = re.compile(r"[·．.\u2026Ā-ſ\s]{2,}\d{1,3}\s*$")
+
+
+def _is_toc_span(piece: str) -> bool:
+    """이 구간이 목차인가 — 점선 줄이 여럿이거나, 줄 대부분이 `… 12` 로 끝나면 목차다."""
+    lines = [line for line in piece.splitlines() if line.strip()]
+    if not lines:
+        return True
+    dotted = sum(1 for line in lines if _TOC_MARK.search(line))
+    paged = sum(1 for line in lines if _PAGE_TAIL.search(line))
+    return dotted >= 2 or paged * 10 >= len(lines) * 4
+
+
+def _line_span(body: str, start: int, window: int, *, back: int = 0) -> tuple[int, int]:
+    """글자 위치를 가까운 줄 경계로 넓힌다 — 단계 이름이 줄 중간에서 잘리지 않게.
+
+    줄은 가까울 때만 쓴다. 줄바꿈이 수천 자 떨어져 있으면(긴 한 줄짜리 PDF) 그 줄 전체를 잡아
+    예산을 다 먹는다 — 그때는 지금 위치에서 window 만큼만 넓힌다.
+    """
+    left = max(0, start - (back or window))
+    line_start = body.rfind("\n", 0, start) + 1
+    if line_start >= left and start - line_start <= 120:
+        left = line_start
+    right = min(len(body), start + window)
+    newline = body.find("\n", right)
+    if newline >= 0 and newline - right <= 200:
+        right = newline
+    return left, right
+
+
+def _runs(marks: list[int], body: str, *, window: int, gap: int = 1_500, least: int = 2) -> list[tuple[int, int]]:
+    """표식이 가까이 몰린 구간을 하나로 묶는다 — ①이 문서 전체에 흩어져 있으면 절차 묶음이 아니다."""
+    out: list[tuple[int, int]] = []
+    group: list[int] = []
+    for mark in marks:
+        if group and mark - group[-1] > gap:
+            if len(group) >= least:
+                out.append((group[0], group[-1]))
+            group = []
+        group.append(mark)
+    if len(group) >= least:
+        out.append((group[0], group[-1]))
+    return [(_line_span(body, start, window, back=300)[0], _line_span(body, end, window * 2)[1]) for start, end in out]
+
+
 def practice_slice(text: str, *, window: int = 600, max_chars: int = MAX_PRACTICE_CHARS) -> str:
-    """첨부 전문에서 절차 표시(①~⑳·⇨·라벨) 주변 ±window 자만 이어 붙인다.
+    """첨부 전문에서 절차가 적힌 구간만 골라 이어 붙인다.
 
     본문 전체를 저장하지 않고 절차가 적힌 곳만 남긴다 — 8,000자 상한 밖의 결재선·청구 절차를 살리기 위함.
 
-    **①~⑳·⇨·→ 가 하나라도 있으면 그것만 쓴다.** 라벨까지 같이 보면 목차·표 머리의 `구 분`·`복지점수 청구` 가
-    앞에서 예산을 다 먹어, 18,065자짜리 충북 운영계획의 결재선(7,152자 지점)이 통째로 빠졌다(2026-12-01 확인).
-    절차 표시가 하나도 없을 때만 라벨 주변으로 내려간다.
+    구간마다 점수를 매기고 **점수 높은 곳부터** 예산을 쓴다. 예전에는 ①~⑳·⇨ 를 만나면 그것만 문서 순서대로
+    담아서, 긴 지침의 앞쪽 목차·설명에 있는 ①이 예산을 다 먹고 정작 `청구 절차`·`신청 및 승인` 본문이
+    빠졌다(2026-12-06: 경기 기간제 맞춤형복지 기준·제주 유연근무제·경기 급여 매뉴얼이 confidence none).
+
+      * 4점 — `청구 절차`·`신청 및 승인` 처럼 절차라고 밝힌 제목
+      * 3점 — ⇨·⇩ 로 이어진 처리 흐름
+      * 2점 — ①~⑳ 이 몰려 있는 구간, `1) 2) 3)` 번호 목록
+      * 1점 — 결재·제출처·세부추진 같은 보조 라벨, Ⅲ·Ⅳ 목차 제목
+
+    목차 구간(점선·쪽번호)은 버린다. 표식이 하나도 없으면 빈 문자열 — 절차가 없는 글에 절차를 만들지 않는다.
     """
     body = text or ""
     if not body:
         return ""
-    flow = [(match.start() - window, match.end() + window) for match in _FLOW.finditer(body)]
-    if flow:
-        return _merge_spans(flow, body, max_chars)
-    labels: list[tuple[int, int]] = []
+    scored: list[tuple[int, int, int]] = []  # (점수, 시작, 끝)
+
+    def add(score: int, start: int, end: int) -> None:
+        scored.append((score, max(0, start), min(len(body), end)))
+
+    for label in _STRONG:
+        for match in re.finditer(re.escape(label), body):
+            start, end = _line_span(body, match.start(), window, back=120)
+            add(4, start, min(len(body), match.end() + window))
+    for match in re.finditer(r"[\u21e9\u2b07\u2193\u21e8]", body):
+        start = _line_span(body, match.start(), window, back=window)[0]
+        add(3, start, match.end() + window)
+    numbered = [m.start() for m in re.finditer(r"[\u2460-\u2473]", body)]
+    for start, end in _runs(numbered, body, window=window):
+        add(2, start, end)
+    paren = [m.start() for m in re.finditer(r"(?m)^\s*(?:\d{1,2}[)\ufe0f]\s|\d{1,2}\.\s*)\S", body)]
+    for start, end in _runs(paren, body, window=window, least=3):
+        add(2, start, end)
     for label in _LABELS:
         for match in re.finditer(re.escape(label), body):
-            labels.append((match.start() - window, match.end() + window))
-    # 라벨이 없어도 Ⅲ·Ⅳ 목차 아래에 절차가 적힌 지침이 있다 — 그 제목 주변도 담는다
+            start = _line_span(body, match.start(), window, back=window)[0]
+            add(1, start, match.end() + window)
     for match in _SECTION.finditer(body):
-        labels.append((match.start() - window, match.end() + window * 2))
-    if not labels:
+        start = _line_span(body, match.start(), window, back=window)[0]
+        add(1, start, match.end() + window * 2)
+    if not scored:
         return ""
-    return _merge_spans(labels, body, max_chars)
+
+    # 겹치는 구간은 한 번만 — 점수가 높은 구간을 먼저 고르고, 그와 겹치는 낮은 구간은 버린다.
+    # (구간을 미리 합치면 창이 촘촘한 긴 문서에서 0~끝까지 한 덩어리가 돼, 예산이 앞부분에 다 쓰인다 —
+    #  2026-12-06 경기 기간제 맞춤형복지 기준 39,056자에서 `청구 절차`(14,691자 지점)가 통째로 빠졌다)
+    chosen: list[tuple[int, int]] = []
+    total = 0
+    for score, start, end in sorted(scored, key=lambda item: (-item[0], item[1])):
+        if any(start < done_end and done_start < end for done_start, done_end in chosen):
+            continue
+        if _is_toc_span(body[start:end]):
+            continue
+        room = max_chars - total
+        if room <= 3:
+            break
+        piece = body[start:end].strip()
+        if len(piece) > room:
+            if room < 400:
+                continue
+            piece = piece[:room].rstrip()
+            cut = piece.rfind("\n")
+            if cut > 200:
+                piece = piece[:cut].rstrip()
+            end = start + len(piece)
+        if not piece:
+            continue
+        chosen.append((start, end))
+        total += len(piece) + 3
+    if not chosen:
+        return ""
+    chosen.sort()
+    return "\n…\n".join(body[start:end].strip() for start, end in chosen)[:max_chars]
 

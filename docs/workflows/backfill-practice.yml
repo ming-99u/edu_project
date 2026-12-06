@@ -1,0 +1,78 @@
+name: 실무 체크포인트 다시 채우기 (지정 글 → Supabase)
+
+# 매일 수집은 게시판 1쪽(최신 20건)만 본다. 그때 지침을 제대로 못 읽어 실무 체크포인트가 빈 글은
+# 글이 1쪽에서 밀려나면 규칙을 고쳐도 영원히 안 채워진다. 이 워크플로는 지정한 글을 게시판에서
+# 거슬러 올라가 다시 읽고(첨부 다시 받아 practice_text 새로 만듦) DB에 반영한다.
+#
+#   gh workflow run backfill-practice.yml -f ids=pen_hr:1180537 -f pages=6
+#
+# 기본값은 2026-12-06 공개 30건 중 실무 체크포인트가 비어 있던 14건이다.
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "source:source_id (쉼표)"
+        default: "cbe_labor:1577436, cbe_labor:1581361, gew_welfare:1200262, gne_biz:20260918152421501, gne_biz:20260921090459902, goegn_help:1358668, goegn_help:1397085, goegn_help:1413768, goegn_help:1413770, jje_hr:1437000, jje_hr:1460897, jje_hr:1465148, pen_hr:1180537"
+      pages:
+        description: "게시판 몇 쪽까지 뒤질지"
+        default: "6"
+
+concurrency:
+  group: edu-backfill-practice
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 의존성
+        run: pip install pypdf olefile
+
+      - uses: actions/cache@v4
+        with:
+          path: pipeline/tmp/attachments
+          key: edu-backfill-${{ github.run_id }}
+          restore-keys: |
+            edu-backfill-
+            edu-attachments-
+
+      - name: 다시 읽기 (게시판 → 상세 → 첨부 → 2차 가공)
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m edu_data refresh \
+            --ids "${{ github.event.inputs.ids }}" \
+            --pages "${{ github.event.inputs.pages || '6' }}" \
+            --attachment-files 2 \
+            --cache-dir tmp/attachments \
+            --out data/refresh.json
+
+      - name: Supabase 반영
+        env:
+          PYTHONPATH: src
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::SUPABASE_SERVICE_ROLE_KEY 가 없어 반영을 건너뜁니다."
+            exit 0
+          fi
+          python -m edu_data apply-refined --in data/refresh.json --no-retire
+
+      - name: 결과 보관
+        uses: actions/upload-artifact@v4
+        with:
+          name: edu-backfill-${{ github.run_id }}
+          path: pipeline/data/refresh.json
+          retention-days: 14
