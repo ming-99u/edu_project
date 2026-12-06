@@ -13,6 +13,16 @@
 | `cloudflare-deploy.yml` | main push(web 변경)·손으로 | R2 버킷 준비 → 빌드·배포 → Worker 비밀값 넣기 |
 | `review-cleanup.yml` | 손으로 | 게시된 후기·팁을 품질 게이트로 점검(`audit`)하고 잘못 붙은 행을 내린다(`hide`·`hide-failed`) |
 
+## 하루 한 번만 수집한다 (2026-12-06)
+
+수집 명령(`collect`)은 **오늘(KST) 이미 정상 수집한 게시판 소스를 건너뜁니다.** 수동 실행 뒤 예약 크론이 또 돌아
+같은 게시판을 두 번 두드리던 일을 막습니다. 수집 이력은 첨부 캐시 폴더
+(`pipeline/tmp/attachments/.collect-state.json` — `actions/cache` 가 실행 사이에 보존)에 남고,
+날짜는 UTC 로 적힌 값을 KST 로 바꿔 비교합니다. 실패만 한 소스는 막지 않고 다시 받습니다.
+정말 한 번 더 받으려면 `collect --force`.
+워크플로 파일은 고칠 필요가 없습니다 — 가드는 코드(`pipeline/src/edu_data/collect_guard.py`) 안에 있습니다.
+건너뛴 소스뿐인 실행은 빈 스냅샷(`[]`)을 써 두어 뒤 단계(반영·후기)가 그대로 돕니다.
+
 ## 넣어야 하는 값 (Settings → Secrets and variables → Actions)
 
 **Secrets — 이 세 개만 넣으면 배포·수집이 돈다**

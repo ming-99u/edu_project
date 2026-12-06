@@ -40,7 +40,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-from . import attachments, calc_rules, enrich, indexnow, pipeline, quality, refine, reviews
+from . import attachments, calc_rules, collect_guard, enrich, indexnow, pipeline, quality, refine, reviews
 from . import noise
 from .sources import SOURCES, adapter, list_sources, list_url_of
 from .supabase import Supabase, SupabaseError
@@ -79,15 +79,27 @@ def cmd_sources(_args: argparse.Namespace) -> int:
 # ── 수집 ────────────────────────────────────────────────────
 def cmd_collect(args: argparse.Namespace) -> int:
     codes = list(SOURCES) if args.source in ("all", "전체") else [code.strip() for code in args.source.split(",") if code.strip()]
+    today = dt.date.fromisoformat(args.today) if args.today else pipeline.today_kst()
+    # 하루 한 번만 수집한다 — 오늘(KST) 이미 정상 수집한 소스는 게시판을 다시 두드리지 않는다.
+    # (수동 실행 뒤 예약 크론이 또 돌던 일, 2026-12-06)
+    state_file = collect_guard.state_path(args.cache_dir, args.state)
+    state = collect_guard.load(state_file)
     programs = []
+    skipped: list[str] = []
     for code in codes:
+        if not args.force and collect_guard.already_collected_today(state, code, today):
+            print(f"[{code}] 오늘({today}) 이미 수집을 마쳤습니다 — 건너뜁니다 (--force 로 다시 받기)", flush=True)
+            skipped.append(code)
+            continue
         board = adapter(code, timeout=args.timeout)
         print(f"[{code}] {board.source.label}", flush=True)
         try:
             collected = board.collect(pages=args.pages, limit=args.limit, with_detail=not args.no_detail)
         except Exception as error:  # noqa: BLE001 - 한 게시판이 죽어도 나머지는 수집한다
+            collect_guard.mark(state, code, ok=False, error=f"{type(error).__name__}: {error}")
             print(f"  ! 수집 실패: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
             continue
+        collect_guard.mark(state, code, ok=True, count=len(collected))
         # 행사·보도자료(성료·축제·수상…)는 교직원 복지·복무 자료가 아니다 — 제목으로 거른다 (src/edu_data/noise.py)
         kept = [program for program in collected if not noise.is_noise(program.name)]
         dropped = len(collected) - len(kept)
@@ -96,7 +108,10 @@ def cmd_collect(args: argparse.Namespace) -> int:
 
     # 이미 신청이 끝난 글은 여기서 뺀다 — 어차피 목록·검색에 뜨지 않는 글이
     # 첨부 다운로드·최신순 자리(--limit·--per-source)·2차 가공 대기열을 쓰지 않게(2026-12-04)
-    today = dt.date.fromisoformat(args.today) if args.today else pipeline.today_kst()
+    if not collect_guard.save(state_file, state):
+        print(f"  ! 수집 이력을 남기지 못했습니다({state_file}) — 다음 실행이 다시 받습니다", file=sys.stderr, flush=True)
+    if skipped and not programs:
+        print(f"오늘({today})은 이미 수집을 마친 소스뿐입니다 — 원본 게시판을 다시 두드리지 않고 비웠습니다", flush=True)
     if not args.include_closed:
         programs, closed = pipeline.filter_closed(programs, today=today)
         if closed:
@@ -589,6 +604,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="이미 마감된 글도 수집한다 (기본은 신청 기간이 지난 글을 수집에서 뺀다)",
     )
     collect.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
+    collect.add_argument(
+        "--force",
+        action="store_true",
+        help="오늘(KST) 이미 수집했어도 한 번 더 받는다 (기본은 하루 한 번만)",
+    )
+    collect.add_argument(
+        "--state",
+        default="",
+        help="수집 이력 파일 (기본: 첨부 캐시 폴더의 .collect-state.json)",
+    )
     collect.add_argument("--attachments", type=int, default=0, help="첨부를 읽을 글 수 (0 이면 첨부 생략)")
     collect.add_argument("--attachment-files", type=int, default=2)
     collect.add_argument("--attachment-bytes", type=int, default=12_000_000)
