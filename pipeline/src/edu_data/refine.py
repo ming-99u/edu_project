@@ -27,8 +27,11 @@ from . import quality
 from . import plain as plaintext
 
 # 2 — 2026-12-05: 첨부 앞 3줄(목차)을 요약으로 쓰던 것을 걷어내고 표시용 발췌(attachment_excerpt)를 넣었다.
+# 3 — 2026-12-06: 실무 체크포인트 추출을 고쳤다(절차 제목 아래 불릿 묶음 · 변경사항 표/목차 줄/두 칸 ⇨ 배제 ·
+#     practice_text 구간 점수). 이미 공개된 글도 DB의 practice_text 로 다시 만들어 절차가 채워지게 한다 —
+#     새 결과에 절차가 없으면 merge_guide 가 옛 절차를 그대로 남긴다.
 #     버전이 다른 해설은 대기열(pipeline.needs_refine)이 다시 만든다.
-GUIDE_VERSION = 2
+GUIDE_VERSION = 3
 PRACTICE_VERSION = 1
 
 _SPACES = re.compile(r"[ \t\u00a0]+")
