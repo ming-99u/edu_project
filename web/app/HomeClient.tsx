@@ -16,12 +16,13 @@ import { useUrlParams } from "./useUrlParams";
 import ProgramCard from "@/components/ProgramCard";
 import RegionMap from "@/components/RegionMap";
 import CategoryIcon from "@/components/CategoryIcon";
-import { ALL_CATEGORIES, AUDIENCES, audienceByKey, categoryLabel } from "@/lib/constants";
+import { AUDIENCES, audienceByKey, categoryLabel } from "@/lib/constants";
 import { educationOffice, normalizeSido, NATIONWIDE, SIDO_LIST } from "@/lib/regions";
 import AdGate from "@/components/AdGate";
 import { LIST_AD_AFTER } from "@/lib/ad-policy";
 import { CATEGORY_PAGES } from "@/lib/site";
 import { homeFilterKey, HOME_PAGE_SIZE } from "@/lib/home-filter";
+import { visibleCategoryTabs } from "@/lib/category-tabs";
 import { nextYearInfo } from "@/lib/next-year";
 import { scrollToElementTop } from "@/lib/scroll";
 import type { ProgramStats } from "@/lib/stats";
@@ -278,7 +279,8 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
           <Link href="/latest" className="save-region-link">새로 올라온 자료 보기 <span>→</span></Link>
         </aside>
         <div className="results-panel">
-          <TabList value={category} onChange={v => update({ cat: v === "전체" ? "" : v })} hasDivider>{ALL_CATEGORIES.map(c => <Tab key={c.name} value={c.name} label={categoryLabel(c.name)} />)}</TabList>
+          {/* 분야 탭 — 0건 분야는 뺀다. 통계를 아직 못 읽었으면(stats 없음) 예전처럼 모두 보여 준다(lib/category-tabs.ts) */}
+          <TabList value={category} onChange={v => update({ cat: v === "전체" ? "" : v })} hasDivider>{visibleCategoryTabs(stats?.byCategory, category).map(c => <Tab key={c.name} value={c.name} label={categoryLabel(c.name)} />)}</TabList>
           <div ref={resultsRef} className="results-toolbar" style={{ scrollMarginTop: 80 }}><div><strong>{regionName}{audienceByKey(audience) ? ` · ${audienceByKey(audience)!.label}` : ""}</strong><span>{query ? `‘${query}’ 검색 결과` : `자료${resultCount ? ` ${resultCount}건` : ""}`}</span>{region && !query && <small>{regionCounts ? `교육청 자료 ${regionCounts[region] ?? 0}건 먼저, 전국 공통 ${nationwideCount}건 포함` : "교육청 자료 먼저, 전국 공통 포함"}</small>}</div><Selector label="정렬 방식" isLabelHidden variant="ghost" size="sm" presentation="adaptive" options={[{ value: "deadline", label: "마감임박순" }, { value: "latest", label: "최신순" }, { value: "views", label: "인기순(조회순)" }]} value={sort} onChange={v => v && update({ sort: v })} /></div>
           <div aria-live="polite" aria-busy={loading}>
             {loading ? <div className="program-grid">{/* 한 쪽과 같은 수만큼 자리만 잡아 둔다 — 페이지를 넘기거나 뒤로 올 때 화면이 위로 튄다 */}{Array.from({ length: HOME_PAGE_SIZE }, (_, i) => <div className="program-skeleton" key={i}><i/><i/><i/><i/></div>)}</div> : error ? <Banner status="error" title="잠시 연결이 어려워요" description={error} endContent={<Button label="다시 불러오기" variant="secondary" className="shrink-0" onClick={() => setRetry(v => v + 1)} />} /> : records.length ? <div className="program-grid">{records.map((r, i) => <Fragment key={r.id}><ProgramCard data={r}/>{LIST_AD_AFTER.has(i) && i + 1 < records.length && records.length > 4 && <div className="col-span-full"><AdGate surface="grid" slot="list-feed" className="ad-banner-wrap ad-infeed"/></div>}</Fragment>)}</div> : <Card padding={8}><EmptyState headingLevel={3} title="조건에 맞는 자료가 아직 없어요" description={query ? `‘${query}’ 관련 자료는 아직 없어요. 다른 낱말로 찾아보세요.` : "검색어를 바꾸거나 교육청·분야를 넓혀보세요."} actions={<div className="flex flex-wrap justify-center gap-2"><Button label="전체 자료 보기" variant="secondary" onClick={() => update({ region: "", all: "1", cat: "", q: "" })} /></div>} /></Card>}

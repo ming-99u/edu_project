@@ -3,7 +3,8 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { TabList, Tab } from "@astryxdesign/core/TabList";
 import { useRouter, usePathname } from "next/navigation";
-import { ALL_CATEGORIES, categoryLabel } from "@/lib/constants";
+import { categoryLabel } from "@/lib/constants";
+import { visibleCategoryTabs } from "@/lib/category-tabs";
 
 interface RegionCategoryTabsProps {
   activeCat: string;
@@ -32,13 +33,9 @@ export default function RegionCategoryTabs({ activeCat, counts, onSelect }: Regi
   };
 
   // 홈(HomeClient)의 분야 탭과 같은 모양 — 좁으면 가로로 밀린다.
-  // 0건 분야는 탭에서 빨다 — 숫자 없는 탭을 눌러도 빈 목록이라 헛걸음이다(2026-12-07).
-  // 지금 보고 있는 분야(activeCat)는 그대로 남긴다(주소로 바로 들어온 경우 탭이 사라지면 길을 잃는다).
-  const tabs = ALL_CATEGORIES.filter(({ name }) => {
-    if (name === "전체" || name === activeCat || counts === undefined) return true;
-    const count = counts[name];
-    return count === undefined || count > 0;
-  });
+  // 0건 분야는 탭에서 뺐다 — 숫자 없는 탭을 눌러도 빈 목록이라 헛걸음이다(2026-12-07).
+  // 건수를 못 읽었거나(undefined) 조회가 실패했으면({}) 분야를 모두 보여 준다 — lib/category-tabs.ts
+  const tabs = visibleCategoryTabs(counts, activeCat);
   return (
     <TabList value={activeCat} onChange={handleChange} hasDivider>
       {tabs.map(({ name }) => {

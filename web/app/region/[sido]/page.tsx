@@ -71,8 +71,8 @@ export default async function RegionPage({ params }: { params: Promise<{ sido: s
   // 분야와 무관한 그 지역 전체 — 걸러 내는 일은 브라우저가 `?cat=` 으로 한다
   const programs = await listProgramsByRegion(sido, null, 50);
 
-  // 카테고리별 건수
-  const counts = await countProgramsByCategoryInRegion(sido);
+  // 카테고리별 건수 — 읽지 못하면 빈 객체를 타고 탭이 예전처럼 분야를 모두 보여 준다
+  const counts = await countProgramsByCategoryInRegion(sido).catch(() => ({}) as Record<string, number>);
 
   const otherRegions = SIDO_LIST.filter((s) => s !== sido);
 
