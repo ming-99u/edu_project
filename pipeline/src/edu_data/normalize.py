@@ -231,3 +231,36 @@ def unique(items: Iterable[str]) -> list[str]:
             seen.add(key)
             out.append(key)
     return out
+
+
+# 첫 문장이 끝나는 곳 — '…합니다.' 뒤, 또는 번호 달린 항목("1.", "２.", "①") 앞.
+#   날짜 속 마침표("2026. 12. 4.")는 [다요까] 뒤가 아니라서 여기서 자르지 않는다.
+_SENTENCE_END = re.compile(r"(?<=[다요까])\.(?=\s|$)")
+_NUMBERED_CUT = re.compile(r"\s+\d{1,2}\s*[.)]\s+|[\u2460-\u2473]\s*")
+# 끝에 남은 머리말 조각 — "… 공고합니다. 접수 기간:" 처럼 값이 빠진 라벨
+_LEAD_TAIL_LABEL = re.compile(r"(?:[가-힣]{1,10}\s*[:：])\s*\d{0,4}\s*[.)]?$")
+
+
+def tidy_lead(text: object, *, max_chars: int = 260) -> str:
+    """게시판 본문을 리드 문장으로 — 첫 문장만, 번호 목록·라벨 조각은 걷어낸다.
+
+    채용 공고 본문은 "채용 계획을 다음과 같이 공고합니다. 1. 접수 기간: 2026. 12. 4. … 2. 접수 방법: …"
+    처럼 한 줄에 번호 항목이 이어져, 그대로 잘라 쓰면 리드가 "… 31.(1년, 기간제)"·"접수 기간: 2026."
+    같은 토막으로 끝났다(2026-12-07 점검). 문장 하나로 끝내고, 20자가 안 되면 원문을 그대로 둔다.
+    """
+    plain = clean(text)
+    if not plain:
+        return ""
+    ends = [m for m in (_SENTENCE_END.search(plain), _NUMBERED_CUT.search(plain)) if m]
+    if ends:
+        first = ends[0]
+        cut = first.end() if first.re is _SENTENCE_END else first.start()
+        plain_out = plain[:cut].strip()
+    else:
+        plain_out = plain
+    plain_out = _LEAD_TAIL_LABEL.sub("", plain_out).strip(" ,;·")
+    if len(plain_out) > max_chars:
+        plain_out = plain_out[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;·") + "…"
+    if len(plain_out) < 20:
+        return plain[:max_chars]
+    return plain_out

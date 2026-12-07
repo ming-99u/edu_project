@@ -31,7 +31,10 @@ from . import plain as plaintext
 #     practice_text 구간 점수). 이미 공개된 글도 DB의 practice_text 로 다시 만들어 절차가 채워지게 한다 —
 #     새 결과에 절차가 없으면 merge_guide 가 옛 절차를 그대로 남긴다.
 #     버전이 다른 해설은 대기열(pipeline.needs_refine)이 다시 만든다.
-GUIDE_VERSION = 3
+# 4 — 2026-12-07: 채용 공고(pen_job·gne_job)에서 ① '언제' 칸이 표 행을 통째로 덤프하던 것을 접수기간 구간만
+#     뽑게 하고 ② 면접·전형 일정이 '누가'(자격) 칸에 섞이던 것을 quick.schedule 로 분리했다.
+#     해설 버전이 다르면 대기열이 다시 만들므로, 이미 공개된 채용 공고도 다음 반영에서 고쳐진다.
+GUIDE_VERSION = 4
 PRACTICE_VERSION = 1
 
 _SPACES = re.compile(r"[ \t\u00a0]+")
@@ -315,20 +318,66 @@ def _figure(text: str) -> str:
     return ""
 
 
+# 기간 라벨 + 구간 — 라벨부터 끝 날짜까지만 떼어 낸다.
+#   예전에는 라벨이 있는 **줄 전체**(120자)를 '언제' 칸에 넣어서, 채용 공고 표 행이
+#   "운전원 (공무원 결원대체) | 4명 | 2027. 1. 1.~2027. 12. 31.(1년, 기간제) | 방학중비근무 | … | 면접 심사"
+#   처럼 통째로 화면에 올라갔다(2026-12-07 점검).
+_PERIOD_RANGE = re.compile(
+    r"(?P<label>공고\s*(?:및|와|과)?\s*접수\s*기간|접수\s*기간|신청\s*기간|모집\s*기간|응모\s*기간|공모\s*기간|"
+    r"청구\s*기간|제출\s*기간|사용\s*기간|적용\s*기간|운영\s*기간)"
+    r"\s*[:：]?\s*"
+    r"\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}\.?\s*(?:\([^)]{0,12}\))?"
+    r"(?:\s*\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?"
+    r"\s*[~∼\-–]\s*"
+    r"(?:\d{4}\s*[.\-/년]\s*)?\d{1,2}\s*[.\-/월]\s*\d{1,2}\.?\s*(?:\([^)]{0,12}\))?"
+    r"(?:\s*\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?"
+    r"(?:\s*까지)?"
+)
+# 접수·신청 기간이 '언제' 칸의 답이다 — 운영·적용 기간은 그 다음
+_PERIOD_PRIORITY = ("접수", "신청", "모집", "응모", "공모", "청구", "제출", "사용", "적용", "운영")
+
+
 def _period(text: str) -> str:
-    """적용·운영·신청·청구 기간 문장 — '언제' 칸."""
+    """적용·운영·신청·접수 기간 — '언제' 칸. 라벨이 붙은 구간만 떼어 낸다(표 행 덤프 금지)."""
+    found: list[tuple[int, str]] = []
+    for line in _lines(text):
+        for match in _PERIOD_RANGE.finditer(line):
+            label = _SPACES.sub("", match.group("label"))
+            rank = next((i for i, word in enumerate(_PERIOD_PRIORITY) if word in label), len(_PERIOD_PRIORITY))
+            found.append((rank, _SPACES.sub(" ", match.group(0)).strip(" :：")))
+    if found:
+        found.sort(key=lambda row: row[0])
+        return found[0][1][:120]
+    # 라벨이 없어도 표 밖 한 줄에 두 날짜와 '~' 가 있으면 기간으로 본다.
+    # 표 행(|)은 칸 조각이라 쓰지 않는다 — 칸 이름과 값이 섞여 문장이 되지 않는다.
     for line in _lines(text):
         plain = _strip_bullet(line)
-        if any(word in plain for word in ("적용기간", "운영기간", "신청기간", "청구기간", "접수기간", "사용기간", "제출기간")):
-            dates = _DATE.findall(plain)
-            if dates:
-                return plain[:120]
-    for line in _lines(text):
-        plain = _strip_bullet(line)
+        if "|" in plain:
+            continue
         dates = _DATE.findall(plain)
         if 2 <= len(dates) and "~" in plain and len(plain) <= 120:
             return plain[:120]
     return ""
+
+
+# 채용 공고의 면접·전형 일정 줄 — 자격(누가)이 아니라 일정이다.
+#   "1차 서류심사 합격자", "일시: 2026. 12. 11.(금) 면접 시간 조정", "준비 사항: 수업 시연" 이
+#   '누가'와 '나도 받을 수 있을까'에 들어가 신청 자격처럼 읽혔다(2026-12-07 점검).
+_SCHEDULE_START = (
+    "일시", "시간", "장소", "준비 사항", "준비사항", "전형", "면접", "시험", "서류심사", "서류 심사",
+    "실기", "심사", "발표", "합격자", "접수기간", "접수 기간", "계약기간", "계약 기간", "근무기간", "근무 기간",
+)
+_SCHEDULE_WORD = re.compile(r"면접|서류\s*심사|실기\s*심사|전형\s*(?:일정|시간|장소)|시험\s*(?:일정|시간|장소)|합격자\s*발표")
+
+
+def _is_schedule(value: str) -> bool:
+    """이 항목이 자격이 아니라 면접·전형 일정인가."""
+    plain = _clean(value)
+    if not plain:
+        return False
+    if plain.startswith(_SCHEDULE_START):
+        return True
+    return bool(_SCHEDULE_WORD.search(plain))
 
 
 def _checklist(targets: list[str]) -> list[str]:
@@ -554,7 +603,10 @@ def build_guide(
 
     # 라벨은 지침마다 띄어쓰기가 다르다 — "적용 대상"도 "적용대상"도 같은 라벨이다
     # (부산 학습휴가·장기재직휴가 지침은 "□ 적용대상"으로 적혀 있어 '누가' 칸이 비었다, 2026-12-04)
-    targets = _after(body, TARGET_LABELS, max_items=4, max_chars=110) or _target_sentences(body)
+    found_targets = _after(body, TARGET_LABELS, max_items=4, max_chars=110) or _target_sentences(body)
+    # 면접·전형 일정은 자격이 아니다 — '누가'에서 빼서 별도 칸(quick.schedule)으로 보낸다
+    targets = [item for item in found_targets if not _is_schedule(item)]
+    schedule_items = [item for item in found_targets if _is_schedule(item)]
     figure = _figure(text)
     period = _period(text) or _clean(program.get("deadline") or program.get("apply_end") or "")
     contact = _contact(text)
@@ -572,6 +624,9 @@ def build_guide(
         quick["when"] = plaintext.plainify(period)
     if org:
         quick["where"] = f"{org} 홈페이지"
+    if schedule_items:
+        # "일시: … · 준비 사항: …" — 화면은 이 값을 '전형 일정' 줄로 따로 보여 준다
+        quick["schedule"] = plaintext.plainify(" · ".join(schedule_items))[:200]
 
     faq: list[dict[str, str]] = []
     if period:

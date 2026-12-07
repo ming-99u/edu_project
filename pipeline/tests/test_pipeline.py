@@ -122,6 +122,14 @@ class FilterClosedTest(unittest.TestCase):
         for value in (None, "", "  ", "상시모집", "2026년 하반기"):
             self.assertFalse(pipeline.is_expired_end(value, today=self.today), str(value))
 
+    def test_deadline_text_is_the_second_check(self):
+        """apply_end 가 비어도 마감 문구에 날짜가 있으면 마감으로 본다(2026-12-07)."""
+        self.assertTrue(pipeline.is_expired_end(None, "2026-11-02 ~ 2026-11-22", today=self.today))
+        self.assertFalse(pipeline.is_expired_end(None, "2026-12-02 ~ 2026-12-20", today=self.today))
+        self.assertFalse(pipeline.is_expired_end(None, "상시모집", today=self.today))
+        # apply_end 가 있으면 그 값이 우선한다
+        self.assertTrue(pipeline.is_expired_end("2026-12-03", "2026-12-31", today=self.today))
+
     def test_filter_closed_keeps_open_and_unknown(self):
         programs = [
             program(source_id="closed", apply_end="2026-12-03"),

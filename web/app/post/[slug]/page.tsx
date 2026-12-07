@@ -30,7 +30,7 @@ import BookmarkButton from "@/components/BookmarkButton";
 import ShareButtons from "@/components/ShareButtons";
 import AddToCalendar from "@/components/AddToCalendar";
 import CompareLinks from "@/components/CompareLinks";
-import { deadlineDisplay, deadlineEnd } from "@/lib/deadline";
+import { deadlineDisplay, deadlineEnd, isPastEnd, kstDate } from "@/lib/deadline";
 import { cleanAttachmentBody, isAttachmentDump } from "@/lib/attachment-body";
 import { downloadPath } from "@/lib/form-download";
 import { docKind, periodLabel, periodValue } from "@/lib/doc-type";
@@ -121,6 +121,8 @@ interface PostData {
   가공본문: boolean; // MCP 2차 가공 HTML 여부
   발행일?: string;
   확인일?: string;
+  /** 구조화 데이터(dateModified)용 원래 시각 — ISO */
+  확인시각?: string;
   시도?: string;
   시군구?: string;
   출처?: string;
@@ -195,7 +197,10 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
           : null,
         가공본문: refined,
         발행일: program.created_at ?? undefined,
-        확인일: program.collected_at ?? program.source_updated_at ?? undefined,
+        // 화면에는 한국 날짜로 (UTC 앞 10자를 그대로 쓰면 06:40 KST 수집분이 전날로 보인다, 2026-12-07)
+        확인일: kstDate(program.collected_at) ?? kstDate(program.source_updated_at) ?? undefined,
+        // JSON-LD dateModified 는 원래 시각(UTC ISO)을 쓴다
+        확인시각: program.collected_at ?? program.source_updated_at ?? undefined,
         출처: sourceLabel(program.source),
         // "주택토지과" 처럼 부서만 보이지 않게 상위 기관을 앞에 붙인다 (구조화 데이터 provider 에도 그대로 쓴다)
         담당: agencyLabel(program.provider_name, program.managing_agency),
@@ -204,7 +209,8 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
         지원유형: program.benefit_type ?? undefined,
         // migration 022 컬럼 + elig_* — 상세 페이지 위젯의 1순위 재료 (없으면 guide·target 으로 대체)
         상세: program,
-        마감: isExpired(program.status),
+        // 마감 여부는 상태값과 날짜를 함께 본다 — 마감 정리가 하루 늦어도 지난 공고를 새 공고처럼 보이지 않게
+        마감: isExpired(program.status) || isPastEnd(program.apply_end, program.deadline),
       },
       source: "program",
     };
@@ -279,8 +285,13 @@ function jsonLd(post: PostData, source: string) {
       ...((post.신청URL || post.공식URL) && {
         availableChannel: { "@type": "ServiceChannel", serviceUrl: post.신청URL || post.공식URL, name: post.신청URL ? "신청 페이지" : "공식 안내 페이지" },
       }),
+      // 신청 마감 — AI·검색이 본문을 읽지 않고도 "언제까지"를 알 수 있게 (2026-12-07)
+      ...(() => {
+        const end = deadlineEnd(post.신청마감일, post.마감일);
+        return end ? { validThrough: end } : {};
+      })(),
       ...(post.발행일 && { datePublished: post.발행일 }),
-      ...(post.확인일 && { dateModified: post.확인일 }),
+      ...((post.확인시각 || post.확인일) && { dateModified: post.확인시각 || post.확인일 }),
     },
     {
       "@type": "BreadcrumbList",
@@ -494,7 +505,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 <p className="mt-4 text-xs text-[var(--text-subtle)]">
                   {post.출처 && <>출처: {post.출처}</>}
                   {post.출처 && post.확인일 && " · "}
-                  {post.확인일 && <>정보 확인일: {post.확인일.slice(0, 10)}</>}
+                  {post.확인일 && <>정보 확인일: {post.확인일}</>}
                 </p>
               )}
 

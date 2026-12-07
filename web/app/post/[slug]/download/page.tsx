@@ -42,6 +42,7 @@ import {
   OtherFormsCard,
 } from "@/components/FormDownloadParts";
 import { agencyLabel, contactText, sourceLabel } from "@/lib/program-contact";
+import { kstDate } from "@/lib/deadline";
 import { APPROVAL_LABEL } from "@/lib/practice";
 import { parseGuide } from "@/lib/program-guide";
 import { categoryPageByCategory, plainText } from "@/lib/site";
@@ -123,7 +124,8 @@ export default async function FormDownloadPage({ params }: { params: Promise<{ s
   const source = sourceLabel(program.source);
   const agency = agencyLabel(program.provider_name, program.managing_agency);
   const contact = program.contact ? contactText(program.contact) : undefined;
-  const checkedAt = (program.collected_at ?? program.source_updated_at ?? "").slice(0, 10);
+  // 한국 날짜로 — UTC 앞 10자를 쓰면 06:40 KST 수집분이 전날로 보인다(2026-12-07)
+  const checkedAt = kstDate(program.collected_at) ?? kstDate(program.source_updated_at) ?? "";
   const expired = isExpired(program.status);
   // 함정·서류는 상세 페이지와 같은 규칙으로 채운다 — guide 가 비어 있어도 원문(체크리스트·요약)에서 뽑은 값이 있으면 쓴다
   const detail = resolveDetailBlocks(program, guide);
