@@ -14,6 +14,8 @@
  */
 import { db, publicDb, REVIEW_REVALIDATE } from "./supabase";
 import { dropDeadProgramSlugs } from "./community-links";
+// 상세가 열리는 글만 잇는다 — AI 가공 대기(pending)·건너뜀(skipped) 글은 이름·링크를 내보내지 않는다
+import { DETAIL_STATUS } from "./program-status";
 import {
   canReadPost,
   excerpt,
@@ -256,7 +258,7 @@ export async function countReviewsByProgram(
 async function withLiveProgramSlugs(posts: CommunityPost[], sb: ReturnType<typeof client>): Promise<CommunityPost[]> {
   const ids = Array.from(new Set(posts.map((p) => p.programId).filter((id): id is string => Boolean(id)))).slice(0, 60);
   if (!ids.length || !posts.some((p) => p.programSlug)) return posts;
-  const { data, error } = await sb.from("edu_programs").select("id,slug").in("id", ids);
+  const { data, error } = await sb.from("edu_programs").select("id,slug").in("id", ids).in("status", DETAIL_STATUS);
   if (error || !data) return posts;
   const live = new Map((data as { id: string; slug: string | null }[]).map((r) => [r.id, r.slug]));
   return dropDeadProgramSlugs(posts, live);
@@ -360,7 +362,7 @@ export interface ProgramRef {
 
 /** 사업명·슬러그 스냅샷 — 프로그램이 실제로 있는지 서버에서 확인한다(클라이언트가 보낸 이름을 믿지 않는다) */
 export async function findProgramRef(programId: string): Promise<ProgramRef | null> {
-  const { data, error } = await db().from("edu_programs").select("id,name,slug").eq("id", programId).limit(1).maybeSingle();
+  const { data, error } = await db().from("edu_programs").select("id,name,slug").eq("id", programId).in("status", DETAIL_STATUS).limit(1).maybeSingle();
   if (error) throw new Error(`자료 조회 실패: ${error.message}`);
   return (data as ProgramRef | null) ?? null;
 }

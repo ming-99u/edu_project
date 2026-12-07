@@ -8,6 +8,7 @@
  *  2) 003_program_reviews.sql 을 실행하지 않은 DB 에서도 500 이 나지 않는다 — 빈 목록.
  *  3) 글은 파이프라인이 쓴다. 화면은 읽기만 한다(회원 글은 /community 게시판 쪽).
  */
+import { DETAIL_STATUS } from "./program-status";
 import { publicDb, PUBLIC_REVALIDATE, REVIEW_REVALIDATE } from "./supabase";
 import { dropDeadReviewSlugs } from "./community-links";
 
@@ -108,7 +109,7 @@ async function withLiveReviewSlugs(rows: ProgramReview[]): Promise<ProgramReview
   if (!rows.some((row) => row.program_slug)) return rows;
   const ids = Array.from(new Set(rows.map((row) => row.program_id).filter((id): id is string => Boolean(id)))).slice(0, 60);
   if (!ids.length) return dropDeadReviewSlugs(rows, new Map<string, string | null>());
-  const { data, error } = await publicDb(REVIEW_REVALIDATE).from("edu_programs").select("id,slug").in("id", ids);
+  const { data, error } = await publicDb(REVIEW_REVALIDATE).from("edu_programs").select("id,slug").in("id", ids).in("status", DETAIL_STATUS);
   if (error || !data) return rows;
   const live = new Map((data as { id: string; slug: string | null }[]).map((row) => [row.id, row.slug]));
   return dropDeadReviewSlugs(rows, live);
