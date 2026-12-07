@@ -362,7 +362,13 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
     # 반영이 끝난 자리에서 새·바뀐 주소를 검색 엔진에 알린다 (IndexNow).
     # 열쇠가 없으면 조용히 건너뛴다 — 처음 붙일 때 워크플로를 빨간 X 로 만들지 않는다.
     if not args.dry_run and not args.no_indexnow:
-        notify_indexnow(rows)
+        # 아직 공개 전(pending)인 새 글 주소는 알리지 않는다 — AI 가 쓴 뒤 ai_refine.apply 가 알린다
+        try:
+            states = db.program_states([row.get("id") for row in rows])
+            visible = {state.get("id") for state in states if state.get("status") in ai_refine.VISIBLE}
+            notify_indexnow([row for row in rows if row.get("id") in visible])
+        except SupabaseError as error:
+            print(f"  ! 검색 알림 생략: {error}", file=sys.stderr)
     return 0 if counts["errors"] == 0 else 1
 
 

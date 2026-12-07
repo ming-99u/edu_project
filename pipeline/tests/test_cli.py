@@ -235,6 +235,23 @@ class ApplyRefinedExpireTest(unittest.TestCase):
                 code = cli.main(["apply-refined", "--in", str(path), "--no-indexnow", *extra])
         return code, buffer.getvalue()
 
+    def test_indexnow_skips_rows_not_public_yet(self):
+        # 새 글은 pending 으로 들어간다 — 공개 전 주소를 검색 엔진에 알리면 안 된다
+        row = self._row()
+        for status, expected in (("pending", []), ("published", [row["id"]])):
+            db = self._db([])
+            db.program_states = lambda ids=None, status=status: [{"id": row["id"], "status": status}]
+            with tempfile.TemporaryDirectory() as tmp:
+                path = pathlib.Path(tmp) / "refined.json"
+                path.write_text(json.dumps([row], ensure_ascii=False), encoding="utf-8")
+                with (
+                    mock.patch("edu_data.cli.Supabase.from_env", return_value=db),
+                    mock.patch("edu_data.cli.notify_indexnow") as notify,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    cli.main(["apply-refined", "--in", str(path)])
+            self.assertEqual([item["id"] for item in notify.call_args.args[0]], expected)
+
     def test_sweep_runs_after_apply(self):
         calls: list[str] = []
         code, printed = self._apply(["--today", "2026-12-04"], self._db(calls))
