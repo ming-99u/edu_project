@@ -2,8 +2,9 @@
 
   collect        게시판 목록·상세·첨부 → web/data/programs.json (또는 --out)
   export-pending 대기열 뽑기 → pending_refine.json (DB 의 edu_refine_queue 또는 로컬 스냅샷)
-  refine         규칙 기반 2차 가공 → refined.json (요약·대상·기간·서류·서식)
-  apply-refined  Supabase edu_upsert_program + edu_apply_refined → refined_at 갱신
+  refine         규칙 기반 2차 가공 → refined.json (요약·대상·기간·서류·서식) — AI 가 읽는 초안
+  apply-refined  Supabase edu_upsert_program + edu_apply_refined → refined_at 갱신 (새 글은 status='pending')
+  ai-export / ai-apply · MCP refine_next / refine_save  AI 2차 가공 — 통과한 글만 공개 (ai_refine.py)
 
 모든 단계가 멱등이다: 같은 입력을 다시 넣으면 같은 결과가 되고, 글 원문(content_hash)이나
 첨부(attachment_hash)가 바뀌었을 때만 해설을 다시 만든다.
@@ -461,6 +462,36 @@ def has_practice(guide: dict[str, Any] | None) -> bool:
     return bool(practice.get("steps") or practice.get("approvalNote"))
 
 
+# ── AI 가 쓴 뒤에만 공개 ────────────────────────────────
+# 새 글은 'pending' 으로 들어간다 — 화면(VISIBLE_STATUS)·공개 RLS 에 없는 값이라 어디에도 안 나온다.
+# AI 2차 가공(ai_refine.apply)이 검사를 통과한 해설을 쓰면 그때 'published' 가 된다.
+PENDING_STATUS = "pending"
+SKIPPED_STATUS = "skipped"  # AI 가 "이 글은 올리지 않는다"고 판단한 글 — 원문이 바뀌면 다시 pending
+AI = "ai"
+
+
+def is_ai(state: dict[str, Any] | None) -> bool:
+    return bool(state) and (state or {}).get("refined_by") == AI
+
+
+def upsert_status(row: dict[str, Any], state: dict[str, Any] | None) -> str | None:
+    """규칙 경로가 edu_upsert_program 에 실어 보낼 status — None 이면 싣지 않는다(DB 값 유지).
+
+    규칙 경로는 글을 공개로 올리지 못한다: 새 글은 pending, AI 를 기다리는 글은 그대로 둔다.
+    이미 공개돼 있던 글(AI 도입 전 글 포함)의 상태 처리는 예전과 같다.
+    """
+    status = str(row.get("status") or "")
+    if state is None:
+        return status if status == "expired" else PENDING_STATUS
+    current = str(state.get("status") or "")
+    if current == PENDING_STATUS:
+        return "expired" if status == "expired" else None
+    if current == SKIPPED_STATUS:
+        changed = str(row.get("content_hash") or "") != str(state.get("content_hash") or "")
+        return PENDING_STATUS if changed else None
+    return status or None
+
+
 # ── 은퇴한 수집 소스 정리 ──────────────────────────────
 # 소스 목록(sources.SOURCES)에서 뺀 소스의 기존 글은 'retired' 로 내린다. 지우지 않는다.
 RETIRED_STATUS = "retired"
@@ -548,8 +579,30 @@ def apply_refined(
     dry_run: bool = False,
     on_error: Callable[[str, str, Exception], None] | None = None,
 ) -> dict[str, int]:
-    counts = {"uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0, "rejected": 0, "corrected": 0}
+    counts = {
+        "uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0, "rejected": 0, "corrected": 0, "kept_ai": 0,
+    }
+    rows = list(rows)
+    # 글마다 지금 상태를 먼저 읽는다 — 새 글인지, AI 가 쓴 해설이 있는지에 따라 쓰는 것이 달라진다.
+    # 못 읽으면 "새 글을 공개로 올리는" 사고가 날 수 있으므로 여기서 멈춘다(SupabaseError 를 그대로 올린다).
+    states: dict[str, dict[str, Any]] = {}
+    if db is not None and not dry_run:
+        states = {
+            str(state.get("id")): state
+            for state in db.program_states([str(row.get("id") or "") for row in rows if row.get("id")])
+        }
+
+    def _upsert(row: dict[str, Any]) -> None:
+        payload = upsert_payload(row)
+        status = upsert_status(row, states.get(str(row.get("id") or "")))
+        if status is None:
+            payload.pop("status", None)
+        else:
+            payload["status"] = status
+        db.upsert_program(payload)
+
     for row in rows:
+        state = states.get(str(row.get("id") or ""))
         # 검증을 통과하지 못한 해설은 새 글로는 올리지 않는다 — 사이트가 DB 를 읽으므로 여기서 막으면 공개도 막힌다.
         if not quality.publishable(row.get("guide")):
             counts["rejected"] += 1
@@ -561,6 +614,8 @@ def apply_refined(
             made_from = int((guide.get("quality") or {}).get("attachment_chars") or 0)
             if made_from < 200 or db is None or dry_run:
                 continue
+            if is_ai(state):
+                continue  # AI 가 쓴 해설은 규칙이 정정하지 않는다
             # 새로 뽑은 절차가 없으면 DB 의 지금 해설을 읽어 옛 절차를 지킨 채 함정만 고친다.
             # 읽지 못했을 때는 옛 절차를 지울 수 있으므로 함정 칸만 보낸다(guide 는 건드리지 않는다).
             previous: dict[str, Any] = {}
@@ -577,7 +632,7 @@ def apply_refined(
                 )
                 if result == "stale":
                     # 본문이 바뀐 글 — 메타를 먼저 맞춘 뒤(guide 는 upsert 가 건드리지 않는다) 다시 해설을 쓴다
-                    db.upsert_program(upsert_payload(row))
+                    _upsert(row)
                     result = db.apply_refined(
                         correction_payload(row, previous_guide=previous, include_guide=include_guide)
                     )
@@ -594,7 +649,12 @@ def apply_refined(
             counts["refined"] += 1
             continue
         try:
-            db.upsert_program(upsert_payload(row))
+            _upsert(row)
+            if is_ai(state):
+                # AI 가 쓴 해설을 규칙 초안으로 덮어쓰지 않는다. 원문이 바뀌었으면 AI 대기열에 다시 오른다.
+                counts["uploaded"] += 1
+                counts["kept_ai"] += 1
+                continue
             result = db.apply_refined(refined_payload(row))
         except Exception as error:  # noqa: BLE001 - 호출부에서 요약해 보고한다
             counts["errors"] += 1

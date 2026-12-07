@@ -40,7 +40,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-from . import attachments, calc_rules, collect_guard, enrich, indexnow, pipeline, quality, refine, reviews
+from . import ai_refine, attachments, calc_rules, collect_guard, enrich, indexnow, pipeline, quality, refine, reviews
 from . import noise
 from .sources import SOURCES, adapter, list_sources, list_url_of
 from .supabase import Supabase, SupabaseError
@@ -364,6 +364,42 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
     if not args.dry_run and not args.no_indexnow:
         notify_indexnow(rows)
     return 0 if counts["errors"] == 0 else 1
+
+
+def cmd_ai_export(args: argparse.Namespace) -> int:
+    """피클 쪽 AI 2차 가공 대기열 — MCP refine_next 와 같은 함수(ai_refine.queue)."""
+    payload = ai_refine.queue(_require_db(), limit=args.limit)
+    _write(Path(args.out), payload)
+    print(f"AI 가공 대기 {payload['counts']} → {args.out}")
+    return 0
+
+
+def cmd_ai_apply(args: argparse.Namespace) -> int:
+    """피클이 쓴 결과 반영 — MCP refine_save 와 같은 함수(ai_refine.apply)."""
+    payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    report = ai_refine.apply(_require_db(), payload if isinstance(payload, dict) else {}, dry_run=args.dry_run)
+    if args.report:
+        _write(Path(args.report), report)
+    print(" ".join(f"{key}={value}" for key, value in report["counts"].items()))
+    for item in report["rejected"]:
+        print(f"  · 반려 {item['id']} — {' · '.join(item['problems'][:3])}")
+    for item in report["errors"]:
+        print(f"  ! 실패 {item['id']} — {item['error']}", file=sys.stderr)
+    return 0 if not report["errors"] else 1
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from . import mcp_server  # mcp 패키지는 이 명령에서만 필요하다
+
+    mcp_server.main()
+    return 0
+
+
+def _require_db() -> Supabase:
+    db = Supabase.from_env()
+    if db is None:
+        raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다.")
+    return db
 
 
 def notify_indexnow(rows: list[dict], *, site_url: str | None = None, dry_run: bool = False) -> dict:
@@ -745,6 +781,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     apply_cmd.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
     apply_cmd.set_defaults(func=cmd_apply_refined)
+
+    ai_export = sub.add_parser("ai-export", help="AI 2차 가공 대기열 내보내기 (피클용 — MCP refine_next 와 같다)")
+    ai_export.add_argument("--out", default="pending_refine.json")
+    ai_export.add_argument("--limit", type=int, default=20)
+    ai_export.set_defaults(func=cmd_ai_export)
+
+    ai_apply = sub.add_parser("ai-apply", help="AI 가 쓴 결과 반영·공개 (피클용 — MCP refine_save 와 같다)")
+    ai_apply.add_argument("--in", dest="input", required=True)
+    ai_apply.add_argument("--report", default="")
+    ai_apply.add_argument("--dry-run", action="store_true")
+    ai_apply.set_defaults(func=cmd_ai_apply)
+
+    sub.add_parser("mcp", help="MCP 서버(stdio) — Claude 가 AI 2차 가공을 할 때").set_defaults(func=cmd_mcp)
 
     refresh_cmd = sub.add_parser("refresh", help="이미 공개된 글을 게시판에서 다시 읽어 해설·첨부를 새로 만든다")
     refresh_cmd.add_argument("--ids", required=True, help="source:source_id (쉼표로 여러 개) 예: pen_hr:1180537,jje_hr:1437000")

@@ -201,6 +201,9 @@ class ApplyRefinedExpireTest(unittest.TestCase):
             def __init__(self) -> None:
                 self.retired: list[list[str]] = []
 
+            def program_states(self, ids=None):
+                return []
+
             def upsert_program(self, payload):
                 return "updated"
 

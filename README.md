@@ -90,6 +90,8 @@ PYTHONPATH=src python -m edu_data collect --source cbe_welfare --pages 1 --limit
    → 2차: guide — 누가/얼마/언제/어디서, 확인 목록, 준비서류, 놓치기 쉬운 점, 서식,
            실무 절차(practice: 결재선·단계·근거 인용) — 첨부 전문의 ①②③·⇨ 주변(practice_text)에서 추출
    → Supabase edu_programs (edu_upsert_program / edu_apply_refined) — 복지모아와 같은 프로젝트, 테이블은 전부 `edu_` 접두사
+     (새 글은 비공개 `pending` — 위 2차는 AI 가 읽는 초안이다)
+   → AI 2차 가공: 피클(대기열 JSON)·Claude(MCP)가 같은 함수(ai_refine.py)로 해설을 쓰고, 검사를 통과한 글만 공개
    → 블로그 후기(reviews.py): 검색 → 글 읽기 → 1인칭 각색 → edu_program_reviews (공개 view 로만 화면에)
    → web (목록·상세·사이트맵·llms.txt)
 ```
@@ -98,6 +100,7 @@ PYTHONPATH=src python -m edu_data collect --source cbe_welfare --pages 1 --limit
 
 - [처음 설정](docs/setup.md)
 - [수집 소스](docs/collection-sources.md)
+- [AI 2차 가공 — 피클·Claude(MCP) 공통](docs/ai-refine.md)
 - [워크플로 옮기기](docs/workflows/README.md)
 
 ## 라이선스·주의
