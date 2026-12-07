@@ -10,7 +10,7 @@ import { db, publicDb, sanitizeSearchTerm, PUBLIC_REVALIDATE } from "./supabase"
 import { countReviewsByProgram } from "./community";
 import { countFieldTips } from "./reviews";
 import { DETAIL_STATUS, VISIBLE_STATUS } from "./program-status";
-import { audienceByKey } from "./constants";
+import { audienceByKey, CATEGORIES } from "./constants";
 import { normalizeSido, sidoAliases } from "./regions";
 import { daysUntil, deadlineEnd, isPastEnd, kstToday, openEndFilter } from "./deadline";
 import { rankRecommendations, RECOMMEND_MIN, type RecommendSeed } from "./recommend";
@@ -811,7 +811,13 @@ export async function listProgramsByIds(ids: string[]): Promise<BookmarkedProgra
   );
 }
 
-/** 지역 페이지의 카테고리별 건수 */
+/**
+ * 지역 페이지의 카테고리별 건수.
+ *
+ * 성공하면 6개 분야 키를 모두 채워 돌려준다(자료가 없는 분야는 0) — 화면이 "0건 분야"를
+ * 구분해 분야 탭에서 숨길 수 있게 하기 위함이다(2026-12-07). 조회가 실패하면 빈 객체({})를
+ * 돌려주고, 화면은 그때 분야 탭을 예전처럼 모두 보여 준다(조회 실패를 "0건"으로 오해하지 않게).
+ */
 export async function countProgramsByCategoryInRegion(
   sido: string
 ): Promise<Record<string, number>> {
@@ -822,13 +828,12 @@ export async function countProgramsByCategoryInRegion(
     .in("status", VISIBLE_STATUS)
     .limit(1000);
   if (error) return {};
-  return ((data ?? []) as { category: string | null }[]).reduce<Record<string, number>>(
-    (acc, r) => {
-      if (r.category) acc[r.category] = (acc[r.category] || 0) + 1;
-      return acc;
-    },
-    {}
-  );
+  const counts: Record<string, number> = {};
+  for (const cat of CATEGORIES) counts[cat] = 0;
+  ((data ?? []) as { category: string | null }[]).forEach((r) => {
+    if (r.category) counts[r.category] = (counts[r.category] || 0) + 1;
+  });
+  return counts;
 }
 
 // ── 통계 (SQL 집계 RPC) ─────────────────────────────────────
