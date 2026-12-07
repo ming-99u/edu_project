@@ -127,6 +127,13 @@ class _FakeDb:
     def program_guide(self, program_id):
         return {"id": program_id, "guide": self.guides.get(str(program_id)) or {}}
 
+    def program_states(self, ids=None):
+        return [
+            {"id": key, "status": "published", "content_hash": value, "refined_by": (self.guides.get(key) or {}).get("refined_by")}
+            for key, value in self.exists.items()
+            if ids is None or key in ids
+        ]
+
     def upsert_program(self, payload):
         self.upserts.append(payload)
         self.exists[str(payload.get("id"))] = payload.get("content_hash") or ""

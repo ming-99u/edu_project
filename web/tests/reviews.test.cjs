@@ -27,6 +27,7 @@ new Function('exports', 'require', 'module', code)(m.exports, (name) => {
     return { publicDb: () => { throw new Error('DB 를 부르면 안 된다'); }, PUBLIC_REVALIDATE: 1800, REVIEW_REVALIDATE: 300 };
   }
   if (name === './community-links') return linksMod.exports;
+  if (name === './program-status') return require('./_load-ts.cjs').lib('program-status');
   return require(name);
 }, m);
 const R = m.exports;
