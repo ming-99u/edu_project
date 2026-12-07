@@ -476,7 +476,10 @@ export async function listDetailRelated(args: {
       limit
     ),
   ]);
-  return { same, related };
+  // 같은 자료가 두 목록에 다 오르면 화면에 같은 카드가 두 번 보인다(2026-12-07: 36건뿐이라 후보가 모자라
+  // '부산에서 받을 수 있는 다른 지원'과 '이런 자료도 있어요'가 겹쳤다). 먼저 나온 쪽(같은 지역)을 남긴다.
+  const seen = new Set(same.map((rec) => rec.id));
+  return { same, related: related.filter((rec) => !seen.has(rec.id)) };
 }
 
 // ── 비슷한 자료 추천 (네 사이트 공통 점수식) ─────────────────────
@@ -857,7 +860,17 @@ export async function findPostBySlug(slug: string): Promise<BlogPostRow | null> 
 
 /** llms.txt 용 — 공개 지원사업 요약 목록 (최근 수집 순) */
 export async function listProgramsForLlms(limit = 300): Promise<
-  { name: string; slug: string; category: string | null; region: string | null; district: string | null; summary: string | null }[]
+  {
+    name: string;
+    slug: string;
+    category: string | null;
+    region: string | null;
+    district: string | null;
+    summary: string | null;
+    /** llms.txt 줄에 마감을 병기한다(2026-12-07) */
+    deadline: string | null;
+    apply_end: string | null;
+  }[]
 > {
   const { data, error } = await publicDb()
     .from("edu_programs")
@@ -871,7 +884,16 @@ export async function listProgramsForLlms(limit = 300): Promise<
   type LlmsRow = { name: string; slug: string; category: string | null; region: string | null; district: string | null; summary: string | null; deadline: string | null; apply_end: string | null };
   return ((data ?? []) as LlmsRow[])
     .filter((r) => !isPastEnd(r.apply_end, r.deadline))
-    .map(({ name, slug, category, region, district, summary }) => ({ name, slug, category, region, district, summary }));
+    .map(({ name, slug, category, region, district, summary, deadline, apply_end }) => ({
+      name,
+      slug,
+      category,
+      region,
+      district,
+      summary,
+      deadline,
+      apply_end,
+    }));
 }
 
 /**

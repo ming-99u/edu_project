@@ -40,6 +40,8 @@ export function GuideQuick({
     { k: guideDoc ? "기준·금액" : "얼마", v: quick.amount, w: guideDoc ? "w-16" : "w-12" },
     { k: guideDoc ? "적용 기간" : "언제", v: quick.when, w: guideDoc ? "w-16" : "w-12" },
     { k: guideDoc ? "안내 기관" : "어디서", v: quick.where, w: guideDoc ? "w-16" : "w-12" },
+    // 면접·전형 일정은 자격이 아니다 — 채용 공고에서 따로 보여 준다(2026-12-07)
+    { k: "전형 일정", v: quick.schedule, w: guideDoc ? "w-16" : "w-12" },
   ].filter((r) => r.v);
   return (
     <section aria-label="한눈에 보기"><Card elevation="low" padding={6}>

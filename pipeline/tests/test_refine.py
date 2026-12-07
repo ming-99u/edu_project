@@ -199,3 +199,53 @@ class AttachmentCleanupTest(unittest.TestCase):
     def test_guide_version_bumped_for_requeue(self):
         self.assertEqual(self.guide["version"], refine.GUIDE_VERSION)
         self.assertGreaterEqual(refine.GUIDE_VERSION, 2)
+
+
+JOB_TEXT = """2027년 부산한솔학교 운전원(공무원결원대체) 채용 공고
+| 구분 | 운전원 (공무원 결원대체) | 4명 | 2027. 1. 1.~2027. 12. 31. (1년, 기간제) | 방학중비근무 | 서류 심사 | 실기 심사 | 면접 심사 |
+1. 채용인원: 4명
+2. 계약기간: 2027. 1. 1. ~ 2027. 12. 31.(1년, 기간제)
+3. 접수기간: 2026. 12. 4.(금) ~ 2026. 12. 10.(목) 10:00
+- 대상: 1차 서류심사 합격자
+- 일시: 2026. 12. 11.(금) 개별 연락해서 면접 시간 조정
+- 준비 사항: 10분 정도 분량의 수업 시연 준비
+"""
+
+
+class JobPostingTest(unittest.TestCase):
+    """채용 공고(pen_job·gne_job) — 표 덤프·면접 일정이 자격 칸으로 새지 않게 (2026-12-07)."""
+
+    def setUp(self):
+        self.guide = refine.build_guide(
+            {
+                "name": "2027년 부산한솔학교 운전원(공무원결원대체) 채용",
+                "provider": "부산광역시교육청",
+                "attachment_text": JOB_TEXT,
+            }
+        )
+
+    def test_when_is_the_period_not_the_table_row(self):
+        when = self.guide["quick"]["when"]
+        self.assertIn("접수기간", when)
+        self.assertIn("2026. 12. 10.", when)
+        self.assertNotIn("|", when)
+        self.assertNotIn("방학중비근무", when)
+
+    def test_interview_schedule_is_not_eligibility(self):
+        quick = self.guide["quick"]
+        self.assertNotIn("who", quick)
+        self.assertNotIn("checklist", self.guide)
+        self.assertIn("면접", quick.get("schedule", ""))
+
+    def test_period_label_is_never_dumped_whole(self):
+        period = refine._period(JOB_TEXT)
+        self.assertLessEqual(len(period), 80)
+        self.assertNotIn("|", period)
+
+    def test_summary_lead_keeps_first_sentence(self):
+        from edu_data import normalize
+
+        lead = normalize.tidy_lead("2027학년도 동래초등학교 시간강사 채용 계획을 다음과 같이 공고합니다. 1. 접수 기간: 2026. 12. 4.")
+        self.assertEqual(lead, "2027학년도 동래초등학교 시간강사 채용 계획을 다음과 같이 공고합니다.")
+        numbered = normalize.tidy_lead("2027년 부산한솔학교 운전원 채용 공고 1. 채용인원: 4명 2. 계약기간: 2027. 1. 1.")
+        self.assertEqual(numbered, "2027년 부산한솔학교 운전원 채용 공고")

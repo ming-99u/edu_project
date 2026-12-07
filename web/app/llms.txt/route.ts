@@ -1,6 +1,7 @@
 import { fetchProgramStats, listProgramsForLlms } from "@/lib/db";
 import { CATEGORY_PAGES, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SIDO_LIST, plainText } from "@/lib/site";
 import { isThinListing } from "@/lib/ad-policy";
+import { deadlineEnd, daysUntil } from "@/lib/deadline";
 import { normalizeSido } from "@/lib/regions";
 import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { CALCULATOR_SEO } from "@/lib/calc-seo";
@@ -93,7 +94,10 @@ export async function GET() {
       const where = p.region && p.region !== "전국" ? p.region : "전국 공통";
       const desc = plainText(p.summary) || `${p.category ?? ""} 자료`;
       const name = p.name.replace(/\[/g, "(").replace(/\]/g, ")");
-      return `- [${name}](${SITE_URL}/post/${encodeURIComponent(p.slug)}): ${where} · ${desc}`;
+      // 마감을 줄에 병기한다 — 에이전트가 본문을 읽지 않고도 "언제까지"를 알 수 있게 (2026-12-07)
+      const end = deadlineEnd(p.apply_end, p.deadline);
+      const dday = end ? ` · ${end} 마감${daysUntil(end) < 0 ? "(지남)" : ""}` : " · 상시·기간 확인";
+      return `- [${name}](${SITE_URL}/post/${encodeURIComponent(p.slug)}): ${where}${dday} · ${desc}`;
     }),
     "",
     `사이트맵: ${SITE_URL}/sitemap.xml`,

@@ -257,7 +257,9 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
         가로로 밀어 보는 띠로 바꾸고, 오른쪽 끝에 옅은 페이드로 "더 있다"를 알린다 (2026-12-04) */}
     <div className="quick-categories-wrap">
       <section className="quick-categories" aria-label="교직원 혜택 분야">
-        {CATEGORY_PAGES.map((c, i) => { const n = stats ? (stats.byCategory[c.category] ?? 0) : null; return <Link key={c.slug} href={`/category/${c.slug}`} className={n === 0 ? "is-empty" : undefined} aria-label={n !== null ? `${c.label} ${n}건` : c.label}>
+        {/* 0건 분야는 숨긴다 — 눌러도 빈 화면이라 방문자가 헛걸음한다(2026-12-07).
+            통계를 아직 못 읽었으면(stats 없음) 예전처럼 분야를 모두 보여 준다. */}
+        {CATEGORY_PAGES.filter((c) => !stats || (stats.byCategory[c.category] ?? 0) > 0).map((c, i) => { const n = stats ? (stats.byCategory[c.category] ?? 0) : null; return <Link key={c.slug} href={`/category/${c.slug}`} className={n === 0 ? "is-empty" : undefined} aria-label={n !== null ? `${c.label} ${n}건` : c.label}>
           <span className={`category-tile tile-${i}`}><CategoryIcon name={c.category} className="h-6 w-6" /></span><span>{c.label}{n !== null && <small className="category-count">{n}</small>}</span>
         </Link>; })}
       </section>

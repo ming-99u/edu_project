@@ -6,14 +6,27 @@
  */
 import { plainText } from "./site";
 
-/** programs.source → 화면에 쓰는 출처 이름 */
+/** programs.source → 화면에 쓰는 출처 이름
+ *
+ * 2026-12-07: 표에 없는 코드(pen_job·gne_job 등)가 화면에 **내부 키 그대로** 나갔다 —
+ * "출처: pen_job", "pen_job 자료 기준입니다", "pen_job 공식 사이트가 열리고".
+ * 수집 소스(pipeline/src/edu_data/sources/__init__.py)의 코드를 전부 여기서 기관 이름으로 바꾼다.
+ * tests/source-label.test.cjs 가 수집 소스 목록과 이 표를 대조하니, 소스를 더하면 여기도 같이 고친다.
+ */
 export const SOURCE_LABEL: Record<string, string> = {
   cbe_welfare: "충청북도교육청 노사정책과",
   cbe_labor: "충청북도교육청 노사정책과 자료실",
   gew_welfare: "경기도교육청교직원복지센터",
   pen_welfare: "부산광역시교육청 재정과",
   pen_hr: "부산광역시교육청 인사e-커뮤니티",
+  ice_labor: "인천광역시교육청 노사협력과 자료실",
   goegn_help: "구리남양주교육지원청 교육공무직원도움방",
+  gne_biz: "경상남도교육청 노사협력과 자료실",
+  sen_welfare: "서울특별시교육청 노사협력담당관",
+  jje_hr: "제주특별자치도교육청 총무과 자료실",
+  jbe_budget: "전북특별자치도교육청 재무과 부서자료실",
+  pen_job: "부산광역시교육청 학교인력채용",
+  gne_job: "경상남도교육청 교육공무직원 채용시험",
   goe_press: "경기도교육청 보도자료",
   moe: "교육부",
 };

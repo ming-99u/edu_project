@@ -24,6 +24,19 @@ export function kstToday(now: Date = new Date()): string {
 }
 
 /**
+ * UTC 시각(ISO 8601) → 한국 날짜(YYYY-MM-DD).
+ *
+ * 2026-12-07: DB 의 collected_at 은 UTC 로 쌓이는데 화면에서 앞 10자만 잘라 썼다. 06:40 KST(21:40 UTC 전날)
+ * 수집분이 "정보 확인일 2026-12-06" 으로 하루 밀렸다. 날짜만 적힌 값·못 읽는 값은 앞 10자를 그대로 둔다.
+ */
+export function kstDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : null;
+  return new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+}
+
+/**
  * 신청이 끝난 자료인가 — 종료일(apply_end)이 있으면 그 값, 없으면 마감 문구의 마지막 날짜로 본다.
  * 날짜를 못 읽는 상시·기간 미상은 "끝나지 않았다"로 본다(화면에서 빼지 않는다).
  *

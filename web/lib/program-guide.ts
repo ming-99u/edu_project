@@ -21,8 +21,8 @@ export interface ProgramGuide {
   summaryMode?: "source";
   /** 지침 본문에 적힌 명시적 마감일 — "청구 마감 2026. 12. 15." 같은 줄 (lib/doc-type.ts periodValue) */
   deadline?: GuideDeadline;
-  /** 상단 4문장 — 누가 · 얼마 · 언제 · 어디서 */
-  quick?: { who?: string; amount?: string; when?: string; where?: string };
+  /** 상단 4문장 — 누가 · 얼마 · 언제 · 어디서. schedule 은 채용 공고의 면접·전형 일정(2026-12-07) */
+  quick?: { who?: string; amount?: string; when?: string; where?: string; schedule?: string };
   /**
    * 첨부(공고문·지침)에서 읽은 보조 원문 발췌 — 파일명·목차·쪽번호를 걷어낸 1,200~1,500자.
    * 본문이 첨부 덤프였던 옛 글에서만 `<details>` 로 접어 보여 준다(기본 닫힘).
@@ -119,7 +119,6 @@ const FORM_NAME_NOISE = /[\s.,·、…\-_~'"“”‘’()[\]{}<>|/\\]+/g;
 export function displayFormName(name: string): string {
   const raw = (name || "").trim();
   if (!raw) return "";
-  const EXT = /(\.(?:hwp|hwpx|hml|pdf|docx?|xlsx?|pptx?|zip|alz))\s*[\])>]?\s*$/i;
   // 앞머리 기호(★☆●○■□▶▷◆◇※·- 등)는 파일명의 표식이지 내용이 아니다
   let value = raw.replace(/^[\s★☆●○◎■□▶▷◆◇◈▪▫※·•\-–—_]+/, "");
   // 파일명 전체를 감싼 괄호([ … ])만 뗀다 — `[붙임1] 신청서.hwp` 의 대괄호는 이름의 일부다
@@ -170,7 +169,14 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const g = raw as Record<string, unknown>;
   const q = (g.quick && typeof g.quick === "object" ? g.quick : {}) as Record<string, unknown>;
-  const quick = { who: str(q.who, 200), amount: str(q.amount, 200), when: str(q.when, 200), where: str(q.where, 200) };
+  const quick = {
+    who: str(q.who, 200),
+    amount: str(q.amount, 200),
+    when: str(q.when, 200),
+    where: str(q.where, 200),
+    // 채용 공고의 면접·전형 일정 — 자격(누가)과 섞이지 않게 따로 받는다(파이프라인 quick.schedule)
+    schedule: str(q.schedule, 240),
+  };
   const docType: DocKind | undefined =
     g.doc_type === "notice" || g.doc_type === "material" || g.doc_type === "form" ? g.doc_type : undefined;
   // 공고형은 "누가·얼마·언제·어디서" 중 3개 이상일 때만 카드로 그린다. 자료형·서식형은 한 칸이라도 있으면 보여 준다 —

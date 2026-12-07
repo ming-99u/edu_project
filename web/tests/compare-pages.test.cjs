@@ -16,10 +16,11 @@ const m = { exports: {} };
 new Function('exports', 'require', 'module', code)(m.exports, require, m);
 const P = m.exports;
 
-assert.equal(P.COMPARE_PAGES.length, 3, '비교 페이지 3편');
+assert.ok(P.COMPARE_PAGES.length >= 3, '비교 페이지 3편 이상');
 const slugs = P.COMPARE_PAGES.map((page) => page.slug);
-assert.equal(new Set(slugs).size, 3, 'slug 는 서로 달라야 한다');
-for (const expected of ['welfare-score', 'regular-vs-fixed-term', 'leave-vs-sick-leave']) {
+assert.equal(new Set(slugs).size, slugs.length, 'slug 는 서로 달라야 한다');
+// 2026-12-07: A vs B 비교 주제를 한 편 더 (공무원 vs 교육공무직원)
+for (const expected of ['welfare-score', 'regular-vs-fixed-term', 'leave-vs-sick-leave', 'official-vs-office-worker']) {
   assert.ok(slugs.includes(expected), `${expected} 가 있어야 한다`);
 }
 

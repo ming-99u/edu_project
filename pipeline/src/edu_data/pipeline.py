@@ -34,17 +34,23 @@ def today_kst() -> dt.date:
     return dt.datetime.now(KST).date()
 
 
-def is_expired_end(apply_end: str | None, *, today: dt.date | None = None) -> bool:
+def is_expired_end(apply_end: str | None, deadline: str | None = None, *, today: dt.date | None = None) -> bool:
     """신청 마감일이 이미 지났나 — 마감일 당일은 아직 접수 중으로 본다.
 
+    2026-12-07: apply_end 가 비어 있고 마감 문구(deadline)에만 날짜가 있는 글이 마감 뒤에도
+    'published' 로 남았다. 두 값 중 **읽히는 것**을 마감일로 본다(날짜 이중 확인 — 웹 isPastEnd 와 같은 규칙).
     기간 미상(빈 값)이나 날짜가 아닌 글자("상시모집" 등)는 마감으로 보지 않는다.
     """
-    text = str(apply_end or "").strip()
-    if not text:
-        return False
-    try:
-        end_date = dt.date.fromisoformat(text[:10])
-    except ValueError:
+    end_date = None
+    parsed = normalize.ymd(apply_end)
+    if parsed:
+        end_date = dt.date.fromisoformat(parsed)
+    else:
+        # 마감 문구는 "2026-11-02 ~ 2026-11-22" 처럼 범위일 수 있다 — 마지막 날짜가 마감일이다
+        dates = normalize.all_dates(deadline)
+        if dates:
+            end_date = dt.date.fromisoformat(dates[-1])
+    if not end_date:
         return False
     return end_date < (today or today_kst())
 
@@ -62,7 +68,7 @@ def filter_closed(
     alive: list[NormalizedProgram] = []
     closed = 0
     for program in programs:
-        if is_expired_end(program.apply_end, today=day):
+        if is_expired_end(program.apply_end, program.deadline, today=day):
             closed += 1
             continue
         alive.append(program)
@@ -185,7 +191,7 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         row["extra"] = {**dict(row.get("extra") or {}), "title_raw": program.name}
         row["name"] = plain_name
     # 웹(lib/program-status.ts)의 상태 값으로 맞춘다 — 신청 기간이 지난 글은 'expired'
-    if is_expired_end(program.apply_end):
+    if is_expired_end(program.apply_end, program.deadline):
         row["status"] = "expired"
     else:
         row["status"] = "published"
@@ -203,6 +209,11 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         row["content_html"] = structured or paragraphs_html(program.summary or "")
         from_attachment = bool(structured)
     # 요약 — 본문이 "붙임 참고" 한 줄뿐이면 첨부에서 뽑은 요약(guide.attachment_summary)을 쓴다
+    # 먼저 게시판 본문이 번호 항목·날짜 토막이 붙은 덩어리일 수 있으니 첫 문장으로 다듬는다
+    # (예: "…채용 계획을 다음과 같이 공고합니다. 1. 접수 기간: 2026. …" → "…공고합니다.")
+    lead = normalize.tidy_lead(row.get("summary") or "")
+    if lead:
+        row["summary"] = lead
     if guide is not None and len(str(row.get("summary") or "").strip()) < 40:
         attachment_summary = str(guide.get("attachment_summary") or "").strip()
         if attachment_summary:
