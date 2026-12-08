@@ -381,9 +381,14 @@ def cmd_source_refill(args: argparse.Namespace) -> int:
         progress=_progress,
     )
     label = " (dry-run — DB 에 쓰지 않음)" if args.dry_run else ""
-    print(f"원문 다시 채우기{label}: filled={len(report['filled'])} failed={len(report['failed'])} remaining={report['remaining']}")
+    print(
+        f"원문 다시 채우기{label}: filled={len(report['filled'])} failed={len(report['failed'])} "
+        f"remaining={report['remaining']} retry={len(report['retry'])}"
+    )
+    for program_id in report["retry"]:
+        print(f"  · 못 읽은 파일이 있음 {program_id} — 다음 실행이 다시 시도합니다")
     for program_id in report["failed"]:
-        print(f"  · 못 읽음 {program_id} — 다시 시도하지 않습니다(attachment_meta 에 full·ok=false)")
+        print(f"  · 못 읽음 {program_id} — 더는 시도하지 않습니다(attachment_meta 에 full·ok=false)")
     for item in report["errors"]:
         print(f"  ! 실패 {item['id']} — {item['error']}", file=sys.stderr)
     return 0 if not report["errors"] else 1

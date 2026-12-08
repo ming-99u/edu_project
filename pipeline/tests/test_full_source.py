@@ -406,17 +406,71 @@ class RefillTest(unittest.TestCase):
             pipeline.source_refill(db, today=TODAY)
         self.assertEqual([why for _, why in ai_refine.pick(db.program_states(), 0, today=TODAY)], ["changed"])
 
-    def test_unreadable_row_is_marked_once_and_not_retried(self):
+    def test_unreadable_row_is_retried_three_times_before_it_is_given_up(self):
+        """일시적인 내려받기 실패 한 번으로 잘린 발췌가 '전문'으로 굳지 않는다 — 3번째 실패에서야 그만둔다."""
+        self.assertEqual(source.REFILL_TRIES, 3)
         db = RefillDb([db_row("broken")])
         with fake_files({"공고문.pdf": None}) as downloaded:
-            first = pipeline.source_refill(db, today=TODAY)
-            second = pipeline.source_refill(db, today=TODAY)
-        self.assertEqual((first["filled"], first["failed"], first["remaining"]), ([], ["cbe_welfare:broken"], 0))
-        self.assertEqual(second["failed"], [])
-        self.assertEqual(downloaded, ["공고문.pdf"], "다시 받지 않는다")
+            for tries in (1, 2):
+                report = pipeline.source_refill(db, today=TODAY)
+                self.assertEqual((report["filled"], report["failed"], report["retry"], report["remaining"]),
+                                 ([], [], ["cbe_welfare:broken"], 1))
+                meta = db.rows["cbe_welfare:broken"]["attachment_meta"][0]
+                self.assertEqual((meta.get("full"), meta["ok"], meta["tries"]), (None, False, tries))
+                self.assertIn("HTTP 500", meta["warning"])
+                self.assertFalse(source.is_full(db.rows["cbe_welfare:broken"]), "아직 리필 대상이다")
+                self.assertEqual(len(pipeline.refill_targets(db.program_states(), today=TODAY)), 1)
+                self.assertEqual(ai_refine.pick(db.program_states(), 0, today=TODAY), [], "AI 대기열에는 오르지 않는다")
+            third = pipeline.source_refill(db, today=TODAY)
+            fourth = pipeline.source_refill(db, today=TODAY)
+        self.assertEqual((third["filled"], third["failed"], third["retry"], third["remaining"]), ([], ["cbe_welfare:broken"], [], 0))
+        self.assertEqual((fourth["failed"], fourth["retry"]), ([], []))
+        self.assertEqual(len(downloaded), 3, "세 번까지만 받는다")
         row = db.rows["cbe_welfare:broken"]
-        self.assertEqual((row["attachment_meta"][0]["full"], row["attachment_meta"][0]["ok"]), (True, False))
+        meta = row["attachment_meta"][0]
+        self.assertEqual((meta["full"], meta["ok"], meta["tries"]), (True, False, 3))
+        self.assertEqual(pipeline.refill_targets(db.program_states(), today=TODAY), [])
         self.assertEqual((row["attachment_text"], row["attachment_hash"]), ("옛 발췌 2,500자…", "old"), "있던 본문은 지우지 않는다")
+
+    def test_retry_that_succeeds_leaves_the_targets_at_once(self):
+        db = RefillDb([db_row("flaky")])
+        with fake_files({"공고문.pdf": None}):
+            pipeline.source_refill(db, today=TODAY)
+        self.assertEqual(db.rows["cbe_welfare:flaky"]["attachment_meta"][0]["tries"], 1)
+        full = long_text(30_000)
+        with fake_files({"공고문.pdf": full}):
+            report = pipeline.source_refill(db, today=TODAY)
+        self.assertEqual((report["filled"], report["retry"], report["remaining"]), (["cbe_welfare:flaky"], [], 0))
+        row = db.rows["cbe_welfare:flaky"]
+        self.assertEqual(row["attachment_meta"], [{**row["attachment_meta"][0], "full": True, "ok": True}])
+        self.assertNotIn("tries", row["attachment_meta"][0])
+        self.assertEqual(row["attachment_text"], "[공고문.pdf]\n" + full.rstrip())
+        self.assertEqual(pipeline.refill_targets(db.program_states(), today=TODAY), [])
+
+    def test_row_with_one_unread_file_keeps_what_it_read_and_stays_a_target(self):
+        row = db_row("mixed")
+        row["attachments"].append({"name": "별표.pdf", "url": "https://cutis.cbe.go.kr/upload/extra"})
+        db = RefillDb([row])
+        full = long_text(30_000)
+        with fake_files({"공고문.pdf": full, "별표.pdf": None}):
+            report = pipeline.source_refill(db, today=TODAY)
+        self.assertEqual((report["filled"], report["retry"]), ([], ["cbe_welfare:mixed"]))
+        saved = db.rows["cbe_welfare:mixed"]
+        self.assertEqual(saved["attachment_text"], "[공고문.pdf]\n" + full.rstrip())
+        self.assertEqual([(m.get("full"), m["ok"], m.get("tries")) for m in saved["attachment_meta"]], [(True, True, None), (None, False, 1)])
+        self.assertFalse(source.is_full(saved))
+
+    def test_rows_that_failed_before_go_behind_untried_rows(self):
+        tried = [{"name": "공고문.pdf", "ok": False, "warning": "실패", "tries": 1}]
+        db = RefillDb([
+            db_row("tried-pending", status="pending", views=99, attachment_meta=tried),
+            db_row("tried-high", views=90, attachment_meta=tried),
+            db_row("fresh-low", views=1),
+            db_row("fresh-pending", status="pending"),
+        ])
+        targets = pipeline.refill_targets(db.program_states(), today=TODAY)
+        self.assertEqual([state["id"].split(":")[1] for state in targets],
+                         ["fresh-pending", "fresh-low", "tried-pending", "tried-high"])
 
     def test_dry_run_and_time_budget_write_nothing(self):
         db = self._db()
@@ -443,7 +497,7 @@ class RefillTest(unittest.TestCase):
         self.assertEqual((report["filled"], report["remaining"]), ([], 1))
 
     def test_cli_prints_filled_failed_remaining(self):
-        report = {"filled": ["a", "b"], "failed": ["c"], "errors": [], "remaining": 7, "dry_run": False}
+        report = {"filled": ["a", "b"], "failed": ["c"], "retry": ["d"], "errors": [], "remaining": 7, "dry_run": False}
         buffer = io.StringIO()
         with (
             mock.patch("edu_data.cli._require_db", return_value=object()),
@@ -452,7 +506,7 @@ class RefillTest(unittest.TestCase):
         ):
             code = cli.main(["source-refill", "--limit", "3", "--budget", "60"])
         self.assertEqual(code, 0)
-        self.assertIn("filled=2 failed=1 remaining=7", buffer.getvalue())
+        self.assertIn("filled=2 failed=1 remaining=7 retry=1", buffer.getvalue())
         self.assertEqual(refill.call_args.kwargs["limit"], 3)
         self.assertEqual(refill.call_args.kwargs["config"].budget_seconds, 60)
         self.assertFalse(refill.call_args.kwargs["dry_run"])

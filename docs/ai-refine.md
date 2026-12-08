@@ -72,8 +72,10 @@ ai-apply.yml (dispatch · 09:30 안전망)             ◀─ queue.sh push / MC
    전문이 아닌 글(`attachment_meta` 에 `full: true` 가 없는 글 — `source.is_full`) 중 공개·대기 상태이고 마감 전인 글을
    대기(pending) 먼저, 조회수 많은 순으로 골라, 저장된 첨부 주소로 다시 받아 `attachment_text`·`attachment_meta`·`attachment_hash` 를
    갱신한다(게시판을 다시 읽지 않고, 수집과 같은 `enrich.enrich` 가 읽는다). `daily-collect.yml` 이 매일 10건씩 돌린다
-   (`workflow_dispatch` 입력 `refill` 로 건수 조절). 결과: `filled`(채움) · `failed`(다시 받아도 못 읽음 — `full: true, ok: false` 로
-   남겨 다시 시도하지 않는다. 있던 본문은 그대로 둔다) · `remaining`(남은 글). `--dry-run` 은 받아서 읽어 보기만 하고 DB 에 쓰지 않는다.
+   (`workflow_dispatch` 입력 `refill` 로 건수 조절). 결과: `filled`(전문이 됨) · `failed`(끝내 못 읽음) · `remaining`(남은 글) · `retry`(못 읽은 파일이 있어 다시 시도할 글).
+   못 읽은 파일은 meta 에 `ok: false`·`warning`·`tries` 만 남기고 **3번(`source.REFILL_TRIES`)까지 다시 시도**한다 — 일시적인 내려받기
+   실패 한 번으로 잘린 원문이 전문으로 굳지 않게. 3번째에도 못 읽으면 `full: true, ok: false` 로 남겨 그만둔다(있던 본문은 그대로 둔다).
+   한 번 이상 실패한 글은 아직 시도 안 한 글 뒤에 선다. `--dry-run` 은 받아서 읽어 보기만 하고 DB 에 쓰지 않는다.
 2. **AI 다시 쓰기** — 대기열 그 자체가 리필 계획이다. 이미 공개된 글(`changed`·`upgrade`)은 **전문이 채워진 뒤에만** 대기열에 오른다
    (잘린 원문으로 AI 를 돌리지 않는다). 새 글(`new`)은 그대로 오른다. 대기열 `counts.source_pending` 이 전문을 기다리는 공개 글 수다.
 

@@ -13,6 +13,8 @@ import hashlib
 from typing import Any
 
 PART_CHARS = 15_000
+# source-refill 이 못 읽은 파일을 다시 시도하는 횟수 — 이만큼 실패한 뒤에야 "못 읽는 파일"로 굳힌다(full)
+REFILL_TRIES = 3
 
 
 def split(text: str) -> list[str]:
@@ -72,7 +74,8 @@ def info(text: str, meta: list[dict[str, Any]] | None) -> dict[str, Any]:
 def is_full(row: dict[str, Any]) -> bool:
     """전문이 채워진 글인가 — 첨부가 없거나, attachment_meta 의 모든 항목이 full=true.
 
-    옛 한도(8,000자·파일 2개)로 읽은 글과 아직 첨부를 못 읽은 글(meta 없음)은 False — source-refill 이 채운다.
+    옛 한도(8,000자·파일 2개)로 읽은 글, 아직 첨부를 못 읽은 글(meta 없음), 리필이 다시 시도 중인 글(tries)은
+    False — source-refill 이 채운다.
     """
     if not row.get("attachments"):
         return True

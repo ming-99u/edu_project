@@ -590,6 +590,7 @@ def refill_targets(states: Iterable[dict[str, Any]], *, today: dt.date | None = 
     """전문이 아직 안 채워진 글(source.is_full 아님) — 대기(pending) 먼저, 그다음 조회수 많은 순.
 
     공개·대기 상태이고 마감 전인 글만 본다. 마감된 글의 첨부는 다시 받지 않는다.
+    한 번 이상 실패한 글(meta 에 tries)은 아직 시도 안 한 글 뒤로 보낸다 — 실패 글이 매일 예산을 먼저 쓰지 않게.
     """
     found = [
         state
@@ -598,7 +599,14 @@ def refill_targets(states: Iterable[dict[str, Any]], *, today: dt.date | None = 
         and not is_expired_end(state.get("apply_end"), today=today)
         and not source.is_full(state)
     ]
-    found.sort(key=lambda state: (state.get("status") != PENDING_STATUS, -int(state.get("views") or 0), str(state.get("id"))))
+    found.sort(
+        key=lambda state: (
+            any(isinstance(meta, dict) and meta.get("tries") for meta in state.get("attachment_meta") or []),
+            state.get("status") != PENDING_STATUS,
+            -int(state.get("views") or 0),
+            str(state.get("id")),
+        )
+    )
     return found
 
 
@@ -615,7 +623,8 @@ def source_refill(
 
     저장된 첨부 주소(attachments[].url)만 받는다(게시판을 다시 읽지 않는다). 읽기는 수집과 같은 함수
     (enrich.enrich)다. 상태는 DB 의 attachment_meta(full)에 남으므로 다음 실행이 이어서 한다.
-    다시 받아도 못 읽은 글은 meta 에 full=true·ok=false 로 남겨 다시 시도하지 않는다(있던 본문은 그대로 둔다).
+    못 읽은 파일은 meta 의 tries 를 올리며 source.REFILL_TRIES 번까지 다시 시도한다 — 일시적인 내려받기 실패 한 번으로
+    잘린 원문이 "전문"으로 굳지 않게. 그만큼 실패한 뒤에야 full=true·ok=false 로 남겨 그만둔다(있던 본문은 그대로 둔다).
     dry_run 이면 받아서 읽어 보기만 하고 DB 에 쓰지 않는다.
     """
     targets = refill_targets(db.program_states(), today=today)
@@ -623,11 +632,23 @@ def source_refill(
     rows = db.programs_by_ids([str(state["id"]) for state in chosen])
     programs = [row_to_program(row) for row in rows]
     enrich.enrich(programs, config=config, only_missing=False, progress=progress)
-    report: dict[str, Any] = {"filled": [], "failed": [], "errors": [], "dry_run": dry_run}
+    report: dict[str, Any] = {"filled": [], "failed": [], "retry": [], "errors": [], "dry_run": dry_run}
     for row, program in zip(rows, programs):
         data = program.to_dict()
         if not source.is_full(data):
             continue  # 시간 예산에 걸려 못 읽은 글 — 다음 실행이 읽는다
+        # 못 읽은 파일 — DB 에 있던 meta(같은 url, 없으면 같은 name)의 tries 를 이어 받아 올리고, 다 채우기 전에는 full 을 뗀다
+        before = [meta for meta in row.get("attachment_meta") or [] if isinstance(meta, dict)]
+        for meta in data["attachment_meta"]:
+            if meta.get("ok"):
+                continue
+            old = next((m for m in before if m.get("url") and m.get("url") == meta.get("url")), None) or next(
+                (m for m in before if m.get("name") == meta.get("name")), {}
+            )
+            meta["tries"] = int(old.get("tries") or 0) + 1
+            if meta["tries"] < source.REFILL_TRIES:
+                meta.pop("full", None)
+        done = source.is_full(data)
         read = any(meta.get("ok") for meta in data["attachment_meta"])
         fields: dict[str, Any] = {"attachment_meta": data["attachment_meta"]}
         if read:
@@ -639,7 +660,8 @@ def source_refill(
         except Exception as error:  # noqa: BLE001 - 한 건이 실패해도 나머지는 채운다
             report["errors"].append({"id": program_id, "error": f"{type(error).__name__}: {error}"})
             continue
-        report["filled" if read else "failed"].append(program_id)
+        # filled 전문이 됨 · failed 끝내 못 읽음(그만둠) · retry 못 읽은 파일이 있어 다음 실행이 다시 시도
+        report[("filled" if read else "failed") if done else "retry"].append(program_id)
     report["remaining"] = len(targets) - len(report["filled"]) - len(report["failed"])
     return report
 
