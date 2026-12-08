@@ -12,8 +12,13 @@ from typing import Any
 
 from . import normalize
 
-# 첨부 본문에서 뽑은 텍스트의 저장 길이 한도 — 스냅샷·DB 가 커지지 않게
-MAX_ATTACHMENT_CHARS = 8_000
+# 첨부 본문에서 뽑은 텍스트(전문)의 저장 길이 한도 — 자르려는 값이 아니라 폭주 방지 상한이다.
+# 전문은 AI 2차 가공이 조각으로 나눠 끝까지 읽는다(source.py · ai_refine.py).
+MAX_ATTACHMENT_CHARS = 600_000
+
+# 규칙 가공(refine·calc_rules·화면 본문)이 읽는 분량 — 전문을 저장하기 전의 한도(8,000자) 그대로다.
+# 규칙 초안은 예전과 같은 글자를 보고 같은 결과를 낸다.
+RULE_CHARS = 8_000
 
 # 실무 절차(결재선·①②③·⇨ 주변)만 이어 붙인 텍스트의 한도.
 # 8,000자 상한이 결재선·청구 절차를 잘라내서(충북 운영계획은 18,065자) 따로 담는다.
@@ -21,6 +26,12 @@ MAX_ATTACHMENT_CHARS = 8_000
 # 2026-12-06 경기 기간제 맞춤형복지 기준(39,056자)의 `청구 절차`(14,691자 지점)가 잘렸고,
 # 6,000자로 늘리자 `청구 절차`·`신청 및 승인` 묶음까지 살아 실무 체크포인트가 채워졌다.
 MAX_PRACTICE_CHARS = 6_000
+
+
+def rule_text(text: object) -> str:
+    """규칙 가공에 넘기는 첨부 본문 — 전문에서 앞 RULE_CHARS 만(예전 저장 한도와 같은 모양으로 자른다)."""
+    value = str(text or "")
+    return value if len(value) <= RULE_CHARS else value[:RULE_CHARS].rstrip() + "…"
 
 
 @dataclass
@@ -50,7 +61,7 @@ class NormalizedProgram:
     author: str = ""
     hashtags: list[str] = field(default_factory=list)
     attachments: list[dict[str, str]] = field(default_factory=list)
-    # 첨부에서 뽑은 본문 텍스트와 추출 정보(형식·방법·글자수·주의)
+    # 첨부에서 뽑은 본문 텍스트(전문)와 추출 정보(형식·방법·글자수·주의·full)
     attachment_text: str = ""
     # 첨부 전문(최대 40,000자)에서 절차 표시(①~⑳·⇨·라벨) 주변만 잘라 이어 붙인 텍스트 — 실무 체크포인트 재료
     practice_text: str = ""
@@ -75,7 +86,7 @@ class NormalizedProgram:
         return normalize.deep_strip(data)
 
     def attachment_hash(self) -> str:
-        """첨부 본문 해시 — 첨부가 바뀌면 2차 가공을 다시 돌리라는 신호."""
+        """첨부 본문(전문) 해시 — 첨부가 바뀌면(뒤쪽만 바뀐 정정공고도) 2차 가공을 다시 돌리라는 신호."""
         text = (self.attachment_text or "").strip()
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32] if text else ""
 

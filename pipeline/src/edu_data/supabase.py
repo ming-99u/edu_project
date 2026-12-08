@@ -251,8 +251,10 @@ class Supabase:
         (2026-12-05: 목차 요약·사례 함정을 걷어낸 규칙으로 기존 글을 다시 만들기 위해).
         """
         size = max(1, limit)
-        query = urllib.parse.urlencode({"select": "*", "limit": str(size)})
-        rows = self._request("GET", f"edu_refine_queue?{query}")
+        # 어떤 글인지만 먼저 고른다 — 행에는 첨부 전문(attachment_text)이 있어 `select=*` 로 한 번에 읽으면
+        # 응답이 수십 MB 가 된다. 전체 행은 맨 끝에 programs_by_ids 가 몇 건씩 나눠 읽는다.
+        light = "id,refined_by:guide->>refined_by"
+        rows = self._request("GET", f"edu_refine_queue?select={light}&limit={size}")
         out: list[dict[str, Any]] = rows if isinstance(rows, list) else []
         seen = {str(row.get("id")) for row in out if isinstance(row, dict)}
         from .refine import GUIDE_VERSION  # 순환 임포트를 피해 함수 안에서
@@ -260,13 +262,12 @@ class Supabase:
         try:
             extra_query = urllib.parse.urlencode(
                 {
-                    "select": "*",
                     "status": "in.(published,draft)",
                     "guide->>version": f"neq.{GUIDE_VERSION}",
                     "limit": str(size),
                 }
             )
-            extra = self._request("GET", f"edu_programs?{extra_query}")
+            extra = self._request("GET", f"edu_programs?select={light}&{extra_query}")
         except SupabaseError:
             extra = []
         for row in extra if isinstance(extra, list) else []:
@@ -280,12 +281,14 @@ class Supabase:
             if len(out) >= size:
                 break
         # AI 가 쓴 해설은 규칙 가공이 다시 만들지 않는다 — 원문이 바뀐 글은 AI 대기열(ai_refine.queue)이 맡는다
-        out = [row for row in out if (row.get("guide") or {}).get("refined_by") != "ai"]
-        return out[:size]
+        ids = [str(row.get("id")) for row in out if isinstance(row, dict) and row.get("refined_by") != "ai"][:size]
+        by_id = {str(row.get("id")): row for row in self.programs_by_ids(ids)}
+        return [by_id[row_id] for row_id in ids if row_id in by_id]
 
     # ── AI 2차 가공(ai_refine) ────────────────────────────
+    # attachments·attachment_meta — 전문이 채워진 글인지(source.is_full) 보는 데 쓴다. 무거운 attachment_text 는 넣지 않는다.
     STATE_SELECT = (
-        "id,slug,status,views,apply_end,content_hash,attachment_hash,"
+        "id,slug,status,views,apply_end,content_hash,attachment_hash,attachments,attachment_meta,"
         "refined_by:guide->>refined_by,ai_content_hash:guide->>content_hash,ai_attachment_hash:guide->>attachment_hash"
     )
 
@@ -322,17 +325,21 @@ class Supabase:
         return out
 
     def programs_by_ids(self, ids: list[str]) -> list[dict[str, Any]]:
-        """글 전체 행 — AI 가 읽을 원문·초안을 실어 보내고, 반영 직전에 다시 확인하는 데 쓴다."""
+        """글 전체 행 — AI 가 읽을 원문·초안을 실어 보내고, 반영 직전에 다시 확인하는 데 쓴다.
+
+        행마다 첨부 전문(최대 600,000자)이 들어 있어 5건씩 나눠 읽는다 — 응답 하나가 몇 MB 를 넘지 않게.
+        """
         out: list[dict[str, Any]] = []
         clean = [str(value) for value in ids if value]
-        for start in range(0, len(clean), 50):
-            rows = self._request("GET", f"edu_programs?select=*&{self._id_list(clean[start : start + 50])}")
+        for start in range(0, len(clean), 5):
+            rows = self._request("GET", f"edu_programs?select=*&{self._id_list(clean[start : start + 5])}")
             out.extend(row for row in rows or [] if isinstance(row, dict))
         return out
 
     def patch_program(self, program_id: str, fields: dict[str, Any], *, content_hash: str) -> bool:
         """원문 지문이 그대로일 때만 칸을 고친다(조건부 쓰기) — 그사이 원문이 바뀌었으면 아무것도 안 쓴다."""
-        query = urllib.parse.urlencode({"id": f"eq.{program_id}", "content_hash": f"eq.{content_hash}"})
+        # select=id — 고쳐졌는지만 알면 된다(행 전체를 돌려받으면 첨부 전문이 딸려 온다)
+        query = urllib.parse.urlencode({"id": f"eq.{program_id}", "content_hash": f"eq.{content_hash}", "select": "id"})
         result = self._request("PATCH", f"edu_programs?{query}", fields, prefer="return=representation")
         return bool(isinstance(result, list) and result)
 

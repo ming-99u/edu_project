@@ -16,6 +16,8 @@
   python -m edu_data apply-refined --in refined.json --no-expire # 마감 지난 글 내림(status=expired) 생략
   python -m edu_data retire-sources --dry-run                     # 수집 목록에서 빠진 소스 글 내리기 확인(비공개 처리)
   python -m edu_data retire-sources                                # 실제로 내린다(status=retired)
+  python -m edu_data source-refill --limit 10                      # 옛 한도로 잘린 글의 첨부를 다시 받아 전문으로 채운다
+  python -m edu_data ai-export --limit 20 --budget-chars 300000    # AI 가공 대기열(원문 조각 포함) — docs/ai-refine.md
   python -m edu_data indexnow --in refined.json --dry-run        # 새·바뀐 주소만 확인 (INDEXNOW_KEY 필요)
 
   스냅샷에 바로 해설까지 넣기(웹이 읽는 파일):
@@ -42,6 +44,7 @@ from pathlib import Path
 
 from . import ai_refine, attachments, calc_rules, collect_guard, enrich, indexnow, pipeline, quality, refine, reviews
 from . import noise
+from .models import MAX_ATTACHMENT_CHARS
 from .sources import SOURCES, adapter, list_sources, list_url_of
 from .supabase import Supabase, SupabaseError
 
@@ -212,16 +215,12 @@ def cmd_collect(args: argparse.Namespace) -> int:
         if not args.no_refine:
             guide = refine.build_guide(program.to_dict())
             guide["attachment_hash"] = program.attachment_hash()
-        row = pipeline.program_to_row(program, guide=guide)
-        text = row.get("attachment_text") or ""
-        if args.store_chars and len(text) > args.store_chars:
-            row["attachment_text"] = text[: args.store_chars].rstrip() + "…"
-        rows.append(row)
+        # 첨부 본문은 자르지 않고 그대로 저장한다(전문) — AI 가 조각으로 나눠 끝까지 읽는다
+        rows.append(pipeline.program_to_row(program, guide=guide))
 
-    # 계산기 기준값(맞춤형복지 배정 점수) 후보 — 저장되는 첨부 본문은 잘리므로(store-chars)
-    # 전문을 들고 있는 지금 뽑아 둔다. 반영은 `calc-rules --in … --db` 가 한다(같은 규칙·같은 결과).
+    # 계산기 기준값(맞춤형복지 배정 점수) 후보. 반영은 `calc-rules --in … --db` 가 한다(같은 규칙·같은 결과).
     if args.calc_out:
-        candidates = calc_rules.detect_rows(programs_rows_for_calc(programs, rows))
+        candidates = calc_rules.detect_rows(rows)
         _write(Path(args.calc_out), {"version": 1, "count": len(candidates), "items": candidates})
         print(f"계산기 기준값 후보 {len(candidates)}건 → {args.calc_out}", flush=True)
 
@@ -372,9 +371,27 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
     return 0 if counts["errors"] == 0 else 1
 
 
+def cmd_source_refill(args: argparse.Namespace) -> int:
+    """옛 한도로 잘려 저장된 글의 첨부를 다시 받아 전문으로 채운다 — 한 번에 조금씩, 나머지는 다음 실행이."""
+    report = pipeline.source_refill(
+        _require_db(),
+        limit=args.limit,
+        config=enrich.AttachConfig(budget_seconds=args.budget, cache_dir=Path(args.cache_dir) if args.cache_dir else None),
+        dry_run=args.dry_run,
+        progress=_progress,
+    )
+    label = " (dry-run — DB 에 쓰지 않음)" if args.dry_run else ""
+    print(f"원문 다시 채우기{label}: filled={len(report['filled'])} failed={len(report['failed'])} remaining={report['remaining']}")
+    for program_id in report["failed"]:
+        print(f"  · 못 읽음 {program_id} — 다시 시도하지 않습니다(attachment_meta 에 full·ok=false)")
+    for item in report["errors"]:
+        print(f"  ! 실패 {item['id']} — {item['error']}", file=sys.stderr)
+    return 0 if not report["errors"] else 1
+
+
 def cmd_ai_export(args: argparse.Namespace) -> int:
     """피클 쪽 AI 2차 가공 대기열 — MCP refine_next 와 같은 함수(ai_refine.queue)."""
-    payload = ai_refine.queue(_require_db(), limit=args.limit)
+    payload = ai_refine.queue(_require_db(), limit=args.limit, budget_chars=args.budget_chars)
     _write(Path(args.out), payload)
     print(f"AI 가공 대기 {payload['counts']} → {args.out}")
     return 0
@@ -457,17 +474,6 @@ def cmd_retire_sources(args: argparse.Namespace) -> int:
 
 
 # ── 계산기 기준값 ────────────────────────────────────────────
-def programs_rows_for_calc(programs, rows: list[dict]) -> list[dict]:
-    """탐지용 글 목록 — 저장용 행(첨부 2,500자)에 수집 때 들고 있던 첨부 전문을 다시 채운다."""
-    full = {program.id: program.attachment_text for program in programs}
-    out: list[dict] = []
-    for row, program in zip(rows, programs):
-        item = dict(row)
-        item["attachment_text"] = full.get(program.id) or str(row.get("attachment_text") or "")
-        out.append(item)
-    return out
-
-
 def _calc_candidates(path: str) -> list[dict]:
     """탐지 결과 파일(calc_rules.json) 또는 글 목록(programs.json) → 후보."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -722,12 +728,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="수집 이력 파일 (기본: 첨부 캐시 폴더의 .collect-state.json)",
     )
     collect.add_argument("--attachments", type=int, default=0, help="첨부를 읽을 글 수 (0 이면 첨부 생략)")
-    collect.add_argument("--attachment-files", type=int, default=2)
+    collect.add_argument("--attachment-files", type=int, default=enrich.MAX_FILES)
     collect.add_argument("--attachment-bytes", type=int, default=12_000_000)
-    collect.add_argument("--attachment-chars", type=int, default=8_000)
+    collect.add_argument("--attachment-chars", type=int, default=MAX_ATTACHMENT_CHARS)
     collect.add_argument("--budget", type=float, default=240)
     collect.add_argument("--cache-dir", default="")
-    collect.add_argument("--store-chars", type=int, default=1_500)
     collect.add_argument("--calc-out", default="", help="계산기 기준값(맞춤형복지 배정 점수) 후보를 남길 파일")
     collect.add_argument("--timeout", type=float, default=30)
     collect.set_defaults(func=cmd_collect)
@@ -749,9 +754,9 @@ def build_parser() -> argparse.ArgumentParser:
     enrich_cmd.add_argument("--out", default="")
     enrich_cmd.add_argument("--limit", type=int, default=0)
     enrich_cmd.add_argument("--force", action="store_true")
-    enrich_cmd.add_argument("--attachment-files", type=int, default=2)
+    enrich_cmd.add_argument("--attachment-files", type=int, default=enrich.MAX_FILES)
     enrich_cmd.add_argument("--attachment-bytes", type=int, default=12_000_000)
-    enrich_cmd.add_argument("--attachment-chars", type=int, default=8_000)
+    enrich_cmd.add_argument("--attachment-chars", type=int, default=MAX_ATTACHMENT_CHARS)
     enrich_cmd.add_argument("--budget", type=float, default=240)
     enrich_cmd.add_argument("--cache-dir", default="")
     enrich_cmd.set_defaults(func=cmd_enrich)
@@ -790,7 +795,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     ai_export = sub.add_parser("ai-export", help="AI 2차 가공 대기열 내보내기 (피클용 — MCP refine_next 와 같다)")
     ai_export.add_argument("--out", default="pending_refine.json")
-    ai_export.add_argument("--limit", type=int, default=20)
+    ai_export.add_argument("--limit", type=int, default=20, help="건수 상한")
+    ai_export.add_argument(
+        "--budget-chars",
+        type=int,
+        default=ai_refine.BUDGET_CHARS,
+        help="한 묶음에 싣는 원문 글자 수 예산 — 넘게 되면 거기서 멈춘다(최소 1건)",
+    )
     ai_export.set_defaults(func=cmd_ai_export)
 
     ai_apply = sub.add_parser("ai-apply", help="AI 가 쓴 결과 반영·공개 (피클용 — MCP refine_save 와 같다)")
@@ -801,13 +812,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("mcp", help="MCP 서버(stdio) — Claude 가 AI 2차 가공을 할 때").set_defaults(func=cmd_mcp)
 
+    refill_cmd = sub.add_parser("source-refill", help="옛 한도로 잘린 글의 첨부를 다시 받아 전문으로 채운다(나눠 돈다)")
+    refill_cmd.add_argument("--limit", type=int, default=10, help="한 번에 다시 받을 글 수")
+    refill_cmd.add_argument("--budget", type=float, default=240, help="시간 예산(초) — 넘으면 남은 글은 다음 실행이")
+    refill_cmd.add_argument("--cache-dir", default="")
+    refill_cmd.add_argument("--dry-run", action="store_true", help="받아서 읽어 보기만 하고 DB 에 쓰지 않는다")
+    refill_cmd.set_defaults(func=cmd_source_refill)
+
     refresh_cmd = sub.add_parser("refresh", help="이미 공개된 글을 게시판에서 다시 읽어 해설·첨부를 새로 만든다")
     refresh_cmd.add_argument("--ids", required=True, help="source:source_id (쉼표로 여러 개) 예: pen_hr:1180537,jje_hr:1437000")
     refresh_cmd.add_argument("--pages", type=int, default=5, help="게시판 몇 쪽까지 뒤질지")
     refresh_cmd.add_argument("--out", default="data/refresh.json")
-    refresh_cmd.add_argument("--attachment-files", type=int, default=2)
+    refresh_cmd.add_argument("--attachment-files", type=int, default=enrich.MAX_FILES)
     refresh_cmd.add_argument("--attachment-bytes", type=int, default=12_000_000)
-    refresh_cmd.add_argument("--attachment-chars", type=int, default=8_000)
+    refresh_cmd.add_argument("--attachment-chars", type=int, default=MAX_ATTACHMENT_CHARS)
     refresh_cmd.add_argument("--budget", type=float, default=240)
     refresh_cmd.add_argument("--cache-dir", default="")
     refresh_cmd.add_argument("--timeout", type=float, default=30)
@@ -864,7 +882,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command in ("apply-refined", "retire-sources", "reviews-apply", "calc-rules", "reviews-audit", "reviews-hide"):
+    if args.command in (
+        "apply-refined", "retire-sources", "reviews-apply", "calc-rules", "reviews-audit", "reviews-hide", "source-refill",
+    ):
         try:
             return args.func(args)
         except SupabaseError as error:

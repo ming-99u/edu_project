@@ -54,7 +54,6 @@ jobs:
           python -m edu_data refresh \
             --ids "${{ github.event.inputs.ids }}" \
             --pages "${{ github.event.inputs.pages || '6' }}" \
-            --attachment-files 2 \
             --cache-dir tmp/attachments \
             --out data/refresh.json
 

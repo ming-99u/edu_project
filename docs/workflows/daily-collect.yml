@@ -3,6 +3,7 @@ name: 매일 수집 (교육청 게시판 → Supabase)
 
 # 매일 06:40 KST (21:40 UTC 전날) — 게시판은 하루 한두 번 새 글이 올라온다.
 # 남길 글 20건을 먼저 정하고 그 글들에서 첨부를 읽은 뒤, 규칙 가공·검증을 통과한 글만 DB에 올린다.
+# 첨부 본문은 자르지 않고(전문) 저장한다. 옛 한도로 잘려 저장된 글은 source-refill 이 매일 조금씩 다시 채운다.
 # 새 글은 비공개(pending)로 들어가고, AI 2차 가공(피클·Claude)이 쓴 해설이 검사를 통과해야 공개된다 — docs/ai-refine.md
 on:
   schedule:
@@ -15,6 +16,12 @@ on:
       attachments:
         description: "첨부를 읽을 글 수 (0 이면 생략)"
         default: "20"
+      refill:
+        description: "원문 전문을 다시 채울 글 수 (source-refill, 0 이면 생략)"
+        default: "10"
+      budget_chars:
+        description: "AI 가공 대기열 한 묶음의 원문 글자 수 예산 (비우면 변수 AI_BUDGET_CHARS 또는 300000)"
+        default: ""
 
 concurrency:
   group: edu-daily-collect
@@ -59,8 +66,6 @@ jobs:
             --pages 1 \
             --limit "${{ github.event.inputs.limit || '20' }}" \
             --attachments "${{ github.event.inputs.attachments || '20' }}" \
-            --attachment-files 2 \
-            --store-chars 2500 \
             --cache-dir tmp/attachments \
             --calc-out data/calc_rules.json \
             --out data/programs.json
@@ -102,6 +107,25 @@ jobs:
           # 수집 결과 자체도 DB 에 올린다 (가공 대기열에 안 걸린 새 글 포함)
           python -m edu_data apply-refined --in data/programs.json
 
+      # 원문 전문 다시 채우기 — 옛 한도(8,000자·파일 2개)로 잘려 저장된 글의 첨부를 다시 받아 전문으로 채운다.
+      # 한 번에 정해진 건수·시간만 쓰고 멈춘다. 어디까지 했는지는 DB(attachment_meta 의 full)에 남아 다음 날 이어서 한다.
+      # 채워진 글은 아래 AI 대기열에 changed·upgrade 로 오른다. 실패해도 수집 결과에는 영향이 없다.
+      - name: 원문 전문 다시 채우기 (source-refill)
+        if: ${{ (github.event.inputs.refill || '10') != '0' }}
+        env:
+          PYTHONPATH: src
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::SUPABASE_SERVICE_ROLE_KEY 가 없어 원문 다시 채우기를 건너뜁니다."
+            exit 0
+          fi
+          python -m edu_data source-refill \
+            --limit "${{ github.event.inputs.refill || '10' }}" \
+            --cache-dir tmp/attachments \
+            || echo "::warning::source-refill 이 끝까지 돌지 못했습니다 — 다음 실행이 이어서 합니다."
+
       # AI 2차 가공 대기열 — 새 글은 여기까지 비공개(pending)다. 피클(tools/queue/queue.sh)이나
       # Claude(MCP refine_next)가 해설을 쓰면 ai-apply.yml / refine_save 가 검사해 공개한다 (docs/ai-refine.md)
       - name: AI 2차 가공 대기열 내보내기 (pipeline/queue 브랜치)
@@ -116,7 +140,10 @@ jobs:
             echo "::notice::SUPABASE_SERVICE_ROLE_KEY 가 없어 AI 가공 대기열을 건너뜁니다."
             exit 0
           fi
-          python -m edu_data ai-export --limit 20 --out "$RUNNER_TEMP/pending_refine.json"
+          # 한 묶음은 원문 글자 수 예산만큼만 담는다 — 나머지는 ai-apply.yml 이 반영 뒤 다음 묶음으로 내보낸다
+          python -m edu_data ai-export --limit 20 \
+            --budget-chars "${{ github.event.inputs.budget_chars || vars.AI_BUDGET_CHARS || '300000' }}" \
+            --out "$RUNNER_TEMP/pending_refine.json"
           ../tools/queue/queue.sh put pending_refine.json "$RUNNER_TEMP/pending_refine.json" "chore(queue): AI 가공 대기열 갱신"
 
       # 교직원 후기·신청 팁 — 공개 블로그 글을 읽고 1인칭으로 다시 써서 공고·게시판에 붙인다.

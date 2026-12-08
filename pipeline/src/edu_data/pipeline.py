@@ -18,8 +18,8 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from . import normalize, plain, quality, refine
-from .models import NormalizedProgram
+from . import enrich, normalize, plain, quality, refine, source
+from .models import NormalizedProgram, rule_text
 from .supabase import Supabase
 
 QUEUE_VERSION = 1
@@ -202,10 +202,12 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     # 화면이 읽을 수 없는 덩어리가 됐다(2026-12-05 점검: 공개 29건 중 7건).
     body_text = str(program.extra.get("body_text") or "")
     from_attachment = False
+    # 화면 본문·공개 검사는 규칙 가공과 같은 분량(앞 8,000자)만 본다 — 전문을 저장해도 화면은 그대로다
+    rule_body = rule_text(program.attachment_text)
     if len(body_text.strip()) >= 200:
         row["content_html"] = paragraphs_html(body_text)
     else:
-        structured = body_html(program.attachment_text)
+        structured = body_html(rule_body)
         row["content_html"] = structured or paragraphs_html(program.summary or "")
         from_attachment = bool(structured)
     # 요약 — 본문이 "붙임 참고" 한 줄뿐이면 첨부에서 뽑은 요약(guide.attachment_summary)을 쓴다
@@ -234,7 +236,7 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         # 본문까지 한 번 더 본다 — 첨부에서 만든 본문이 덤프 모양이면 공개하지 않는다(2026-12-05)
         row["guide"] = quality.annotate(
             guide,
-            attachment_chars=len(program.attachment_text),
+            attachment_chars=len(rule_body),
             content_html=row["content_html"] if from_attachment else None,
         )
     return row
@@ -581,6 +583,65 @@ def expire_programs(db: Supabase, *, today: dt.date | None = None, dry_run: bool
     돌려주는 값: 내린(내릴) 건수.
     """
     return db.expire_programs(str(today or today_kst()), dry_run=dry_run)
+
+
+# ── 원문 전문 다시 채우기(source-refill) ───────────────────
+def refill_targets(states: Iterable[dict[str, Any]], *, today: dt.date | None = None) -> list[dict[str, Any]]:
+    """전문이 아직 안 채워진 글(source.is_full 아님) — 대기(pending) 먼저, 그다음 조회수 많은 순.
+
+    공개·대기 상태이고 마감 전인 글만 본다. 마감된 글의 첨부는 다시 받지 않는다.
+    """
+    found = [
+        state
+        for state in states
+        if str(state.get("status") or "") in (PENDING_STATUS, "published", "draft")
+        and not is_expired_end(state.get("apply_end"), today=today)
+        and not source.is_full(state)
+    ]
+    found.sort(key=lambda state: (state.get("status") != PENDING_STATUS, -int(state.get("views") or 0), str(state.get("id"))))
+    return found
+
+
+def source_refill(
+    db: Supabase,
+    *,
+    limit: int = 10,
+    config: enrich.AttachConfig | None = None,
+    dry_run: bool = False,
+    today: dt.date | None = None,
+    progress: Callable[..., None] | None = None,
+) -> dict[str, Any]:
+    """옛 한도로 잘려 저장된 글의 첨부를 다시 받아 전문으로 채운다 — 한 번에 limit 건·시간 예산만큼만.
+
+    저장된 첨부 주소(attachments[].url)만 받는다(게시판을 다시 읽지 않는다). 읽기는 수집과 같은 함수
+    (enrich.enrich)다. 상태는 DB 의 attachment_meta(full)에 남으므로 다음 실행이 이어서 한다.
+    다시 받아도 못 읽은 글은 meta 에 full=true·ok=false 로 남겨 다시 시도하지 않는다(있던 본문은 그대로 둔다).
+    dry_run 이면 받아서 읽어 보기만 하고 DB 에 쓰지 않는다.
+    """
+    targets = refill_targets(db.program_states(), today=today)
+    chosen = targets[:limit] if limit else targets
+    rows = db.programs_by_ids([str(state["id"]) for state in chosen])
+    programs = [row_to_program(row) for row in rows]
+    enrich.enrich(programs, config=config, only_missing=False, progress=progress)
+    report: dict[str, Any] = {"filled": [], "failed": [], "errors": [], "dry_run": dry_run}
+    for row, program in zip(rows, programs):
+        data = program.to_dict()
+        if not source.is_full(data):
+            continue  # 시간 예산에 걸려 못 읽은 글 — 다음 실행이 읽는다
+        read = any(meta.get("ok") for meta in data["attachment_meta"])
+        fields: dict[str, Any] = {"attachment_meta": data["attachment_meta"]}
+        if read:
+            fields.update(attachment_text=data["attachment_text"], attachment_hash=data["attachment_hash"])
+        program_id = str(row.get("id") or "")
+        try:
+            if not dry_run and not db.patch_program(program_id, fields, content_hash=str(row.get("content_hash") or "")):
+                continue  # 그사이 원문이 바뀐 글 — 다음 수집·리필이 맡는다
+        except Exception as error:  # noqa: BLE001 - 한 건이 실패해도 나머지는 채운다
+            report["errors"].append({"id": program_id, "error": f"{type(error).__name__}: {error}"})
+            continue
+        report["filled" if read else "failed"].append(program_id)
+    report["remaining"] = len(targets) - len(report["filled"]) - len(report["failed"])
+    return report
 
 
 def apply_refined(

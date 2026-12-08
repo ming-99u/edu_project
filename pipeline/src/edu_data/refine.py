@@ -25,6 +25,7 @@ from typing import Any
 
 from . import quality
 from . import plain as plaintext
+from .models import rule_text
 
 # 2 — 2026-12-05: 첨부 앞 3줄(목차)을 요약으로 쓰던 것을 걷어내고 표시용 발췌(attachment_excerpt)를 넣었다.
 # 3 — 2026-12-06: 실무 체크포인트 추출을 고쳤다(절차 제목 아래 불릿 묶음 · 변경사항 표/목차 줄/두 칸 ⇨ 배제 ·
@@ -590,8 +591,11 @@ def build_guide(
     generated_at: dt.datetime | None = None,
     rules: "RefineRules | None" = None,
 ) -> dict[str, Any]:
-    """글 하나(dict) → 2차 가공 결과(guide). 순수 함수 — 네트워크·키 없이 돈다."""
-    text = (program.get("attachment_text") or "").strip()
+    """글 하나(dict) → 2차 가공 결과(guide). 순수 함수 — 네트워크·키 없이 돈다.
+
+    첨부 본문은 앞 RULE_CHARS(8,000자)만 본다 — 전문을 저장하기 전과 같은 초안을 낸다. 전문은 AI 가 읽는다.
+    """
+    text = rule_text(program.get("attachment_text")).strip()
     body = "\n".join(filter(None, [str(program.get("summary") or ""), text]))
     rules = rules or RefineRules()
     name = _clean(program.get("name"))
@@ -1300,7 +1304,7 @@ def build_practice(program: dict[str, Any], *, seed: dict[str, Any] | None = Non
 
     text = _clean(program.get("practice_text") or "") or ""
     raw_text = (program.get("practice_text") or "").strip()
-    body = raw_text or (program.get("attachment_text") or "").strip()
+    body = raw_text or rule_text(program.get("attachment_text")).strip()
     if not body:
         return None
     del text
