@@ -27,6 +27,10 @@ from .pipeline import AI, PENDING_STATUS, SKIPPED_STATUS
 QUEUE_SCHEMA = "edu-data/refine-queue@2"
 READY_SCHEMA = "edu-data/refined-ready@1"
 VISIBLE = ("published", "draft")
+# AI 가공 대기열에 올릴 최소 첨부 본문 길이.
+#   goegn_help:1413770·1413768(2026-12-08) 은 첨부에서 글자를 하나도 읽지 못한 글이라
+#   AI 가 쓸 재료가 없다. 그대로 올리면 하루 두 칸이 빈 채로 날아가고, 쓴 글도 공개 검사를 못 넘는다.
+MIN_QUEUE_ATTACHMENT_CHARS = 50
 
 BUDGET_CHARS = 300_000  # 한 묶음에 싣는 원문 글자 수 예산
 INLINE_CHARS = 20_000  # MCP 응답 하나에 바로 싣는 원문 글자 수 — 나머지 조각은 source_part 로 받는다
@@ -141,11 +145,15 @@ def queue(
     우선순위대로 담다가 원문 글자 합이 budget_chars 를 넘게 되면 멈춘다(최소 1건은 담는다). limit 은 건수 상한.
     inline_chars 를 주면(MCP) 응답 앞에서부터 그 글자 수까지만 조각 본문·확인표를 싣고 나머지는 {"n": k} 만 —
     source_part 로 받는다. 확인표는 본문과 함께만 나간다.
+
+    첨부 본문이 50자 미만인 글은 올리지 않는다 — 원문이 없는 글은 AI 가 쓸 것이 없다(2026-12-08).
+    대신 그 뒤 순번의 글을 당겨 채운다. 걸러 낸 수는 counts.short 에 남긴다.
     """
     states = db.program_states()
     found = pick(states, 0, today=today)
     items: list[dict[str, Any]] = []
     used = 0
+    short: list[str] = []
     for state, why in found:
         if limit and len(items) >= limit:
             break
@@ -153,7 +161,11 @@ def queue(
         rows = db.programs_by_ids([str(state["id"])])
         if not rows:
             continue
-        chars = len(str(rows[0].get("attachment_text") or ""))
+        text = str(rows[0].get("attachment_text") or "")
+        chars = len(text)
+        if len(text.strip()) < MIN_QUEUE_ATTACHMENT_CHARS:
+            short.append(str(state["id"]))
+            continue
         if items and used + chars > budget_chars:
             break
         used += chars
@@ -176,7 +188,7 @@ def queue(
     return {
         "schema": QUEUE_SCHEMA,
         "generated_at": _now().isoformat(timespec="seconds"),
-        "counts": {"exported": len(items), **counts},
+        "counts": {"exported": len(items), **counts, "short": len(short)},
         "rules": {"version": str(current.get("version") or ""), "text": str(current.get("body") or "")},
         "spec": SPEC,
         "items": items,

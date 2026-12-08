@@ -125,6 +125,32 @@ class QueueTest(unittest.TestCase):
         self.assertIn("content_hash", payload["spec"])
         self.assertNotIn("quality", payload["items"][0]["draft"])
 
+    def test_empty_attachment_is_not_queued(self):
+        """첨부를 못 읽은 글은 AI 가 쓸 재료가 없다 — 대기열 두 칸을 비우지 않는다 (2026-12-08).
+
+        goegn_help:1413770·1413768 은 attachment_text 가 0자여서 AI 가 쓴 글도 공개 검사를 못 넘었다.
+        """
+        db = FakeDb([
+            {**_row("s:empty"), "attachment_text": ""},
+            {**_row("s:tiny"), "attachment_text": "짧은 안내"},
+            _row("s:real"),
+        ])
+        payload = ai_refine.queue(db, limit=5, today=TODAY)
+        self.assertEqual([item["id"] for item in payload["items"]], ["s:real"])
+        self.assertEqual(payload["counts"]["short"], 2)
+        self.assertEqual(payload["counts"]["exported"], 1)
+
+    def test_short_attachment_skips_do_not_use_up_limit(self):
+        """빈 첨부 글이 앞 순서를 차지해도 그 뒤 글로 limit 을 채운다."""
+        db = FakeDb([
+            {**_row("s:a-empty"), "attachment_text": ""},
+            {**_row("s:b-empty"), "attachment_text": "\x00"},
+            _row("s:c-real"),
+            _row("s:d-real"),
+        ])
+        payload = ai_refine.queue(db, limit=2, today=TODAY)
+        self.assertEqual([item["id"] for item in payload["items"]], ["s:c-real", "s:d-real"])
+
 
 class ApplyTest(unittest.TestCase):
     def test_new_row_is_published_only_after_ai_guide_passes(self):
