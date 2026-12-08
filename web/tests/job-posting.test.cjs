@@ -64,6 +64,10 @@ assert.equal(noArea.jobLocation.address.addressCountry, 'KR');
 // ── '얼마' 칸 금액 가드 ────────────────────────────────────
 const G = lib('program-guide');
 assert.equal(G.saneAmountText('지원금액 월 30만원'), '지원금액 월 30만원');
+// 만·억이 붙은 금액도 정상 — 실제 라이브 값(jbe-budget·cbe-labor)
+assert.equal(G.saneAmountText('최고 5천만원, 이자율 연 0.5% · 26억 5천만원(예정)'), '최고 5천만원, 이자율 연 0.5% · 26억 5천만원(예정)');
+assert.equal(G.saneAmountText('시급 12,177원'), '시급 12,177원');
+assert.equal(G.saneAmountText('1억 5천만원'), '1억 5천만원');
 assert.equal(G.saneAmountText('급식비 월 만원15 월 만원16 원 인상10,000'), '', '표 칸이 뒤집힌 값');
 assert.equal(G.saneAmountText('없음'), '');
 assert.equal(G.displayAmountText('급식비 월 만원15 원 인상10,000'), '원문 확인');

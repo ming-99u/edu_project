@@ -171,7 +171,8 @@ const list = (v: unknown, max: number, each: number): string[] | undefined => {
  * 파이프라인(refine.sane_amount)이 같은 규칙으로 amount 칸을 비우지만, 그 전에 저장된 값도
  * 화면에서 걸러야 한다 — 숫자·단위가 뒤집힌 문구는 읽는 사람을 헷갈리게 한다.
  */
-const AMOUNT_TOKEN = /\d[\d,]*(?:\.\d+)?\s*(?:만\s*원|천\s*원|억\s*원|원|점|개월|시간)/;
+const AMOUNT_TOKEN =
+  /\d[\d,]*(?:\.\d+)?\s*(?:(?:억|조|천만|백만|만|천|백)\s*)*원|\d[\d,]*(?:\.\d+)?\s*(?:점|개월|시간|%)/;
 const AMOUNT_BROKEN = /(?:만\s*원|천\s*원|억\s*원|원|점)\s*\d/;
 
 /** 쓸 수 있는 금액 문구만 — 깨졌거나 숫자가 없으면 "" */

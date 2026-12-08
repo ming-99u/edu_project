@@ -95,7 +95,17 @@ class AmountGuardTest(unittest.TestCase):
         self.assertEqual(refine.display_amount("급식비 월 만원15 월 만원16 원 인상10,000"), "원문 확인")
 
     def test_normal_values_pass(self):
-        for value in ("복지점수 1점 = 1천원", "지원금액 월 30만원", "월 15만원 ~ 16만원", "1,000점"):
+        for value in (
+            "복지점수 1점 = 1천원",
+            "지원금액 월 30만원",
+            "월 15만원 ~ 16만원",
+            "1,000점",
+            # 실제 라이브 값 — 만/억이 붙은 금액도 정상이다 (2026-12-08 jbe-budget·cbe-labor)
+            "최고 5천만원, 이자율 연 0.5% · 2026년 지원 규모 53명 26억 5천만원(예정)",
+            "2026년 생활임금 시급 12,177원",
+            "1억 5천만원",
+            "월 20시간",
+        ):
             self.assertEqual(refine.sane_amount(value), value)
             self.assertEqual(refine.display_amount(value), value)
 
