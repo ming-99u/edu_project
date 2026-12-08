@@ -296,6 +296,37 @@ def _first_line(text: str, labels: tuple[str, ...], *, max_chars: int = 120) -> 
     return values[0] if values else ""
 
 
+# ── '얼마' 칸의 깨진 값 가드 ─────────────────────────────────
+# 표 행을 칸 순서대로 옮겨 쓰면 숫자와 단위가 뒤집힌 조각이 된다.
+#   2026-12-08 실제 카드: "급식비 월 만원15 월 만원16 원 인상10,000"
+#     (원문 표: 급식비 | 월 15만원 | 월 16만원 | 인상 10,000원)
+# 숫자·단위 모양이 아니면 '얼마' 칸에 쓰지 않고 "원문 확인"으로 대신하고, 목록 카드 금액 칸은 비운다.
+_AMOUNT_TOKEN = re.compile(r"\d[\d,]*(?:\.\d+)?\s*(?:만\s*원|천\s*원|억\s*원|원|점|개월|시간)")
+# 단위 뒤에 숫자가 바로 붙은 모양(`만원15`, `원 인상10,000`) — 표 칸이 뒤집힌 표식
+_AMOUNT_BROKEN = re.compile(r"(?:만\s*원|천\s*원|억\s*원|원|점)\s*\d")
+AMOUNT_FALLBACK = "원문 확인"
+
+
+def sane_amount(value: object) -> str:
+    """'얼마' 칸에 쓸 수 있는 금액 문구인지 — 깨진 표 조각이면 빈 문자열."""
+    text = _clean(value)
+    if not text or len(text) > 120:
+        return ""
+    if _AMOUNT_BROKEN.search(text):
+        return ""
+    if not _AMOUNT_TOKEN.search(text):
+        return ""
+    return text
+
+
+def display_amount(value: object) -> str:
+    """화면에 쓸 '얼마' 값 — 깨졌으면 "원문 확인", 아예 없으면 빈 문자열(그 줄을 그리지 않는다)."""
+    text = _clean(value)
+    if not text:
+        return ""
+    return sane_amount(text) or AMOUNT_FALLBACK
+
+
 def _figure(text: str) -> str:
     """금액·점수처럼 숫자가 있는 첫 문장 — '얼마' 칸.
 
@@ -619,7 +650,8 @@ def build_guide(
     if targets:
         quick["who"] = plaintext.plainify(targets[0])[:100]
     if figure:
-        quick["amount"] = plaintext.plainify(figure)
+        # 표 칸이 뒤집혀 숫자·단위가 깨진 값은 그대로 올리지 않는다 (2026-12-08)
+        quick["amount"] = display_amount(plaintext.plainify(figure))
     if period:
         quick["when"] = plaintext.plainify(period)
     if org:
@@ -694,9 +726,11 @@ def build_guide(
 
 def columns_from_guide(guide: dict[str, Any]) -> dict[str, Any]:
     """guide → programs 의 개별 컬럼(2차 가공 반영용)."""
+    quick_amount = (guide.get("quick") or {}).get("amount", "")
     return {
         "attachment_summary": guide.get("attachment_summary", ""),
-        "amount": (guide.get("quick") or {}).get("amount", ""),
+        # 목록 카드에 큰 글씨로 나가는 값 — 깨진 금액은 비운다("원문 확인"은 상세의 '얼마' 칸에서만)
+        "amount": sane_amount(quick_amount),
         "target": (guide.get("quick") or {}).get("who", ""),
         "documents": list(guide.get("documents") or []),
         "pitfalls": list(guide.get("mistakes") or []),

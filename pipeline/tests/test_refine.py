@@ -84,6 +84,40 @@ class BuildGuideTest(unittest.TestCase):
         self.assertEqual(columns["guide"]["version"], refine.GUIDE_VERSION)
 
 
+class AmountGuardTest(unittest.TestCase):
+    """'얼마' 칸의 깨진 값 가드 (2026-12-08).
+
+    실제 카드: "급식비 월 만원15 월 만원16 원 인상10,000" — 표 칸 순서가 뒤집혀 숫자와 단위가 붙었다.
+    """
+
+    def test_broken_table_value_is_replaced(self):
+        self.assertEqual(refine.sane_amount("급식비 월 만원15 월 만원16 원 인상10,000"), "")
+        self.assertEqual(refine.display_amount("급식비 월 만원15 월 만원16 원 인상10,000"), "원문 확인")
+
+    def test_normal_values_pass(self):
+        for value in ("복지점수 1점 = 1천원", "지원금액 월 30만원", "월 15만원 ~ 16만원", "1,000점"):
+            self.assertEqual(refine.sane_amount(value), value)
+            self.assertEqual(refine.display_amount(value), value)
+
+    def test_empty_stays_empty(self):
+        self.assertEqual(refine.display_amount(""), "")
+        self.assertEqual(refine.sane_amount(""), "")
+
+    def test_columns_drop_broken_amount(self):
+        # 목록 카드에 큰 글씨로 나가는 값 — 깨졌으면 비운다
+        columns = refine.columns_from_guide({"quick": {"amount": "급식비 월 만원15 원 인상10,000"}})
+        self.assertEqual(columns["amount"], "")
+
+    def test_build_guide_replaces_broken_amount(self):
+        text = "\n".join([
+            "2026년 급식비 지원 안내",
+            "급식비 월 만원15 월 만원16 원 인상10,000",
+            "지원 대상: 교육공무직원",
+        ])
+        guide = refine.build_guide({"name": "2026년 급식비 지원 안내", "attachment_text": text})
+        self.assertEqual((guide.get("quick") or {}).get("amount"), "원문 확인")
+
+
 class PitfallsTest(unittest.TestCase):
     """'자주 막히는 함정' 칸 — 법령 조문·정의·목차·질문은 올리지 않고, 기한·이월·환수·증빙만 남긴다."""
 

@@ -164,6 +164,30 @@ const list = (v: unknown, max: number, each: number): string[] | undefined => {
   return out.length ? out : undefined;
 };
 
+/**
+ * '얼마' 값으로 쓸 수 있는 금액 문구 — 표 칸이 뒤집힌 조각은 빈 문자열.
+ *
+ * 2026-12-08 실제 카드: "급식비 월 만원15 월 만원16 원 인상10,000" (원문 표: 월 15만원 → 월 16만원, 인상 10,000원).
+ * 파이프라인(refine.sane_amount)이 같은 규칙으로 amount 칸을 비우지만, 그 전에 저장된 값도
+ * 화면에서 걸러야 한다 — 숫자·단위가 뒤집힌 문구는 읽는 사람을 헷갈리게 한다.
+ */
+const AMOUNT_TOKEN = /\d[\d,]*(?:\.\d+)?\s*(?:만\s*원|천\s*원|억\s*원|원|점|개월|시간)/;
+const AMOUNT_BROKEN = /(?:만\s*원|천\s*원|억\s*원|원|점)\s*\d/;
+
+/** 쓸 수 있는 금액 문구만 — 깨졌거나 숫자가 없으면 "" */
+export function saneAmountText(value: string | null | undefined): string {
+  const text = str(value, 200);
+  if (!text || AMOUNT_BROKEN.test(text) || !AMOUNT_TOKEN.test(text)) return "";
+  return text;
+}
+
+/** 상세의 '얼마' 칸 — 깨진 값이면 "원문 확인", 아예 없으면 ""(그 줄을 그리지 않는다) */
+export function displayAmountText(value: string | null | undefined): string {
+  const text = str(value, 200);
+  if (!text) return "";
+  return saneAmountText(text) || "원문 확인";
+}
+
 /** DB jsonb → 화면용. 쓸 만한 내용이 하나도 없으면 null */
 export function parseGuide(raw: unknown): ProgramGuide | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -171,7 +195,7 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   const q = (g.quick && typeof g.quick === "object" ? g.quick : {}) as Record<string, unknown>;
   const quick = {
     who: str(q.who, 200),
-    amount: str(q.amount, 200),
+    amount: displayAmountText(q.amount as string | undefined),
     when: str(q.when, 200),
     where: str(q.where, 200),
     // 채용 공고의 면접·전형 일정 — 자격(누가)과 섞이지 않게 따로 받는다(파이프라인 quick.schedule)

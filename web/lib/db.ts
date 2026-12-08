@@ -14,6 +14,7 @@ import { audienceByKey, CATEGORIES } from "./constants";
 import { normalizeSido, sidoAliases } from "./regions";
 import { daysUntil, deadlineEnd, isPastEnd, kstToday, openEndFilter } from "./deadline";
 import { rankRecommendations, RECOMMEND_MIN, type RecommendSeed } from "./recommend";
+import { saneAmountText } from "./program-guide";
 
 // 어떤 상태를 보여 주는지는 lib/program-status.ts 가 정한다. 마감 정리가 내린 글(status='expired')은
 // VISIBLE_STATUS 에 없으므로 목록·검색·추천·비교·사이트맵에서 자동으로 빠진다.
@@ -158,7 +159,7 @@ export function toProgramRecord(row: ProgramRow): ProgramRecord {
       사업명: row.name ?? "",
       카테고리: row.category ?? "",
       지원대상: row.target ?? "",
-      지원금액: row.amount ?? "",
+      지원금액: saneAmountText(row.amount ?? ""),
       요약: row.summary ?? undefined,
       신청방법: row.apply_method ?? undefined,
       마감일: row.deadline ?? undefined,

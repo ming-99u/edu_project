@@ -19,7 +19,8 @@ import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
 import { SITE_NAME, SITE_URL, categoryPageByCategory, metaDescription, plainText } from "@/lib/site";
 import { agencyLabel, contactText, sourceLabel } from "@/lib/program-contact";
 import { programDescription, programTitle } from "@/lib/seo";
-import { parseGuide, type ProgramGuide } from "@/lib/program-guide";
+import { parseGuide, displayAmountText, type ProgramGuide } from "@/lib/program-guide";
+import { jobPostingJsonLd } from "@/lib/job-posting";
 import ProgramGuideSections, { GuideQuick } from "@/components/ProgramGuideSections";
 import PracticeCheckpoint from "@/components/PracticeCheckpoint";
 import TrackedLink from "@/components/TrackedLink";
@@ -181,7 +182,7 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
         슬러그: program.slug ?? slug,
         카테고리: program.category ?? "",
         요약: program.summary ?? undefined,
-        지원금액: program.amount ?? undefined,
+        지원금액: displayAmountText(program.amount),
         지원대상: program.target ?? undefined,
         신청방법: program.apply_method ?? undefined,
         마감일: program.deadline ?? undefined,
@@ -314,6 +315,21 @@ function jsonLd(post: PostData, source: string) {
       mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
     });
   }
+
+  // 기간제·공무직 채용 공고 — 채용 검색·AI 답변이 "무엇을 언제까지" 뽑을 수 있게 (2026-12-08).
+  // 마감이 지난 글·자료형 지침·기간을 못 읽은 글은 넣지 않는다(lib/job-posting.ts)
+  const job = jobPostingJsonLd({
+    title: post.제목,
+    docType: post.해설?.docType,
+    region: post.시도,
+    district: post.시군구,
+    organization: post.담당 || post.출처,
+    description: postDescription(post),
+    validThrough: deadlineEnd(post.신청마감일, post.마감일),
+    datePosted: post.발행일,
+    url: pageUrl,
+  });
+  if (job) graph.push(job);
   return { "@context": "https://schema.org", "@graph": graph };
 }
 
