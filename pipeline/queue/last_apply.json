@@ -1,10 +1,10 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-07T22:24:40+00:00",
+  "applied_at": "2026-12-08T22:12:57+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 18,
-    "published": 0,
+    "applied": 7,
+    "published": 5,
     "stale": 0,
     "missing": 0,
     "rejected": 0,
@@ -12,29 +12,30 @@
     "errors": 0
   },
   "applied": [
-    "pen_job:1185707",
-    "pen_job:1185768",
-    "pen_job:1185696",
-    "pen_job:1185709",
-    "pen_job:1185720",
-    "gne_biz:20260619113202287",
-    "gne_biz:20260918152421501",
-    "jje_hr:1460897",
-    "pen_job:1185603",
-    "goegn_help:1378713",
-    "goegn_help:1397085",
-    "goegn_help:1384884",
-    "cbe_labor:1581361",
-    "goegn_help:1413769",
-    "jje_hr:1437000",
-    "pen_hr:1180537",
-    "jje_hr:1465147",
-    "jje_hr:1465148"
+    "pen_job:1185851",
+    "pen_job:1185876",
+    "pen_job:1185865",
+    "pen_job:1185880",
+    "pen_job:1185852",
+    "pen_hr:1180538",
+    "pen_hr:1180539"
   ],
-  "published": [],
+  "published": [
+    "pen_job:1185851",
+    "pen_job:1185876",
+    "pen_job:1185865",
+    "pen_job:1185880",
+    "pen_job:1185852"
+  ],
   "stale": [],
   "missing": [],
   "rejected": [],
   "skipped": [],
-  "errors": []
+  "errors": [],
+  "indexnow": {
+    "submitted": 5,
+    "status": 200,
+    "ok": true,
+    "error": ""
+  }
 }
