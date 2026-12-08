@@ -509,35 +509,10 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 </p>
               )}
 
-              {/* 원문으로 가는 길을 첫 화면에서 — 예전에는 '공고 원문 보기'가 3,200px 아래에만 있어
-                  원문·첨부를 찾아 한참 내려가야 했다. 아래 본문 끝의 같은 버튼은 그대로 둔다 (2026-12-04) */}
-              {primaryHref && (
-                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <TrackedLink
-                    event="official_click"
-                    params={{ slug: post.슬러그, place: "header" }}
-                    href={primaryHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    button="primary"
-                  >
-                    {cta.label}
-                  </TrackedLink>
-                  {post.신청URL && post.공식URL && (
-                    <TrackedLink
-                      event="official_click"
-                      params={{ slug: post.슬러그, place: "header-source" }}
-                      href={post.공식URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-9 items-center text-[13px] text-[var(--text-subtle)] underline underline-offset-2 hover:text-[var(--text)]"
-                    >
-                      공고 원문 보기 ↗
-                    </TrackedLink>
-                  )}
-                </div>
-              )}
-
+              {/* 원문·신청으로 나가는 외부 버튼은 첫 화면에 두지 않는다 — 본문·해설·서류·관련 공고를
+                  다 읽은 글 맨 끝(id="apply-cta")에만 둔다. 2026-12-04에는 원문이 3,200px 아래에만
+                  있어서 첫 화면에도 같은 버튼을 두었는데(place: header), 첫 화면에서 바로 외부로 빠져
+                  나간다는 지적을 받아 2026-12-08 걷었다. 상단에는 내부 이동(신청 방법 보기 ↓)만 둔다. */}
               {/* 공유 + 휴대폰 신청·찜 (넓은 화면은 오른쪽 카드가 맡는다) */}
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <ShareButtons title={post.제목} text={post.요약 ? plainText(post.요약) : undefined} url={`${SITE_URL}/post/${encodeURIComponent(post.슬러그)}`} slug={post.슬러그} />
@@ -591,12 +566,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               <Banner
                 status="info"
                 title="교육청 원문 그대로 보여 드려요"
-                description="쉬운 말 정리와 해설은 준비 중이에요."
-                endContent={post.공식URL ? (
-                  <a href={post.공식URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-[var(--accent-dark)]">
-                    원문 보기 ↗
-                  </a>
-                ) : undefined}
+                description="쉬운 말 정리와 해설은 준비 중이에요. 원문 주소는 이 글 맨 끝에서 확인할 수 있어요."
               />
             )}
 
@@ -732,6 +702,32 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               title={post.제목}
             />
 
+            {/* 같은 지역·같은 분야 카드 — 브라우저가 /api/post/related 로 받아 그린다 (DetailRelated.tsx).
+                서버 HTML 에서 빼서 ISR 재생성 CPU 를 낮췄다. 검색에 실리는 본문이 아니라 탐색용 목록이다. */}
+            <DetailPrograms
+              slug={post.슬러그}
+              category={post.카테고리}
+              region={post.시도}
+              district={post.시군구}
+              regionLabel={region}
+              regionHref={regionHref}
+              categoryHref={catPage ? `/category/${catPage.slug}` : post.카테고리 ? `/?cat=${encodeURIComponent(post.카테고리)}&all=1` : null}
+              categoryLabel={post.카테고리 ? categoryLabel(post.카테고리) : undefined}
+              programId={post.id}
+              title={post.제목}
+              color={color}
+            />
+            {/* 신뢰 박스 — 출처(교육청 게시판)·확인일·민간 서비스 고지·오류 신고 (2026-12-04) */}
+            <TrustBox
+              source={post.출처}
+              agency={post.담당}
+              contact={post.문의}
+              checkedAt={post.확인일}
+              officialUrl={post.공식URL}
+            />
+
+            {/* 원문·신청으로 나가는 유일한 외부 버튼 — 본문·해설·서류·후기·관련 공고를 모두 읽은 글 맨 끝.
+                실제 신청은 원문에서 해야 하므로 버튼은 지우지 않고 자리만 내렸다 (2026-12-08). */}
             {primaryHref && (
               <Card id="apply-cta" elevation="low" padding={6} className="text-center" style={{ borderTop: `3px solid ${color}` }}>
                 <p className="text-sm text-[var(--text-muted)] mb-3">{cta.lead}</p>
@@ -756,30 +752,6 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 )}
               </Card>
             )}
-
-            {/* 같은 지역·같은 분야 카드 — 브라우저가 /api/post/related 로 받아 그린다 (DetailRelated.tsx).
-                서버 HTML 에서 빼서 ISR 재생성 CPU 를 낮췄다. 검색에 실리는 본문이 아니라 탐색용 목록이다. */}
-            <DetailPrograms
-              slug={post.슬러그}
-              category={post.카테고리}
-              region={post.시도}
-              district={post.시군구}
-              regionLabel={region}
-              regionHref={regionHref}
-              categoryHref={catPage ? `/category/${catPage.slug}` : post.카테고리 ? `/?cat=${encodeURIComponent(post.카테고리)}&all=1` : null}
-              categoryLabel={post.카테고리 ? categoryLabel(post.카테고리) : undefined}
-              programId={post.id}
-              title={post.제목}
-              color={color}
-            />
-            {/* 신뢰 박스 — 출처(교육청 게시판)·확인일·민간 서비스 고지·오류 신고 (2026-12-04) */}
-            <TrustBox
-              source={post.출처}
-              agency={post.담당}
-              contact={post.문의}
-              checkedAt={post.확인일}
-              officialUrl={post.공식URL}
-            />
 
             {/* 휴대폰 하단 고정 신청 바는 2026-11-30에 걷었다 — 화면 아래를 계속 덮고 있어
                 본문보다 외부 이동을 재촉하는 것처럼 보였다는 지적. 신청·원문 링크는 본문의
