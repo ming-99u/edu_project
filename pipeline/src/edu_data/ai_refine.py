@@ -22,6 +22,10 @@ from .pipeline import AI, PENDING_STATUS, SKIPPED_STATUS
 QUEUE_SCHEMA = "edu-data/refine-queue@1"
 READY_SCHEMA = "edu-data/refined-ready@1"
 VISIBLE = ("published", "draft")
+# AI 가공 대기열에 올릴 최소 첨부 본문 길이.
+#   goegn_help:1413770·1413768(2026-12-08) 은 첨부에서 글자를 하나도 읽지 못한 글이라
+#   AI 가 쓸 재료가 없다. 그대로 올리면 하루 두 칸이 빈 채로 날아가고, 쓴 글도 공개 검사를 못 넘는다.
+MIN_QUEUE_ATTACHMENT_CHARS = 50
 
 # AI 가 쓰는 칸. 그 밖의 칸(서식 링크 forms·출처 sources·글 유형 doc_type …)은 초안 값을 그대로 둔다.
 AI_KEYS = ("headline", "quick", "checklist", "documents", "mistakes", "faq", "attachment_summary", "practice")
@@ -107,16 +111,33 @@ def queue_item(row: dict[str, Any], why: str) -> dict[str, Any]:
 
 
 def queue(db: Any, *, limit: int = 20, today: dt.date | None = None) -> dict[str, Any]:
-    """AI 가 가공할 글 묶음. 규칙(edu_refine_rules 현재 행)은 부를 때마다 새로 읽는다."""
+    """AI 가 가공할 글 묶음. 규칙(edu_refine_rules 현재 행)은 부를 때마다 새로 읽는다.
+
+    첨부 본문이 50자 미만인 글은 올리지 않는다 — 원문이 없는 글은 AI 가 쓸 것이 없다(2026-12-08).
+    대신 그 뒤 순번의 글을 당겨 채운다. 걸러 낸 수는 counts.short 에 남긴다.
+    """
     found = pick(db.program_states(), 0, today=today)
-    chosen = found[:limit] if limit else found
-    rows = {str(row.get("id")): row for row in db.programs_by_ids([str(state["id"]) for state, _ in chosen])}
+    # 빈 첨부 글을 빼도 limit 을 채울 수 있게 앞에서 넉넉히 가져온다
+    window = found[: limit * 3 + 10] if limit else found
+    rows = {str(row.get("id")): row for row in db.programs_by_ids([str(state["id"]) for state, _ in window])}
+    chosen: list[tuple[dict[str, Any], str]] = []
+    short: list[str] = []
+    for state, why in window:
+        row = rows.get(str(state["id"]))
+        if row is not None:
+            chars = len(str(row.get("attachment_text") or "").strip())
+            if chars < MIN_QUEUE_ATTACHMENT_CHARS:
+                short.append(str(state["id"]))
+                continue
+        if limit and len(chosen) >= limit:
+            break
+        chosen.append((state, why))
     current = db.refine_rules() or {}
     counts = {key: sum(1 for _, why in found if why == key) for key in _ORDER}
     return {
         "schema": QUEUE_SCHEMA,
         "generated_at": _now().isoformat(timespec="seconds"),
-        "counts": {"exported": len(chosen), **counts},
+        "counts": {"exported": len(chosen), **counts, "short": len(short)},
         "rules": {"version": str(current.get("version") or ""), "text": str(current.get("body") or "")},
         "spec": SPEC,
         "items": [queue_item(rows[str(state["id"])], why) for state, why in chosen if str(state["id"]) in rows],
