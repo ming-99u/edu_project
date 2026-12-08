@@ -1,0 +1,81 @@
+// lib/job-posting.ts — 채용 글 구조화 데이터 (node tests/job-posting.test.cjs)
+//
+// 2026-12-08 점검
+//  1) 기간제·공무직 채용 공고에 JobPosting 이 없어 채용 검색에 잡히지 않았다
+//  2) 마감 지난 글·자료형 지침(기간제 맞춤형복지 운영계획 등)은 채용 공고가 아니다
+//  3) 원문에서 읽은 모집 기간이 없으면 validThrough 를 만들지 않는다
+const assert = require('node:assert/strict');
+const { lib } = require('./_load-ts.cjs');
+
+const J = lib('job-posting');
+const TODAY = '2026-12-08';
+
+const base = {
+  title: '2026학년도 기간제 교원 채용 공고',
+  region: '경남',
+  district: '창원시',
+  organization: '경상남도교육청',
+  description: '중학교 기술 교과 기간제 교원을 모집해요.',
+  validThrough: '2026-12-20',
+  datePosted: '2026-12-01T00:00:00+09:00',
+  url: 'https://edu.mmooaa.com/post/gne-job-1',
+};
+
+// ── 채용 글 판별 ─────────────────────────────────────────────
+assert.equal(J.isJobPosting('2026학년도 기간제 교원 채용 공고'), true);
+assert.equal(J.isJobPosting('2027학년도 교육공무직원 공개채용 공고'), true);
+assert.equal(J.isJobPosting('2026년 교육공무직원 맞춤형복지제도 운영계획'), false, '운영계획은 채용 공고가 아니다');
+assert.equal(J.isJobPosting('기간제교원 인사관리 지침'), false, '지침은 채용 공고가 아니다');
+assert.equal(J.isJobPosting('2026년 나눔 장학금 모집 공고'), false, '직종 낱말이 없으면 채용 글이 아니다');
+assert.equal(J.isJobPosting('기간제 교원 채용 공고', 'material'), false, '가공 결과가 자료형이면 제외');
+assert.equal(J.isJobPosting(''), false);
+
+// ── 마크업 ──────────────────────────────────────────────────
+const ld = J.jobPostingJsonLd(base, TODAY);
+assert.equal(ld['@type'], 'JobPosting');
+assert.equal(ld.title, base.title);
+assert.equal(ld.validThrough, '2026-12-20', '모집 마감일이 그대로 들어간다');
+assert.equal(ld.datePosted, '2026-12-01', '날짜만 남긴다');
+assert.equal(ld.hiringOrganization.name, '경상남도교육청');
+assert.equal(ld.jobLocation.address.addressRegion, '경남');
+assert.equal(ld.jobLocation.address.addressLocality, '창원시');
+assert.equal(ld.jobLocation.address.addressCountry, 'KR');
+assert.match(String(ld['@id']), /#job$/, '본문 노드와 id 가 겹치지 않는다');
+
+// 마감 지난 글 — 구글 채용 가이드 위반이라 넣지 않는다
+assert.equal(J.jobPostingJsonLd({ ...base, validThrough: '2026-12-01' }, TODAY), null);
+assert.equal(J.jobPostingJsonLd({ ...base, validThrough: '2026-12-08' }, TODAY)['@type'], 'JobPosting', '오늘 마감은 남긴다');
+
+// 기간을 못 읽은 글 — validThrough 를 지어내지 않는다
+assert.equal(J.jobPostingJsonLd({ ...base, validThrough: null }, TODAY), null);
+assert.equal(J.jobPostingJsonLd({ ...base, validThrough: '기간 확인' }, TODAY), null);
+
+// 게시일을 모르면 JobPosting 필수값이 비므로 마크업하지 않는다
+assert.equal(J.jobPostingJsonLd({ ...base, datePosted: null }, TODAY), null);
+
+// 채용 글이 아닌 글
+assert.equal(J.jobPostingJsonLd({ ...base, title: '2026년 공무원 맞춤형복지제도 운영계획' }, TODAY), null);
+
+// 지역을 모르면 국가만 — 없는 지역 이름을 만들지 않는다
+const noArea = J.jobPostingJsonLd({ ...base, region: null, district: null }, TODAY);
+assert.equal(noArea.jobLocation.address.addressRegion, undefined);
+assert.equal(noArea.jobLocation.address.addressCountry, 'KR');
+
+// ── '얼마' 칸 금액 가드 ────────────────────────────────────
+const G = lib('program-guide');
+assert.equal(G.saneAmountText('지원금액 월 30만원'), '지원금액 월 30만원');
+// 만·억이 붙은 금액도 정상 — 실제 라이브 값(jbe-budget·cbe-labor)
+assert.equal(G.saneAmountText('최고 5천만원, 이자율 연 0.5% · 26억 5천만원(예정)'), '최고 5천만원, 이자율 연 0.5% · 26억 5천만원(예정)');
+assert.equal(G.saneAmountText('시급 12,177원'), '시급 12,177원');
+assert.equal(G.saneAmountText('1억 5천만원'), '1억 5천만원');
+assert.equal(G.saneAmountText('급식비 월 만원15 월 만원16 원 인상10,000'), '', '표 칸이 뒤집힌 값');
+assert.equal(G.saneAmountText('없음'), '');
+assert.equal(G.displayAmountText('급식비 월 만원15 원 인상10,000'), '원문 확인');
+assert.equal(G.displayAmountText(''), '', '값이 아예 없으면 줄을 그리지 않는다');
+assert.equal(
+  G.parseGuide({ doc_type: 'notice', quick: { who: '교원', amount: '월 만원15 원 인상10,000', when: '12월 20일까지' } }).quick.amount,
+  '원문 확인',
+  '이미 저장된 깨진 값도 화면에서 걸러진다',
+);
+
+console.log('job-posting: ok');
