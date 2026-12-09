@@ -88,3 +88,44 @@ class NoticePeriodTest(unittest.TestCase):
 
     def test_recruitment_label(self):
         self.assertEqual(normalize.parse_period("모집기간: 2026.12.01.~2026.12.20."), ("2026-12-01", "2026-12-20"))
+
+
+class BusanRecruitPeriodTest(unittest.TestCase):
+    """2026-12-09 점검 — 부산 학교인력채용 공고문의 기간 표기 세 꼴.
+
+    금성고 기간제교사 글이 "상시 신청 가능"으로 남아 /open·D-day·JobPosting 에서 빠졌고,
+    부일전자디자인고 글은 시작일(12.4.)이 마감처럼 보였다.
+    """
+
+    def test_dash_between_label_and_range(self):
+        text = "1. 원서 접수 기간 - 2026.12.8.(화) ~ 2026.12.11.(금) 13시 2. 채용 인원"
+        self.assertEqual(normalize.parse_period(text), ("2026-12-08", "2026-12-11"))
+
+    def test_list_marker_and_label_only(self):
+        self.assertEqual(normalize.parse_period("가. 기간 : 2026. 12. 1. ~ 12. 15."), ("2026-12-01", "2026-12-15"))
+
+    def test_hiring_notice_label(self):
+        text = (
+            "2. 채용기간: 2027년 1월 1일 부터 정년퇴직시까지 "
+            "3. 채용공고: 2026. 12. 4.(금) ~ 12.10.(목) 16:00까지 4. 면접일: 2026. 12. 17.(목)"
+        )
+        # 계약기간(2027~)이 아니라 접수 구간을 잡아야 한다
+        self.assertEqual(normalize.parse_period(text), ("2026-12-04", "2026-12-10"))
+        self.assertEqual(normalize.parse_deadline(text), "2026-12-10")
+
+    def test_business_period_is_not_application_period(self):
+        self.assertEqual(normalize.parse_period("사업기간: 2026. 1. 1. ~ 12. 31. (추진일정)"), (None, None))
+
+
+class RecruitCategoryTest(unittest.TestCase):
+    """채용 공고 분류 — 2026-12-09 라이브 두 건."""
+
+    def test_teacher_recruit_is_contract_category(self):
+        title = "2027학년도 금성고등학교 기간제교사 채용 공고(국어, 수학, 영어, 일반사회, 물리, 화학, 전문상담)"
+        body = "원서 접수 기간 자격: 해당 과목 중등 2급 이상 정교사 자격증 소지자, 전문상담"
+        self.assertEqual(normalize.classify(title, body, default="제휴·생활"), "기간제·공무직")
+
+    def test_site_manager_recruit_is_contract_category(self):
+        title = "2027년 북부교육지원청 시설관리실무사 채용"
+        body = "시설관리실무사(기간제) 채용. 응시자격: 연령 제한 없음, 자격증"
+        self.assertEqual(normalize.classify(title, body, default="맞춤형복지"), "기간제·공무직")

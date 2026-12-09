@@ -256,6 +256,30 @@ JOB_TEXT = """2027년 부산한솔학교 운전원(공무원결원대체) 채용
 """
 
 
+class LeaveDaysAmountTest(unittest.TestCase):
+    """휴가 지침의 '얼마' 칸 — 금액이 아니라 일수다 (2026-12-09).
+
+    일 단위를 모르는 탓에 장기재직·학습휴가 지침이 "기준·금액: 원문 확인" 으로만 나왔다.
+    """
+
+    def test_day_count_is_a_figure(self):
+        text = (
+            "장기재직휴가 운영 지침\n"
+            "재직기간별 부여일수\n"
+            "5년 이상 10년 미만 : 5일\n"
+            "10년 이상 15년 미만 : 10일\n"
+        )
+        figure = refine._figure(text)
+        self.assertIn("5일", figure)
+        self.assertNotEqual(refine.display_amount(figure), refine.AMOUNT_FALLBACK)
+
+    def test_money_still_wins_and_broken_table_still_rejected(self):
+        self.assertEqual(refine.display_amount("기본복지점수 900점"), "기본복지점수 900점")
+        self.assertEqual(
+            refine.display_amount("급식비 월 만원15 월 만원16 원 인상10,000"), refine.AMOUNT_FALLBACK
+        )
+
+
 class JobPostingTest(unittest.TestCase):
     """채용 공고(pen_job·gne_job) — 표 덤프·면접 일정이 자격 칸으로 새지 않게 (2026-12-07)."""
 

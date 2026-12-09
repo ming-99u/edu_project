@@ -29,6 +29,29 @@ export function kstToday(now: Date = new Date()): string {
  * 2026-12-07: DB 의 collected_at 은 UTC 로 쌓이는데 화면에서 앞 10자만 잘라 썼다. 06:40 KST(21:40 UTC 전날)
  * 수집분이 "정보 확인일 2026-12-06" 으로 하루 밀렸다. 날짜만 적힌 값·못 읽는 값은 앞 10자를 그대로 둔다.
  */
+/**
+ * 둘 중 늦은 시각 — 정보 확인일(dateModified)을 고를 때 쓴다.
+ *
+ * 2026-12-09: 상세의 '정보 확인일'이 collected_at 만 보고 있어, 본문이 그대로인 글을 다시 가공해도
+ * (upsert 가 'unchanged' 로 빠져 collected_at 이 멈춤) 12-01 처럼 8일 전 날짜가 남았다.
+ * 2차 가공 반영 시각(refined_at)까지 함께 보고 늦은 쪽을 쓴다.
+ */
+export function latestIso(...values: (string | null | undefined)[]): string | null {
+  let best: string | null = null;
+  let bestMs = -Infinity;
+  for (const value of values) {
+    if (!value) continue;
+    const ms = Date.parse(value);
+    // 날짜만 적힌 값(YYYY-MM-DD)은 UTC 자정으로 읽어도 순서가 뒤집히지 않는다
+    const stamp = Number.isNaN(ms) ? -Infinity : ms;
+    if (stamp > bestMs) {
+      best = value;
+      bestMs = stamp;
+    }
+  }
+  return best;
+}
+
 export function kstDate(iso?: string | null): string | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
