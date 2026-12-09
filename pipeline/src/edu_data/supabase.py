@@ -285,7 +285,7 @@ class Supabase:
 
     # ── AI 2차 가공(ai_refine) ────────────────────────────
     STATE_SELECT = (
-        "id,slug,status,views,apply_end,content_hash,attachment_hash,"
+        "id,slug,status,views,apply_end,category,content_hash,attachment_hash,"
         "refined_by:guide->>refined_by,ai_content_hash:guide->>content_hash,ai_attachment_hash:guide->>attachment_hash"
     )
 

@@ -604,13 +604,33 @@ def apply_refined(
         }
 
     def _upsert(row: dict[str, Any]) -> None:
+        state = states.get(str(row.get("id") or ""))
         payload = upsert_payload(row)
-        status = upsert_status(row, states.get(str(row.get("id") or "")))
+        status = upsert_status(row, state)
         if status is None:
             payload.pop("status", None)
         else:
             payload["status"] = status
         db.upsert_program(payload)
+        _sync_category(row, state)
+
+    def _sync_category(row: dict[str, Any], state: dict[str, Any] | None) -> None:
+        """분야가 규칙과 달라졌으면 그 칸만 고친다.
+
+        edu_upsert_program 은 본문 지문이 같으면('unchanged') category 를 건드리지 않는다.
+        분류 키워드를 고쳐도 이미 들어간 글은 제목·기간이 그대로라 영원히 옛 분야에 남는다
+        (2026-12-09: 금성고 기간제교사·시설관리실무사 두 건). 지문이 그대로일 때만 쓰는
+        patch_program 으로 분야 칸만 정정한다.
+        """
+        new_category = str(row.get("category") or "")
+        old_category = str((state or {}).get("category") or "")
+        if not state or not new_category or not old_category or new_category == old_category:
+            return
+        db.patch_program(
+            str(row.get("id") or ""),
+            {"category": new_category},
+            content_hash=str(row.get("content_hash") or ""),
+        )
 
     for row in rows:
         state = states.get(str(row.get("id") or ""))

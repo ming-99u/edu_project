@@ -6,6 +6,7 @@ import datetime as dt
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 
@@ -277,6 +278,56 @@ class PayloadTest(unittest.TestCase):
         self.assertNotIn("\x00", refined["guide"]["documents"][0])
         self.assertEqual(payload["name"], "2026년 맞춤형복지 운영계획")
         self.assertIn("\n", payload["attachment_text"], "줄바꿈은 남긴다")
+
+
+class CategorySyncTest(unittest.TestCase):
+    """분류 규칙을 고쳤을 때 이미 들어간 글의 분야도 따라 바뀐다 (2026-12-09).
+
+    edu_upsert_program 은 본문 지문이 같으면 category 를 건드리지 않는다 —
+    금성고 기간제교사·시설관리실무사 두 건이 옛 분야에 그대로 남았다.
+    """
+
+    class FakeDb:
+        def __init__(self, state: dict | None):
+            self.state = state
+            self.patches: list[tuple[str, dict, str]] = []
+            self.upserts: list[dict] = []
+
+        def program_states(self, ids):  # noqa: ANN001 - 테스트 대역
+            return [self.state] if self.state else []
+
+        def upsert_program(self, payload):
+            self.upserts.append(payload)
+            return "unchanged"
+
+        def apply_refined(self, payload):
+            return "applied"
+
+        def patch_program(self, program_id, fields, *, content_hash):  # noqa: ANN001
+            self.patches.append((program_id, fields, content_hash))
+            return True
+
+    def test_changed_category_is_patched(self):
+        row = pipeline.program_to_row(program())
+        row["guide"] = {"headline": "해설", "quality": {"attachment_chars": 500}}
+        row["category"] = "기간제·공무직"
+        db = self.FakeDb(
+            {"id": row["id"], "status": "published", "category": "제휴·생활", "content_hash": row["content_hash"]}
+        )
+        with mock.patch.object(pipeline.quality, "publishable", lambda guide: True):
+            pipeline.apply_refined([row], db)  # type: ignore[arg-type]
+        self.assertEqual(len(db.patches), 1, "분야가 다른 글은 그 칸만 정정한다")
+        self.assertEqual(db.patches[0][1], {"category": "기간제·공무직"})
+
+    def test_same_category_is_not_patched(self):
+        row = pipeline.program_to_row(program())
+        row["guide"] = {"headline": "해설", "quality": {"attachment_chars": 500}}
+        db = self.FakeDb(
+            {"id": row["id"], "status": "published", "category": row["category"], "content_hash": row["content_hash"]}
+        )
+        with mock.patch.object(pipeline.quality, "publishable", lambda guide: True):
+            pipeline.apply_refined([row], db)  # type: ignore[arg-type]
+        self.assertEqual(db.patches, [])
 
 
 if __name__ == "__main__":
