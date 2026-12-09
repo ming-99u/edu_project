@@ -39,9 +39,14 @@ CATEGORY_KEYWORDS: dict[str, tuple[tuple[str, int], ...]] = {
         ("승진", 3), ("자율연수", 4), ("직무연수", 4), ("대학원", 3), ("장학", 2), ("학점", 2),
     ),
     "기간제·공무직": (
-        ("기간제교원", 5), ("기간제 교원", 5), ("교육공무직", 5), ("공무직", 4), ("무기계약", 3),
+        ("기간제교원", 5), ("기간제 교원", 5), ("기간제교사", 5), ("기간제 교사", 5), ("기간제", 4),
+        ("교육공무직", 5), ("공무직", 4), ("무기계약", 3),
         ("계약제교원", 4), ("노무", 3), ("단체협약", 3), ("임금협약", 3), ("근로계약", 3),
         ("정규직 전환", 4), ("대체교원", 4), ("강사", 1),
+        # 2026-12-09: 채용 공고가 "전문상담"(상담 2×3=6)·"자격" 같은 낱말에 밀려
+        # 제휴·생활(금성고 기간제교사)·연수·자격(북부교육청 시설관리실무사)으로 갔다.
+        # 채용·직종 낱말을 기간제·공무직 쪽에 세게 준다 — 이 허브가 채용 글의 자리다.
+        ("시간강사", 4), ("채용", 3), ("실무사", 3),
     ),
     "제휴·생활": (
         ("공제회", 4), ("사학연금", 4), ("제휴", 4), ("할인", 3), ("금융", 2), ("숙박", 3),
@@ -58,17 +63,42 @@ _WS = re.compile(r"[\s\u00a0]+")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _TAGS = re.compile(r"<[^>]+>")
 _DATE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
+# 날짜 한 조각 — 2026.12.8. / 2026년 12월 4일 / 2026-12-08. 끝의 `일`까지 받는다
+_DATE_PART = r"(20\d{2})[.\-/년]\s*(\d{1,2})[.\-/월]\s*(\d{1,2})\.?\s*일?"
+# 요일 괄호(화)·(금)와 시각(13:00·15시)
+_WEEKDAY = r"(?:\([^)]{0,12}\))?"
+_TIME = r"(?:\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?"
+# 기간 라벨 — "신청기간"·"원서 접수 기간 -"·"채용공고:"·"가. 기간 :"
+#   2026-12-09: 부산 학교인력채용 공고는 라벨을 이렇게 적는다.
+#     "1. 원서 접수 기간 - 2026.12.8.(화) ~ 2026.12.11.(금) 13시"  (라벨과 날짜 사이에 `-`)
+#     "3. 채용공고: 2026. 12. 4.(금) ~ 12.10.(목) 16:00까지"      (접수·신청이 아니라 채용공고)
+#     "가. 기간 : 2026. 12. 1. ~ 12. 15."                          (가항 표식 + 기간만)
+#   예전 패턴은 라벨 바로 뒤에 날짜가 와야 해서 이 세 꼴을 모두 놓쳤고, 금성고 기간제교사 글이
+#   "상시 신청 가능"으로 남아 /open·D-day·JobPosting 에서 빠졌다.
+_PERIOD_LABEL = (
+    r"(?:(?:[가-하]\.|[①-⑳]|\d{1,2}\.)\s*)?"  # 목록 표식 "가." "1." "①"
+    r"(?:(?:원서\s*)?(?:신청|접수|청구|제출|응모|공모|모집|운영|적용)\s*(?:공고|기간|일정)?"
+    r"|채용\s*공고"
+    # "기간"만 적은 줄 — "사업기간"·"채용기간" 같은 다른 낱말의 꼬리는 잡지 않는다
+    r"|(?<![가-힣])기간)"
+)
 _PERIOD = re.compile(
-    r"(?:신청|접수|청구|제출|응모|공모|모집|운영|적용)\s*(?:기간|일정)?\s*[:：]?\s*"
-    # 시작일: 2026.12.8. / 2026년 12월 4일 — 끝의 `일`·시각(10:00)·요일(화)까지 받는다
-    r"(20\d{2}[.\-/년]\s*\d{1,2}[.\-/월]\s*\d{1,2}\.?\s*일?)\s*(?:\([^)]{0,12}\))?\s*"
-    r"(?:\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?\s*[~∼\-–]\s*"
-    r"(?:(20\d{2})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})"
+    _PERIOD_LABEL
+    + r"\s*[:：\-–]?\s*"  # 라벨과 날짜 사이의 `:` `-`
+    + _DATE_PART
+    + rf"\s*{_WEEKDAY}\s*{_TIME}\s*[~∼\-–]\s*"
+    + r"(?:(20\d{2})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})"
 )
 _DEADLINE = re.compile(
-    r"(?:(20\d{2}[.\-/년]\s*\d{1,2}[.\-/월]\s*\d{1,2}\.?\s*일?)\s*(?:\([^)]{0,8}\))?\s*"
-    r"(?:\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?\s*시?\s*(?:까지|마감)"
-    r"|(?:마감|마감일|청구\s*마감)\s*[:：]?\s*(20\d{2}[.\-/년]\s*\d{1,2}[.\-/월]\s*\d{1,2}))"
+    _DATE_PART
+    + rf"\s*{_WEEKDAY}\s*{_TIME}\s*시?\s*(?:까지|마감)"
+    + r"|(?:마감|마감일|청구\s*마감)\s*[:：]?\s*"
+    + _DATE_PART
+)
+# 구간이 끝나며 "…까지"로 닫는 꼴 — "채용공고: 2026. 12. 4.(금) ~ 12.10.(목) 16:00까지".
+# 끝 날짜에 해가 없으면(12.10.) _DEADLINE 이 잡지 못한다. 구간의 끝을 마감으로 본다.
+_UNTIL_AFTER_PERIOD = re.compile(
+    r"^[.일]?\s*(?:\([^)]{0,12}\)|\d{1,2}\s*[:시]\s*\d{0,2}\s*분?|\s)*시?\s*(?:까지|마감)"
 )
 
 
@@ -145,24 +175,36 @@ def all_dates(value: object) -> list[str]:
     return out
 
 
+def _period_bounds(match: re.Match[str]) -> tuple[str | None, str | None]:
+    """_PERIOD 매치 → (시작일, 끝일). 끝 날짜에 해가 없으면 시작일의 해를 쓴다."""
+    start = ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")
+    year = match.group(4) or (start[:4] if start else "")
+    end = ymd(f"{year}.{match.group(5)}.{match.group(6)}") if year else None
+    return start, end
+
+
 def parse_period(text: object) -> tuple[str | None, str | None]:
     """본문에서 '신청기간 2026. 3. 5. ~ 2026. 12. 15.' 같은 구간을 찾는다."""
     body = clean(text)
     match = _PERIOD.search(body)
     if not match:
         return None, None
-    start = ymd(match.group(1))
-    year = match.group(2) or (start[:4] if start else "")
-    end = ymd(f"{year}.{match.group(3)}.{match.group(4)}") if year else None
-    return start, end
+    return _period_bounds(match)
 
 
 def parse_deadline(text: object) -> str | None:
+    """본문에 적힌 마감일 — "…까지"·"마감:" 꼴, 또는 "… ~ 12.10.(목) 16:00까지" 구간의 끝."""
     body = clean(text)
     match = _DEADLINE.search(body)
-    if not match:
-        return None
-    return ymd(match.group(1) or match.group(2) or "")
+    if match:
+        if match.group(1):
+            return ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")
+        return ymd(f"{match.group(4)}.{match.group(5)}.{match.group(6)}")
+    # 구간이 "까지"로 닫히면 그 끝이 마감이다 — 부일전자디자인고 "채용공고: 2026. 12. 4.(금) ~ 12.10.(목) 16:00까지"
+    period = _PERIOD.search(body)
+    if period and _UNTIL_AFTER_PERIOD.match(body[period.end():]):
+        return _period_bounds(period)[1]
+    return None
 
 
 def recruit_status(start: str | None, end: str | None, today: dt.date | None = None) -> str:

@@ -62,10 +62,18 @@ def get_text(
     timeout: float = 30,
     retries: int = 2,
     headers: dict[str, str] | None = None,
+    pause: float = 0.0,
 ) -> str:
+    """본문 텍스트 — 5xx·타임아웃·연결 끊김은 retries 회까지 다시 시도한다.
+
+    pause: 시도 사이에 더 쉬는 시간(초). 예전 백오프(1초·1.5초)로는 바로 다시 끊기는
+          서버(전북교육청 www.jbe.go.kr)가 있어, 그런 소스만 더 길게 쉬게 한다.
+    """
     target = build_url(url, params)
     last: Exception | None = None
     for attempt in range(retries + 1):
+        if attempt and pause:
+            time.sleep(pause * attempt)
         request = urllib.request.Request(target, headers={**DEFAULT_HEADERS, **(headers or {})})
         try:
             with _OPENER.open(request, timeout=timeout) as response:
@@ -87,8 +95,10 @@ def get_text(
         if attempt < retries:
             time.sleep(1.5**attempt)
     if isinstance(last, (RemoteDisconnected, ConnectionError, HTTPException)):
+        # 몇 번 시도했는지 남긴다 — 아침 보고에 '소스 장애(3회 시도)'로 보이게 (2026-12-09)
         raise ApiError(
-            f"서버가 연결을 끊었습니다({type(last).__name__}{' — 응답 없이 종료' if not str(last).strip() else ''}) — {_redact(target)}"
+            f"서버가 연결을 끊었습니다({type(last).__name__}"
+            f"{' — 응답 없이 종료' if not str(last).strip() else ''}, {retries + 1}회 시도) — {_redact(target)}"
         ) from last
     raise ApiError(f"요청이 실패했습니다({type(last).__name__}) — {_redact(target)}")
 

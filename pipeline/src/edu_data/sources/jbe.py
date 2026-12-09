@@ -127,12 +127,41 @@ def parse_detail(page: str, base_url: str) -> dict[str, Any]:
     return {"title": title, "body_text": body_text, "attachments": attachments}
 
 
+# 전북교육청은 브라우저가 아닌 요청·빠른 연속 요청을 응답 없이 끊는 경우가 있다.
+# 2026-12-09 점검: 재무과 부서자료실(jbe_budget)이 12-05부터 나흘 연속 RemoteDisconnected 로
+# 비어 있었다. 재시도·쉬는 시간·헤더를 보강하고, 실패하면 '몇 번 시도했는지'를 오류에 남긴다.
+_BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
+    # 응답 없이 끊기는 서버 — 연결을 재사용(keep-alive)하지 않고 매번 새로 맺는다
+    "Connection": "close",
+}
+
+
 class JbeBoard:
     """전북 CMS 게시판 하나 — EgovBoard 와 같은 메서드(entries/detail/to_program/collect)."""
 
-    def __init__(self, source: JbeSource, *, timeout: float = 30):
+    def __init__(self, source: JbeSource, *, timeout: float = 30, retries: int = 3):
         self.source = source
         self.timeout = timeout
+        self.retries = retries
+
+    def _headers(self) -> dict[str, str]:
+        return {**_BROWSER_HEADERS, "Referer": self.source.base_url or "https://www.jbe.go.kr/"}
+
+    def _get(self, url: str) -> str:
+        # 타임아웃을 넉넉히(기본 30 → 45초), 시도 사이 2초·4초·6초 쉬어 한 번 더 기회를 준다
+        return http.get_text(
+            url,
+            timeout=max(self.timeout, 45),
+            retries=self.retries,
+            headers=self._headers(),
+            pause=2.0,
+        )
 
     def _query(self, **extra: Any) -> str:
         params = {"boardId": self.source.board_id, "menuCd": self.source.menu_cd, **extra}
@@ -145,11 +174,11 @@ class JbeBoard:
         return f"{urllib.parse.urljoin(self.source.base_url, '/board/view.jbe')}?{self._query(dataSid=ntt_sn, paging='ok')}"
 
     def entries(self, page: int = 1) -> list[JbeEntry]:
-        page_html = http.get_text(self.list_url(page), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        page_html = self._get(self.list_url(page))
         return parse_list(page_html, self.source.base_url)
 
     def detail(self, ntt_sn: str) -> dict[str, Any]:
-        page_html = http.get_text(self.detail_url(ntt_sn), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        page_html = self._get(self.detail_url(ntt_sn))
         return parse_detail(page_html, self.source.base_url)
 
     def to_program(self, entry: JbeEntry, detail: dict[str, Any] | None = None) -> NormalizedProgram:
