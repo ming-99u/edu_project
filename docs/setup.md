@@ -21,6 +21,10 @@
 3. `pipeline/sql/003_program_reviews.sql` — 현장 후기·신청 팁(공개 view + `edu_upsert_review`).
    실행하지 않아도 사이트는 뜬다(그 칸이 빠질 뿐).
 
+> RPC(`edu_upsert_program` 등) 본문을 고칠 때는 **001 의 함수 본문을 고치고 001 을 다시 실행**한다 —
+> 이 저장소는 함수 본문을 001 한 곳에만 두고, 그 파일이 멱등이라 다시 돌리면 함수가 새 판으로 바뀐다.
+> (본문을 고치고 이 실행을 빠트리면 파이프라인만 새 코드로 돌고 DB 는 옛 판으로 돈다.)
+
 만든 뒤 **Project Settings → API** 에서 세 값을 확인합니다.
 
 - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_URL`

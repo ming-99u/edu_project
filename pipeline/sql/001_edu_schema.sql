@@ -24,6 +24,8 @@
 --
 --   RPC
 --     - edu_upsert_program(payload jsonb) → 'inserted' | 'updated' | 'unchanged'
+--       ('unchanged' = 본문 지문이 같음. 그래도 첨부·기간·분류처럼 파싱으로 정정되는 칸은 새 값이
+--        있을 때만 맞춘다 — 값이 없으면 기존 값을 지우지 않는다)
 --     - edu_apply_refined(payload jsonb)  → 'applied' | 'stale' | 'missing'
 --     - edu_program_stats()                   → (category, region, cnt) 공개 글 집계
 --     - edu_refine_queue (view)           → 2차 가공 대기 글
@@ -269,9 +271,28 @@ begin
   if found then
     if coalesce(v_existing.content_hash, '') = v_hash and v_hash <> '' then
       -- 본문이 같아도 첨부를 새로 읽었을 수 있다(예전엔 views·updated_at 만 갱신해 첨부가 영영 비었다).
+      -- 또 본문 글자는 그대로인데 파서·분류 규칙만 고쳐 기간·분류가 달라지는 일이 있다
+      -- (2026-12-09 금성고 기간제교사·시설관리실무사 두 건은 분야 키워드를 고쳤는데도 지문이 같아
+      --  옛 분야에 남았다 — 파이프라인이 patch_program 으로 한 칸씩 정정하던 자리).
+      -- 그래서 파싱으로 정정될 수 있는 칸도 여기서 함께 맞춘다 (2026-12-10).
+      -- 새 값이 비어 있으면(NULL·'') 기존 값을 지우지 않는다 — 본문이 그대로인데 못 읽은 값으로
+      -- 덮으면 화면이 빈다. 값이 있는데 다를 때만 바뀐다.
+      -- amount·target·attachment_summary 는 2차 가공(AI·규칙 해설)이 쓰는 칸이라 여기서 건드리지 않는다.
       update public.edu_programs
          set views = greatest(coalesce(views, 0), coalesce((payload->>'views')::int, 0)),
              updated_at = coalesce(nullif(payload->>'updated_at', ''), updated_at),
+             category = coalesce(nullif(payload->>'category', ''), category),
+             region = coalesce(nullif(payload->>'region', ''), region),
+             apply_method = coalesce(nullif(payload->>'apply_method', ''), apply_method),
+             apply_start = coalesce(nullif(payload->>'apply_start', ''), apply_start),
+             apply_end = coalesce(nullif(payload->>'apply_end', ''), apply_end),
+             deadline = coalesce(nullif(payload->>'deadline', ''), deadline),
+             provider_name = coalesce(nullif(payload->>'provider_name', ''), provider_name),
+             managing_agency = coalesce(nullif(payload->>'managing_agency', ''), managing_agency),
+             contact = coalesce(nullif(payload->>'contact', ''), contact),
+             author = coalesce(nullif(payload->>'author', ''), author),
+             posted_at = coalesce(nullif(payload->>'posted_at', ''), posted_at),
+             hashtags = coalesce((select array_agg(value) from jsonb_array_elements_text(payload->'hashtags') as t(value)), hashtags),
              attachments = case
                              when jsonb_typeof(payload->'attachments') = 'array'
                               and jsonb_array_length(payload->'attachments') > 0
