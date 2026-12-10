@@ -49,6 +49,8 @@ export interface ProgramRow {
   benefit_type?: string | null;
   collected_at?: string | null;
   source_updated_at?: string | null;
+  /** 2차 가공 반영 시각 — 정보 확인일(dateModified)은 collected_at 과 이 값 중 늦은 쪽 */
+  refined_at?: string | null;
   // 신청 기간 — DB 컬럼명은 apply_start·apply_end 다(001_edu_schema.sql).
   // UI·컴포넌트가 쓰는 카멜 표기는 레코드 타입(ProgramRecord·BookmarkedProgram.applicationEnd)에서 유지한다.
   apply_start?: string | null;

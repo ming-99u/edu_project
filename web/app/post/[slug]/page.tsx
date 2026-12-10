@@ -31,7 +31,7 @@ import BookmarkButton from "@/components/BookmarkButton";
 import ShareButtons from "@/components/ShareButtons";
 import AddToCalendar from "@/components/AddToCalendar";
 import CompareLinks from "@/components/CompareLinks";
-import { deadlineDisplay, deadlineEnd, isPastEnd, kstDate } from "@/lib/deadline";
+import { deadlineDisplay, deadlineEnd, isPastEnd, kstDate, latestIso } from "@/lib/deadline";
 import { cleanAttachmentBody, isAttachmentDump } from "@/lib/attachment-body";
 import { downloadPath } from "@/lib/form-download";
 import { docKind, periodLabel, periodValue } from "@/lib/doc-type";
@@ -175,6 +175,7 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
     const program = await findProgramForDetail(slug);
     if (!program) return null;
     const refined = !!program.summary || /program-summary/.test(program.content_html ?? "");
+    const checkedAtIso = latestIso(program.refined_at, program.collected_at);
     return {
       data: {
         id: program.id,
@@ -199,9 +200,11 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
         가공본문: refined,
         발행일: program.created_at ?? undefined,
         // 화면에는 한국 날짜로 (UTC 앞 10자를 그대로 쓰면 06:40 KST 수집분이 전날로 보인다, 2026-12-07)
-        확인일: kstDate(program.collected_at) ?? kstDate(program.source_updated_at) ?? undefined,
+        // 본문이 그대로라 upsert 가 'unchanged' 로 빠진 글은 collected_at 이 멈춰 있어, 다시 가공한
+        // 날짜(refined_at)를 함께 보고 늦은 쪽을 쓴다 — 2026-12-09: 오늘 재작성한 글이 12-01 로 남았다.
+        확인일: kstDate(checkedAtIso) ?? kstDate(program.source_updated_at) ?? undefined,
         // JSON-LD dateModified 는 원래 시각(UTC ISO)을 쓴다
-        확인시각: program.collected_at ?? program.source_updated_at ?? undefined,
+        확인시각: checkedAtIso ?? program.source_updated_at ?? undefined,
         출처: sourceLabel(program.source),
         // "주택토지과" 처럼 부서만 보이지 않게 상위 기관을 앞에 붙인다 (구조화 데이터 provider 에도 그대로 쓴다)
         담당: agencyLabel(program.provider_name, program.managing_agency),

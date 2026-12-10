@@ -304,7 +304,7 @@ def _first_line(text: str, labels: tuple[str, ...], *, max_chars: int = 120) -> 
 # 숫자·단위 모양이 아니면 '얼마' 칸에 쓰지 않고 "원문 확인"으로 대신하고, 목록 카드 금액 칸은 비운다.
 _AMOUNT_TOKEN = re.compile(
     r"\d[\d,]*(?:\.\d+)?\s*(?:(?:억|조|천만|백만|만|천|백)\s*)*원"  # 5천만원 · 1억 5천만원 · 12,177원
-    r"|\d[\d,]*(?:\.\d+)?\s*(?:점|개월|시간|%)"                       # 1,000점 · 월 20시간
+    r"|\d[\d,]*(?:\.\d+)?\s*(?:점|개월|시간|일|%)"                    # 1,000점 · 월 20시간 · 휴가 5~25일
 )
 # 단위 뒤에 숫자가 바로 붙은 모양(`만원15`, `원 인상10,000`) — 표 칸이 뒤집힌 표식
 _AMOUNT_BROKEN = re.compile(r"(?:만\s*원|천\s*원|억\s*원|원|점)\s*\d")
@@ -341,14 +341,21 @@ def _figure(text: str) -> str:
         for line in _lines(text)
         if "|" not in line and 6 <= len(_strip_bullet(line)) <= 110
     ]
-    preferred = ("기본복지점수", "복지점수", "지원금액", "지원 한도", "지원한도", "지원 내용", "월 ")
+    # 휴가 지침은 금액이 아니라 **일수**가 '얼마' 칸의 값이다("재직기간 5년 이상 10년 미만 25일").
+    # 2026-12-09: 일 단위를 빼 둔 탓에 장기재직·학습휴가 지침이 "원문 확인"으로만 나왔다.
+    preferred = ("기본복지점수", "복지점수", "지원금액", "지원 한도", "지원한도", "지원 내용", "월 ", "부여일수", "휴가일수")
+    figure = r"\d[\d,.]*\s*(?:점|원|만원|천원|일)"
     for line in candidates:
-        if any(word in line for word in preferred) and re.search(r"\d[\d,.]*\s*(?:점|원|만원|천원)", line):
+        if any(word in line for word in preferred) and re.search(figure, line):
             return line[:100]
     for line in candidates:
-        if re.search(r"\d[\d,.]*\s*(?:점|원|만원|천원)", line) and any(
-            word in line for word in ("지원", "한도", "금액", "수당", "급여", "예산")
+        if re.search(figure, line) and any(
+            word in line for word in ("지원", "한도", "금액", "수당", "급여", "예산", "연가", "휴가", "일수")
         ):
+            return line[:100]
+    # 재직기간별 부여일수 표의 한 줄 — "5년 이상 10년 미만 : 5일" 처럼 금액 낱말이 없다
+    for line in candidates:
+        if re.search(figure, line) and re.search(r"(?:재직\s*기간|근속|년\s*이상)", line):
             return line[:100]
     return ""
 

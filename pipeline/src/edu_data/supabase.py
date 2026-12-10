@@ -288,7 +288,7 @@ class Supabase:
     # ── AI 2차 가공(ai_refine) ────────────────────────────
     # attachments·attachment_meta — 전문이 채워진 글인지(source.is_full) 보는 데 쓴다. 무거운 attachment_text 는 넣지 않는다.
     STATE_SELECT = (
-        "id,slug,status,views,apply_end,content_hash,attachment_hash,attachments,attachment_meta,"
+        "id,slug,status,views,apply_end,category,content_hash,attachment_hash,attachments,attachment_meta,"
         "refined_by:guide->>refined_by,ai_content_hash:guide->>content_hash,ai_attachment_hash:guide->>attachment_hash"
     )
 

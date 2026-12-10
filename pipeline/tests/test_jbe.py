@@ -102,6 +102,31 @@ class JbeParseTest(unittest.TestCase):
         self.assertIn("jbe_budget", SOURCES)
         self.assertIsInstance(adapter("jbe_budget"), JbeBoard)
 
+    def test_request_is_retried_with_browser_headers(self):
+        """전북교육청이 응답 없이 끊는 동안 — 재시도·타임아웃·브라우저 헤더로 한 번 더 기회를 준다(2026-12-09)."""
+        from unittest import mock
+
+        from edu_data import http
+
+        board = adapter("jbe_budget")
+        seen: dict = {}
+
+        def fake_get(url, params=None, **kwargs):
+            seen.update(kwargs)
+            seen["url"] = url
+            return LIST_HTML
+
+        with mock.patch.object(http, "get_text", fake_get):
+            entries = board.entries(1)
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(seen["retries"], 3)
+        self.assertGreaterEqual(seen["timeout"], 45)
+        self.assertGreater(seen["pause"], 0)
+        headers = seen["headers"]
+        self.assertEqual(headers["Connection"], "close", "끊기는 서버라 연결을 재사용하지 않는다")
+        self.assertIn("Mozilla", headers["User-Agent"])
+        self.assertIn("jbe.go.kr", headers["Referer"])
+
     def test_first_page_failure_is_not_silent(self):
         """1쪽 목록이 막히면 0건으로 삼키지 않고 올려보낸다 — 수집 로그에 이유가 남는다(2026-12-06).
 
