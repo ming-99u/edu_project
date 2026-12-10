@@ -279,6 +279,24 @@ class LeaveDaysAmountTest(unittest.TestCase):
             refine.display_amount("급식비 월 만원15 월 만원16 원 인상10,000"), refine.AMOUNT_FALLBACK
         )
 
+    def test_date_is_not_a_day_count(self):
+        # 2026-12-10: date '일'을 일수로 읽어 '얼마' 칸에 "2026년 12월 9일"이 올라갔다(하루 6건)
+        self.assertEqual(refine.sane_amount("2026년 12월 9일"), "")
+        self.assertEqual(refine.sane_amount("2026. 12. 9. ~ 2026. 12. 20."), "")
+        self.assertEqual(refine.display_amount("2026년 12월 9일"), refine.AMOUNT_FALLBACK)
+        # 진짜 일수는 그대로 남는다
+        self.assertEqual(refine.sane_amount("5~25일"), "5~25일")
+
+    def test_figure_skips_a_date_line(self):
+        text = (
+            "부산광역시교육청 2026년 12월 9일\n"
+            "원서 접수는 2026년 12월 15일 17시까지다.\n"
+            "상담 수당: 1회기 55,000원(40분 기준)\n"
+        )
+        figure = refine._figure(text)
+        self.assertNotIn("2026년 12월", figure)
+        self.assertIn("55,000원", figure)
+
 
 class JobPostingTest(unittest.TestCase):
     """채용 공고(pen_job·gne_job) — 표 덤프·면접 일정이 자격 칸으로 새지 않게 (2026-12-07)."""

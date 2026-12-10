@@ -38,7 +38,10 @@ test("buildOpenHub — 마감된 자료는 빠지고 묶음·건수가 맞는다
   assert.equal(hub.total, 3);
   assert.deepEqual(hub.closingSoon.map((i) => i.slug), ["a", "b"]);
   assert.equal(hub.todayCount, 0);
+  assert.equal(hub.withinWeek, 2);
+  assert.equal(hub.later, 0);
   assert.equal(hub.always, 1);
+  assert.equal(hub.unknown, 0);
   assert.deepEqual(hub.regions, [
     { name: "경기", count: 1 },
     { name: "서울", count: 1 },
@@ -46,6 +49,31 @@ test("buildOpenHub — 마감된 자료는 빠지고 묶음·건수가 맞는다
   ]);
   assert.equal(hub.all[hub.all.length - 1].slug, "c"); // 상시는 뒤
   assert.equal(hub.all[0].dday, "D-2");
+});
+
+test("buildOpenHub — 묶음이 겹치지 않아 합계가 총계와 맞는다 (2026-12-10 /open 53 vs 54)", () => {
+  const rows = [
+    { slug: "today1", name: "오늘 마감 1", apply_end: "2026-12-03" },
+    { slug: "today2", name: "오늘 마감 2", deadline: "2026-12-03" },
+    { slug: "d1", name: "내일 마감", apply_end: "2026-12-04" },
+    { slug: "d7", name: "7일 뒤", apply_end: "2026-12-10" },
+    { slug: "d12", name: "8일 이후", apply_end: "2026-12-15" },
+    { slug: "always", name: "상시 모집", deadline: "상시" },
+    { slug: "unknown", name: "기간 확인", deadline: null, apply_end: null },
+  ];
+  const hub = openHub.buildOpenHub(rows, NOW);
+  assert.equal(hub.total, 7);
+  assert.equal(hub.todayCount, 2);
+  assert.equal(hub.withinWeek, 2, "오늘 마감은 7일 안에 다시 세지 않는다");
+  assert.equal(hub.later, 1);
+  assert.equal(hub.always, 1);
+  assert.equal(hub.unknown, 1);
+  assert.equal(hub.todayCount + hub.withinWeek + hub.later + hub.always + hub.unknown, hub.total);
+  // 배지 — 날짜를 못 읽은 글은 '상시'가 아니라 '기간 확인'
+  const badge = Object.fromEntries(hub.all.map((i) => [i.slug, i.dday]));
+  assert.equal(badge.always, "상시");
+  assert.equal(badge.unknown, "기간 확인");
+  assert.equal(badge.today1, "오늘 마감");
 });
 
 test("targetBucketOf — 제목·대상에서 교직원 대상 묶음 하나", () => {

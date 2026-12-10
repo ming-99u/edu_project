@@ -123,8 +123,11 @@ export function deadlineDisplay(
   const end = deadlineEnd(applicationEnd, deadlineText);
   if (!end) {
     const raw = (deadlineText ?? "").trim();
-    const text = !raw || raw.includes("상시") ? "상시 신청 가능" : raw;
-    return { text, days: null, dday: "상시", closed: false };
+    // 원문에 상시·수시·연중으로 적힌 글만 '상시'다. 날짜를 못 읽은 글을 '상시 신청 가능'으로 뭉개면
+    // 5일 뒤 마감인 공고를 상시로 오해한다(2026-12-10 유아놀이상담사 글). 그런 글은 '기간 확인'으로 둔다.
+    const always = /상시|수시|연중/.test(raw);
+    const text = always ? "상시 신청 가능" : raw || "기간 확인";
+    return { text, days: null, dday: always ? "상시" : "기간 확인", closed: false };
   }
   const days = daysUntil(end, now);
   const dates = Array.from((deadlineText ?? "").matchAll(DATE_RE)).map((m) => `${+m[2]}월 ${+m[3]}일`);

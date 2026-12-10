@@ -61,10 +61,14 @@ function ItemList({ items, empty }: { items: OpenHubItem[]; empty: string }) {
             >
               {item.name}
             </Link>
-            <Badge
-              variant={item.days !== null && item.days <= 7 ? "error" : "neutral"}
-              label={item.dday}
-            />
+            {/* 배지가 flex 로 줄어들면 '오늘 마감'·'D-1' 이 "오늘 …"·"D…" 로 잘렸다(2026-12-10, 390px 실측 cw 41/sw 50).
+                줄어들지 않는 칸으로 감싸 제목만 줄바꿈되게 한다 */}
+            <span className="shrink-0">
+              <Badge
+                variant={item.days !== null && item.days <= 7 ? "error" : "neutral"}
+                label={item.dday}
+              />
+            </span>
           </div>
           <p className="mt-1 text-[12.5px] text-[var(--text-subtle)]">
             {[item.region, item.category ? categoryLabel(item.category) : null].filter(Boolean).join(" · ")}
@@ -92,8 +96,18 @@ export default async function OpenPage() {
       <header className="mt-4 mb-8">
         <Heading level={1}>{month}월, 지금 확인할 수 있는 교직원 자료 {hub.total}건</Heading>
         <Text as="p" display="block" color="secondary" className="mt-2">
-          신청 기간이 지나지 않은 자료만 모았어요. 오늘 마감 {hub.todayCount}건 · 7일 안 마감 {hub.closingSoon.length}건 ·
-          상시 {hub.always}건. 매일 새로 수집해 반영합니다.
+          신청 기간이 지나지 않은 자료만 모았어요.{" "}
+          {/* 묶음을 겹치지 않게 나눈다 — 오늘 마감을 '7일 안 마감'에 또 세면 합계가 총계와 안 맞는다(2026-12-10) */}
+          {[
+            `오늘 마감 ${hub.todayCount}건`,
+            `7일 안 마감 ${hub.withinWeek}건`,
+            hub.later ? `그 뒤 마감 ${hub.later}건` : null,
+            `상시 ${hub.always}건`,
+            hub.unknown ? `기간 확인 ${hub.unknown}건` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          . 매일 새로 수집해 반영합니다.
         </Text>
         <div className="mt-3 flex flex-wrap gap-2">
           <Link href="/?sort=deadline" className="text-sm font-semibold text-[var(--accent-dark)] underline underline-offset-2">

@@ -82,13 +82,26 @@ _PERIOD_LABEL = (
     # "기간"만 적은 줄 — "사업기간"·"채용기간" 같은 다른 낱말의 꼬리는 잡지 않는다
     r"|(?<![가-힣])기간)"
 )
+# 시작 날짜의 해는 없을 수 있다 — 표 행 "접수기간 | 12. 9.(수) ~ 12. 15.(화) 17:00" 처럼
+# 문서 안에 한 번만 해를 적고 표에서는 생략한다. 해는 parse_period 가 게시일·앞선 날짜에서 물려받는다
+# (2026-12-10: 유아놀이상담사 모집 글이 이 꼴이라 기간을 못 읽어 '상시'로 남았다).
 _PERIOD = re.compile(
     _PERIOD_LABEL
-    + r"\s*[:：\-–]?\s*"  # 라벨과 날짜 사이의 `:` `-`
-    + _DATE_PART
+    + r"\s*[:：\-–|]?\s*"  # 라벨과 날짜 사이의 `:` `-`, 표 칸 구분자(`접수기간 | 12. 9. ~ 12. 15.`)
+    + r"(?:(20\d{2})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})\.?\s*일?"
     + rf"\s*{_WEEKDAY}\s*{_TIME}\s*[~∼\-–]\s*"
     + r"(?:(20\d{2})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})"
 )
+# 정정(변경) 공고 — 한 문서에 '변경 전'과 '변경 후'가 함께 적히면 지금 기준은 '변경 후'다.
+#   2026-12-10 부산알로이시오초 사무직원 정정 공고: 본문이
+#   "1.변경 전 가. 응시원서 접수 : 2026.12.21.(월)~ 12.22.(화) 16:00 … 2.변경 후 가.응시원서접수 : … 12.23.(수) 16:00"
+#   이라 첫 구간(변경 전)을 잡아 마감을 하루 이르게(12-22) 만들었다. 헤드라인·배지·JSON-LD 가 모두 틀렸다.
+_AMEND_AFTER = re.compile(r"(?:변경|정정|수정)\s*후(?![가-힣])")
+# 기간 라벨의 뜻 — 같은 문서에 '계약 기간'과 '접수기간'이 함께 있으면 신청 기간은 앞이 아니라 뒤다.
+#   2026-12-10 유아놀이상담사 공고: "가. 계약 기간: 2027. 1. 1. ~ 2027. 12. 31." 이 먼저 나와,
+#   첫 구간을 그대로 집으면 접수(12. 9.~12. 15.) 대신 계약 기간이 신청 기간이 된다.
+_PERIOD_HINTS = (("접수", 2), ("신청", 2), ("원서", 1), ("모집", 1), ("응모", 1), ("공모", 1), ("청구", 1))
+_PERIOD_NOT = ("계약", "사업", "채용", "근로", "활동", "보장")
 _DEADLINE = re.compile(
     _DATE_PART
     + rf"\s*{_WEEKDAY}\s*{_TIME}\s*시?\s*(?:까지|마감)"
@@ -175,36 +188,144 @@ def all_dates(value: object) -> list[str]:
     return out
 
 
-def _period_bounds(match: re.Match[str]) -> tuple[str | None, str | None]:
-    """_PERIOD 매치 → (시작일, 끝일). 끝 날짜에 해가 없으면 시작일의 해를 쓴다."""
-    start = ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")
-    year = match.group(4) or (start[:4] if start else "")
-    end = ymd(f"{year}.{match.group(5)}.{match.group(6)}") if year else None
+def _current_section(body: str) -> tuple[str, bool]:
+    """정정 공고면 '변경 후'부터의 본문과 그렇다는 표시 — 아니면 (본문, False).
+
+    '변경 후' 뒤가 너무 짧으면(제목만 있고 내용이 없는 경우) 원문 전체를 그대로 본다.
+    """
+    match = _AMEND_AFTER.search(body)
+    if not match:
+        return body, False
+    tail = body[match.end():]
+    if len(tail.strip()) < 20:
+        return body, False
+    return tail, True
+
+
+def _inherit_year(body: str, position: int, default_year: object = None) -> str:
+    """해가 빠진 날짜에 물려줄 연도 — 게시일(있으면) 먼저, 없으면 문서 첫 날짜의 해.
+
+    표 행 `12. 9. ~ 12. 15.` 는 해가 없어도 문서 머리에 적힌 날짜와 같은 해다.
+    뒤에 나오는 '계약 기간(2027. 1. 1.)'을 물려주면 안 되므로, 기간에 가장 가까운 날짜가 아니라
+    문서에서 처음 나오는 날짜(공고일·게시일 자리)의 해를 쓴다.
+    해를 못 찾으면 빈 문자열을 돌려주고, 부르는 쪽이 날짜를 만들지 않는다(추정해서 엉뚱한 해로 만들지 않는다).
+    """
+    if default_year:
+        year = str(default_year)[:4]
+        if re.fullmatch(r"20\d{2}", year):
+            return year
+    first = _DATE.search(body)
+    if first:
+        return first.group(1)
+    before = list(re.finditer(r"(20\d{2})", body[:position]))
+    if before:
+        return before[-1].group(1)
+    after = re.search(r"(20\d{2})", body[position:])
+    return after.group(1) if after else ""
+
+
+def _best_period(body: str) -> re.Match[str] | None:
+    """본문의 기간 표기 중 '신청 기간'다운 것 — 라벨 낱말로 점수를 매기고, 같으면 앞에 있는 것."""
+    best: re.Match[str] | None = None
+    best_score = -99
+    for match in _PERIOD.finditer(body):
+        # 라벨은 매치 앞 토막과 매치 첫머리(라벨 낱말 자체)를 함께 본다 — "접수기간"/"계약 기간"
+        label = body[max(0, match.start() - 14):match.start() + 14]
+        score = sum(weight for word, weight in _PERIOD_HINTS if word in label)
+        if any(word in label for word in _PERIOD_NOT):
+            score -= 3
+        if score > best_score:
+            best, best_score = match, score
+    return best
+
+
+def _period_bounds(
+    match: re.Match[str], *, body: str = "", default_year: object = None
+) -> tuple[str | None, str | None]:
+    """_PERIOD 매치 → (시작일, 끝일).
+
+    * 시작 날짜에 해가 없으면 끝 날짜의 해 → 게시일/문서의 해 순으로 물려받는다.
+    * 해를 어디에서도 찾지 못하면 날짜를 만들지 않는다 — 부르는 쪽이 '기간 확인'으로 둔다.
+    * 끝이 시작보다 앞서면 해를 넘긴 구간이다(12. 30. ~ 1. 5.).
+    """
+    start_year = match.group(1)
+    end_year = match.group(4)
+    if not start_year and not end_year:
+        start_year = _inherit_year(body, match.start(), default_year) or None
+    year = start_year or end_year or ""
+    start = ymd(f"{year}.{match.group(2)}.{match.group(3)}") if year else None
+    if not start:
+        return None, None
+    end = ymd(f"{end_year or start[:4]}.{match.group(5)}.{match.group(6)}")
+    if end and end < start:
+        try:
+            end = dt.date.fromisoformat(end).replace(year=dt.date.fromisoformat(end).year + 1).isoformat()
+        except ValueError:
+            pass
     return start, end
 
 
-def parse_period(text: object) -> tuple[str | None, str | None]:
-    """본문에서 '신청기간 2026. 3. 5. ~ 2026. 12. 15.' 같은 구간을 찾는다."""
+def parse_period(
+    text: object, *, posted_at: object = None, default_year: object = None
+) -> tuple[str | None, str | None]:
+    """본문에서 '신청기간 2026. 3. 5. ~ 2026. 12. 15.' 같은 구간을 찾는다.
+
+    정정 공고에 '변경 전'·'변경 후'가 함께 있으면 '변경 후' 구간을 쓴다(2026-12-10).
+    posted_at(게시일)은 해가 빠진 표 행에 물려줄 연도의 첫 후보다.
+    """
     body = clean(text)
-    match = _PERIOD.search(body)
+    section, amended = _current_section(body)
+    match = _best_period(section)
+    if not match and amended:
+        # '변경 후' 구간에 기간 표기가 없으면 원문 전체로 돌아간다(구간이 다른 내용일 수 있다)
+        match = _best_period(body)
+        section = body
     if not match:
         return None, None
-    return _period_bounds(match)
+    year = default_year if default_year is not None else posted_at
+    return _period_bounds(match, body=section, default_year=year)
 
 
-def parse_deadline(text: object) -> str | None:
+def parse_deadline(text: object, *, posted_at: object = None, default_year: object = None) -> str | None:
     """본문에 적힌 마감일 — "…까지"·"마감:" 꼴, 또는 "… ~ 12.10.(목) 16:00까지" 구간의 끝."""
     body = clean(text)
-    match = _DEADLINE.search(body)
-    if match:
-        if match.group(1):
-            return ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")
-        return ymd(f"{match.group(4)}.{match.group(5)}.{match.group(6)}")
-    # 구간이 "까지"로 닫히면 그 끝이 마감이다 — 부일전자디자인고 "채용공고: 2026. 12. 4.(금) ~ 12.10.(목) 16:00까지"
-    period = _PERIOD.search(body)
-    if period and _UNTIL_AFTER_PERIOD.match(body[period.end():]):
-        return _period_bounds(period)[1]
+    section, amended = _current_section(body)
+    year = default_year if default_year is not None else posted_at
+    for target in ((section, body) if amended else (body,)):
+        match = _DEADLINE.search(target)
+        if match:
+            if match.group(1):
+                return ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")
+            return ymd(f"{match.group(4)}.{match.group(5)}.{match.group(6)}")
+        # 구간이 "까지"로 닫히면 그 끝이 마감이다 — 부일전자디자인고 "채용공고: 2026. 12. 4.(금) ~ 12.10.(목) 16:00까지"
+        period = _best_period(target)
+        if period and _UNTIL_AFTER_PERIOD.match(target[period.end():]):
+            return _period_bounds(period, body=target, default_year=year)[1]
     return None
+
+
+# 신청 기간을 가리키는 낱말 — 첨부 공고문에서 기간을 고를 때도 이 라벨이 붙은 구간만 신청 기간이다
+_APPLY_HINTS = ("접수", "신청", "원서", "모집", "응모", "공모")
+
+
+def parse_application_period(
+    text: object, *, posted_at: object = None, default_year: object = None
+) -> tuple[str | None, str | None]:
+    """**접수·신청** 라벨이 붙은 기간만 — 계약·사업·적용 기간은 신청 기간이 아니다.
+
+    게시판 본문이 "※ 세부내용 첨부파일 확인" 뿐이고 표는 공고문(HWPX)에만 있는 글이 있다.
+    그런 글은 본문에서 기간을 못 읽어 '상시'로 남았는데, 첨부에서 읽을 때는 라벨을 보고 고른다
+    (2026-12-10 유아놀이상담사·부산알로이시오초).
+    """
+    body = clean(text)
+    year = default_year if default_year is not None else posted_at
+    section, amended = _current_section(body)
+    for target in ((section, body) if amended else (body,)):
+        for match in _PERIOD.finditer(target):
+            label = target[max(0, match.start() - 10):match.start() + 10]
+            if any(word in label for word in _APPLY_HINTS):
+                return _period_bounds(match, body=target, default_year=year)
+    return None, None
 
 
 def recruit_status(start: str | None, end: str | None, today: dt.date | None = None) -> str:
@@ -221,6 +342,13 @@ def recruit_status(start: str | None, end: str | None, today: dt.date | None = N
 
 
 _CONTRACT_AUDIENCE = ("기간제교원", "기간제 교원", "교육공무직", "공무직", "계약제교원", "무기계약")
+# 모집·채용 글의 직종 낱말 — 소스 기본 분류가 채용 허브(기간제·공무직)인 게시판에서
+# "○○사 모집" 꼴은 그 자리에 둔다. 2026-12-10: 유아놀이상담사 모집이 본문의 '상담' 낱말에 밀려
+# 제휴·생활로 공개됐다(본문에 '상담'이 열 번 넘게 나오는 채용 공고다).
+_RECRUIT_NOUN = (
+    "상담사", "강사", "실무사", "교사", "조리사", "사서", "영양사", "보건", "행정원",
+    "운전원", "경비원", "당직", "시설관리", "배움터지킴이", "돌봄", "튜터", "코디네이터",
+)
 
 
 def classify(title: str, body: str = "", default: str = "") -> str:
@@ -232,6 +360,9 @@ def classify(title: str, body: str = "", default: str = "") -> str:
     title_text = clean(title)
     body_text = clean(body)[:4000]
     if any(word in title_text for word in _CONTRACT_AUDIENCE):
+        return "기간제·공무직"
+    # 채용 게시판(기본 분류가 기간제·공무직)의 "○○사 모집" — 본문 키워드 점수보다 소스 기준이 먼저다
+    if default == "기간제·공무직" and "모집" in title_text and any(word in title_text for word in _RECRUIT_NOUN):
         return "기간제·공무직"
     scores: dict[str, int] = {}
     for category, words in CATEGORY_KEYWORDS.items():
@@ -253,10 +384,16 @@ def classify(title: str, body: str = "", default: str = "") -> str:
 
 
 def split_sentences(text: str, limit: int = 3) -> list[str]:
-    """줄바꿈·문장부호로 나눈 짧은 문장 — 요약 재료."""
+    """줄바꿈·문장부호로 나눈 짧은 문장 — 요약 재료.
+
+    * 날짜 속 마침표("2026. 12. 4.") 뒤에서는 자르지 않는다 — 예전에는 "접수 기간: 2026." 에서 끊겼다.
+    * 번호·괄호로 시작하는 토막("31.(1년, 기간제)")은 앞 문장의 꼬리다 — 문장으로 세지 않는다.
+    """
     lines: list[str] = []
-    for chunk in re.split(r"(?<=[.다요음임함])\s+|\n+", text):
+    for chunk in _SENTENCE_BREAK.split(text):
         line = clean(chunk)
+        if _FRAGMENT_HEAD.match(line):
+            continue
         if 12 <= len(line) <= 180 and not line.startswith(("|", "○", "❍", "-")):
             lines.append(line)
         if len(lines) >= limit:
@@ -279,8 +416,12 @@ def unique(items: Iterable[str]) -> list[str]:
 #   날짜 속 마침표("2026. 12. 4.")는 [다요까] 뒤가 아니라서 여기서 자르지 않는다.
 _SENTENCE_END = re.compile(r"(?<=[다요까])\.(?=\s|$)")
 _NUMBERED_CUT = re.compile(r"\s+\d{1,2}\s*[.)]\s+|[\u2460-\u2473]\s*")
+# 문장이 끝나는 자리 — "…합니다." 뒤, 또는 줄바꿈. 날짜 속 마침표("2026.") 뒤는 문장 끝이 아니다.
+_SENTENCE_BREAK = re.compile(r"(?<=[.다요음임함])(?<!\d\.)\s+|\n+")
+# 번호·괄호로 시작하는 앞 문장의 꼬리 토막 — "31.(1년, 기간제)"
+_FRAGMENT_HEAD = re.compile(r"^\d{1,4}\s*[.)]")
 # 끝에 남은 머리말 조각 — "… 공고합니다. 접수 기간:" 처럼 값이 빠진 라벨
-_LEAD_TAIL_LABEL = re.compile(r"(?:[가-힣]{1,10}\s*[:：])\s*\d{0,4}\s*[.)]?$")
+_LEAD_TAIL_LABEL = re.compile(r"(?:[가-힣]{1,10}(?:\s+[가-힣]{1,10}){0,2}\s*[:：])\s*\d{0,4}\s*[.)]?$")
 
 
 def tidy_lead(text: object, *, max_chars: int = 260) -> str:
