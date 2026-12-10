@@ -7,8 +7,8 @@
 | 파일 | 언제 | 하는 일 |
 |---|---|---|
 | `ci.yml` | push·PR | `tsc`, `eslint`, `npm test`, `unittest` |
-| `daily-collect.yml` | 매일 21:40 UTC (06:40 KST) | 게시판 수집 + 첨부 추출 + 규칙 가공(초안) + **검증(통과분만)** Supabase 반영(새 글은 비공개 `pending`) + AI 가공 대기열 내보내기 |
-| `ai-apply.yml` | 피클이 결과를 올리면(dispatch)·매일 09:30 KST 안전망·손으로 | 피클이 쓴 AI 2차 가공 결과를 검사·반영하고 **통과한 새 글을 공개** — `docs/ai-refine.md` |
+| `daily-collect.yml` | 매일 21:40 UTC (06:40 KST) | 게시판 수집 + 첨부 추출(전문) + 규칙 가공(초안) + **검증(통과분만)** Supabase 반영(새 글은 비공개 `pending`) + 원문 전문 다시 채우기(`source-refill`, 하루 10건) + AI 가공 대기열 내보내기 |
+| `ai-apply.yml` | 피클이 결과를 올리면(dispatch)·매일 09:30 KST 안전망·손으로 | 피클이 쓴 AI 2차 가공 결과를 검사·반영하고 **통과한 새 글을 공개**, 이어서 다음 묶음을 내보낸다 — `docs/ai-refine.md` |
 | `refine.yml` | 손으로 | DB 대기열 → `refined.json` artifact |
 | `apply-refined.yml` | 손으로 | `refined.json` artifact → Supabase 반영 (+ IndexNow 알림) |
 | `cloudflare-deploy.yml` | main push(web 변경)·손으로 | R2 버킷 준비 → 빌드·배포 → Worker 비밀값 넣기 |

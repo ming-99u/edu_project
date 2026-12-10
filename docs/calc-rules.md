@@ -6,7 +6,7 @@
 
 ```
 교육청 게시판 지침 글(운영계획·업무처리 지침)
-   │  collect  (첨부 전문 최대 8,000자)
+   │  collect  (탐지는 첨부 앞 8,000자 — 전문이 저장돼도 `models.RULE_CHARS` 만 본다)
    ▼
 calc_rules.detect_rows   — 규칙(정규식)만 쓴다. 키·AI 불필요
    │  data/calc_rules.json
@@ -22,7 +22,7 @@ web/lib/calc-rules.ts → applyOfficeRules(코드 기본값, DB 값)
 
 ```bash
 cd pipeline
-# 1) 수집하면서 후보를 뽑는다 (첨부 전문을 들고 있을 때)
+# 1) 수집하면서 후보를 뽑는다
 python -m edu_data collect --source all --limit 20 --attachments 20 \
   --calc-out data/calc_rules.json --out data/programs.json
 # 2) DB 에 반영한다 (SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 필요)

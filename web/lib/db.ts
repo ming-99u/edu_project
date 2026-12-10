@@ -328,19 +328,30 @@ export async function listPrograms(
   };
 }
 
+// 상세 조회 칸 — edu_programs 의 칸 전부에서 첨부 전문(attachment_text)만 뺀 것(001_edu_schema.sql).
+// `*` 로 읽으면 화면이 쓰지 않는 전문(글당 최대 수십만 자)이 상세 페이지마다 딸려 온다.
+// 테이블에 칸을 더하고 상세에서 쓰려면 여기에도 더한다.
+const PROGRAM_DETAIL_COLUMNS =
+  "id,slug,source,source_id,name,url,category,subcategory,region,district,provider_name,managing_agency,contact," +
+  "target,amount,benefit_type,summary,apply_method,apply_start,apply_end,deadline,status,views,author,posted_at," +
+  "hashtags,attachments,attachment_meta,attachment_hash,attachment_summary,content_hash,content_html,guide," +
+  "documents,pitfalls,year_changes,self_check_items,checklist_docs,elig_age_min,elig_age_max,elig_income_max," +
+  "elig_household_min,elig_household_max,elig_regions,elig_requires,elig_excludes,elig_needs_check,elig_confidence," +
+  "elig_basis,collected_at,source_updated_at,registered_at,updated_at,refined_at,created_at,deleted_at";
+
 export async function findProgramBySlug(
   slug: string,
   statuses: string[] = VISIBLE_STATUS
 ): Promise<ProgramRow | null> {
   const { data, error } = await publicDb()
     .from("edu_programs")
-    .select("*")
+    .select(PROGRAM_DETAIL_COLUMNS)
     .eq("slug", slug)
     .in("status", statuses)
     .limit(1)
     .maybeSingle();
   if (error) throw new Error(`programs 조회 실패: ${error.message}`);
-  return (data as ProgramRow | null) ?? null;
+  return (data as unknown as ProgramRow | null) ?? null;
 }
 
 /**

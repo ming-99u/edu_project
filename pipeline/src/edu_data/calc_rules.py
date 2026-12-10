@@ -10,8 +10,8 @@
   규칙(정규식)만 쓴다 — 키도 AI 도 필요 없다. 매일 워크플로(daily-collect.yml), 07:00 스케줄 작업,
   사람이 손으로 돌리는 명령이 모두 같은 입력에 같은 결과를 낸다:
       python -m edu_data calc-rules --in data/programs.json --db
-  `collect` 는 첨부 전문(최대 15,000자)을 들고 있으므로 `--calc-out data/calc_rules.json` 으로
-  탐지 결과를 함께 남긴다(저장되는 attachment_text 는 2,500자로 잘리기 때문).
+  `collect` 는 `--calc-out data/calc_rules.json` 으로 탐지 결과를 함께 남긴다.
+  저장되는 attachment_text 는 전문이지만, 탐지는 예전과 같은 분량(앞 8,000자 — models.RULE_CHARS)만 본다.
 
 어떻게 안전하게 쓰나
   * 뽑는 칸: 기본 / 근속(일괄연차·일괄점수·년당·상한) / 가족(배우자·직계존속·자녀1·2·3+) /
@@ -29,6 +29,8 @@ from __future__ import annotations
 import datetime as dt
 import re
 from typing import Any, Iterable
+
+from .models import rule_text
 
 KIND = "welfare"
 DEFAULT_UPDATED_BY = "pipeline"
@@ -276,6 +278,8 @@ def detect_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """글 목록 → 교육청별 후보 1건. 같은 교육청에 여러 글이면 가장 새 글(게시일·연도)을 쓴다."""
     best: dict[str, dict[str, Any]] = {}
     for row in rows:
+        # 전문이 저장돼도 탐지 결과가 달라지지 않게 — 수집 때 보던 분량만 본다
+        row = {**row, "attachment_text": rule_text(row.get("attachment_text"))}
         code = _code_of(row)
         if not code:
             continue

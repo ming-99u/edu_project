@@ -38,6 +38,8 @@ AUTH_ID_HEADER = "X-NCP-APIGW-API-KEY-ID"
 AUTH_SECRET_HEADER = "X-NCP-APIGW-API-KEY"
 WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 MAX_AGE_DAYS = 730  # 최근 2년 글만 — 제도가 바뀐 뒤의 경험만 남긴다
+# 공고 연결·주제 판단에 보는 첨부 분량 — 전문을 저장하기 전 스냅샷이 담던 만큼(2,500자)만 봐서 연결 결과가 그대로다
+PROGRAM_CHARS = 2_500
 
 TAG_RE = re.compile(r"<[^>]+>")
 SPONSOR_RE = re.compile(
@@ -630,7 +632,7 @@ def topic_problems(
                 f"주제와 무관한 원문 — '{topic.label}' 핵심 낱말({', '.join(topic.program_keywords)})이 원문에 없음"
             )
     if program and (program.get("attachment_text") or ""):
-        blob = f"{program.get('name') or ''}\n{program.get('attachment_text') or ''}"
+        blob = f"{program.get('name') or ''}\n{str(program.get('attachment_text') or '')[:PROGRAM_CHARS]}"
         if not any(word in blob for word in topic.program_keywords):
             problems.append(f"주제와 무관한 공고 — '{topic.label}' 핵심 낱말이 공고명·첨부에 없음")
     return problems
@@ -849,7 +851,7 @@ def pick_program(topic: ReviewTopic, programs: Iterable[dict[str, Any]]) -> dict
     best_score = 0
     for program in programs:
         name = str(program.get("name") or "")
-        blob = f"{name}\n{program.get('attachment_text') or ''}"
+        blob = f"{name}\n{str(program.get('attachment_text') or '')[:PROGRAM_CHARS]}"
         score = sum(2 if word in name else 1 for word in topic.program_keywords if word in blob)
         if score > best_score:
             best, best_score = program, score

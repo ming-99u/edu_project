@@ -1,12 +1,19 @@
 """첨부 파일 내려받기·텍스트 추출 — 수집한 글에 `attachment_text` 를 붙인다.
 
-교육청 게시판 첨부는 HWPX·HWP·PDF 가 대부분이고 몇 MB 짜리 지침서도 흔하다. 가드:
+교육청 게시판 첨부는 HWPX·HWP·PDF 가 대부분이고 몇 MB 짜리 지침서도 흔하다.
+읽을 수 있는 첨부는 **전부** 읽어 자르지 않고 담는다(전문 — AI 가 조각으로 나눠 끝까지 읽는다, source.py).
+남은 것은 폭주 방지 가드뿐이다:
 
-  * 글당 파일 수(max_files, 기본 2개) · 파일당 용량(max_file_bytes, 기본 12MB)
+  * 글당 파일 수(max_files, MAX_FILES 12개) · 파일당 용량(max_file_bytes, 기본 12MB)
+  * 파일당 글자수(attachments.MAX_TEXT_CHARS 300,000자) · 합친 글자수(max_chars, MAX_ATTACHMENT_CHARS 600,000자)
+    — 걸리면 그 파일 meta 에 `truncated: true`
   * 파일당 타임아웃(timeout, 기본 30초) · 전체 시간 예산(budget_seconds, 기본 240초)
-  * 저장 글자수(max_chars, 기본 8,000자)
   * 실무 절차 텍스트(practice_chars, 기본 40,000자까지 훑어 practice_max 6,000자만 저장)
   * 디스크 캐시(cache_dir) — 같은 파일을 다시 받지 않는다
+
+읽기를 마친 파일의 meta 에는 `full: true` 가 붙는다(못 읽은 파일도 `ok: false` + warning 과 함께).
+시간 예산에 걸려 건너뛴 글은 meta 가 그대로라 전문이 아닌 글로 남고(source.is_full), 다음 수집이나
+`source-refill` 이 채운다.
 
 실패는 예외가 아니라 meta 의 warning 으로 남긴다 — 한 글의 첨부가 깨져도
 수집 전체가 멈추지 않아야 한다.
@@ -32,10 +39,13 @@ from .models import MAX_ATTACHMENT_CHARS, MAX_PRACTICE_CHARS, NormalizedProgram
 
 USER_AGENT = attachments.USER_AGENT
 
+# 글 하나에서 읽는 첨부 파일 수 상한
+MAX_FILES = 12
+
 
 @dataclass
 class AttachConfig:
-    max_files: int = 2
+    max_files: int = MAX_FILES
     max_file_bytes: int = 12_000_000
     max_chars: int = MAX_ATTACHMENT_CHARS
     # practice_text 를 만들기 위해 첨부에서 훑는 최대 글자수 · 저장 상한
@@ -100,13 +110,25 @@ def enrich(
         texts: list[str] = []
         practices: list[str] = []
         metas: list[dict] = []
-        for attachment in program.attachments[: config.max_files]:
+        read: set[str] = set()  # 이미 읽은 문서(확장자 뺀 이름) — 같은 문서의 hwp·pdf 는 하나만 읽는다
+        used = 0
+        for attachment in program.attachments:
+            if len(metas) >= config.max_files:
+                break
+            name = (attachment.get("name") or "").strip()
+            stem = name.rpartition(".")[0] or name
+            if stem and stem in read:
+                continue
             meta = _one(program, attachment, config)
             text = meta.pop("_text", "")
             practice = meta.pop("_practice", "")
             metas.append(meta)
             if text:
+                read.add(stem)  # 앞의 것이 실패면 여기 안 들어와 같은 이름의 다음 파일을 읽는다
                 texts.append(f"[{meta.get('name', '첨부')}]\n{text}")
+                used += len(texts[-1]) + (2 if len(texts) > 1 else 0)
+                if used > config.max_chars:
+                    meta["truncated"] = True
             if practice:
                 practices.append(f"[{meta.get('name', '첨부')}]\n{practice}")
             if progress:
@@ -132,7 +154,8 @@ def enrich(
 def _one(program: NormalizedProgram, attachment: dict[str, str], config: AttachConfig) -> dict:
     name = (attachment.get("name") or "").strip()
     url = (attachment.get("url") or "").strip()
-    meta: dict[str, object] = {"name": name, "url": url}
+    # full — 옛 한도(8,000자·파일 2개)가 아닌 전문 방식으로 처리했다는 표시. 못 읽은 파일도 처리는 끝난 것이다.
+    meta: dict[str, object] = {"name": name, "url": url, "full": True, "ok": False}
     if not url:
         meta["warning"] = "첨부 URL 이 없습니다."
         return meta
@@ -143,20 +166,25 @@ def _one(program: NormalizedProgram, attachment: dict[str, str], config: AttachC
         return meta
 
     meta["bytes"] = len(data)
-    # 한 번만 추출하고, 긴 쪽(practice_chars)까지 받아 둔 뒤 본문은 max_chars 로 자른다
-    extraction = attachments.extract_text(
-        name or resolved, data, max_chars=max(config.max_chars, config.practice_chars)
-    )
+    # 한 번만 추출한다 — 본문은 자르지 않는다(파일당 상한 attachments.MAX_TEXT_CHARS 만)
+    extraction = attachments.extract_text(name or resolved, data)
     meta["kind"] = attachments.kind_of(name or resolved, data)
     meta["method"] = extraction.method
     meta["chars"] = len(extraction.text)
     meta["tables"] = extraction.tables
     if extraction.warnings:
         meta["warnings"] = extraction.warnings[:4]
+    if extraction.truncated:
+        meta["truncated"] = True
     if extraction.ok:
+        meta["ok"] = True
         # 본문은 attachment_text 로 모으고 meta 에는 남기지 않는다
-        meta["_text"] = extraction.text[: config.max_chars].rstrip()
-        meta["_practice"] = practice_slice(extraction.text, max_chars=config.practice_max)
+        meta["_text"] = extraction.text.rstrip()
+        # 절차 표시는 예전과 같은 범위(앞 practice_chars)에서만 찾는다 — 규칙 초안이 달라지지 않게
+        head = extraction.text
+        if len(head) > config.practice_chars:
+            head = head[: config.practice_chars].rstrip() + "…"
+        meta["_practice"] = practice_slice(head, max_chars=config.practice_max)
     else:
         meta["warning"] = extraction.warnings[0] if extraction.warnings else "텍스트를 찾지 못했습니다."
     return meta

@@ -12,6 +12,9 @@
 #   tools/queue/queue.sh put <이름> <올릴 파일> [커밋 메시지]   # 대기열 브랜치가 없으면 만든다
 #   tools/queue/queue.sh clear <처리한 파일>                    # 그사이 새 결과가 안 올라왔을 때만 비운다
 #
+# 대기열 항목의 원문은 source_parts(조각)다 — 끝까지 읽고 조각의 receipt 를 순서대로 결과의 receipts 에 넣는다.
+# 반영이 끝나면 워크플로가 다음 묶음을 올린다 — 다시 pull 하면 이어서 받는다.
+#
 # 환경변수: QUEUE_REPO(기본은 아래) · QUEUE_BRANCH(pipeline/queue) · QUEUE_DIR(.queue)
 # 파일 모양·흐름: docs/ai-refine.md
 set -euo pipefail
@@ -146,7 +149,7 @@ PY
     fi
     ;;
   *)
-    sed -n '2,15p' "$0"
+    sed -n '2,18p' "$0"
     exit 2
     ;;
 esac

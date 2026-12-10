@@ -29,7 +29,8 @@ from xml.etree import ElementTree
 from . import http, hwp5
 
 USER_AGENT = "edu-data/0.2 (+https://edu.mmooaa.com)"
-MAX_TEXT_CHARS = 60_000
+# 파일 하나에서 꺼내는 글자 수 상한 — 전문을 다 읽되 폭주만 막는다
+MAX_TEXT_CHARS = 300_000
 DEFAULT_MAX_BYTES = 8_000_000
 _PRIVATE_USE = re.compile("[\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]")
 
@@ -40,6 +41,8 @@ class Extraction:
     method: str = ""
     warnings: list[str] = field(default_factory=list)
     tables: int = 0
+    # 상한(max_chars)에 걸려 뒤가 잘렸다
+    truncated: bool = False
 
     @property
     def ok(self) -> bool:
@@ -95,6 +98,7 @@ def extract_text(filename: str, data: bytes, *, max_chars: int = MAX_TEXT_CHARS)
         return Extraction(warnings=[f"지원하지 않는 형식입니다: {filename or '(이름 없음)'}"])
     if len(result.text) > max_chars:
         result.text = result.text[:max_chars].rstrip() + "…"
+        result.truncated = True
         result.warnings.append(f"텍스트가 길어 {max_chars:,}자에서 잘랐습니다.")
     return result
 
