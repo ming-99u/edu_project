@@ -1,10 +1,10 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-09T22:20:14+00:00",
+  "applied_at": "2026-12-10T22:18:29+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 7,
-    "published": 0,
+    "applied": 10,
+    "published": 4,
     "stale": 0,
     "missing": 0,
     "rejected": 0,
@@ -12,18 +12,32 @@
     "errors": 0
   },
   "applied": [
-    "pen_job:1185957",
-    "pen_job:1185980",
-    "pen_job:1185998",
-    "pen_job:1185981",
-    "pen_job:1185968",
-    "pen_job:1185954",
-    "pen_job:1185960"
+    "pen_job:1186171",
+    "pen_job:1186170",
+    "pen_job:1186169",
+    "pen_job:1186160",
+    "gew_welfare:1200265",
+    "gew_welfare:1200264",
+    "gew_welfare:1200262",
+    "sen_welfare:20260324135339176",
+    "sen_welfare:20260324135215163",
+    "jbe_budget:1140057"
   ],
-  "published": [],
+  "published": [
+    "pen_job:1186171",
+    "pen_job:1186170",
+    "pen_job:1186169",
+    "pen_job:1186160"
+  ],
   "stale": [],
   "missing": [],
   "rejected": [],
   "skipped": [],
-  "errors": []
+  "errors": [],
+  "indexnow": {
+    "submitted": 4,
+    "status": 200,
+    "ok": true,
+    "error": ""
+  }
 }
