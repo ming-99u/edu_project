@@ -39,6 +39,9 @@ assert.deepEqual(deadlineDisplay('상시', null, now), { text: '상시 신청 �
 assert.equal(deadlineDisplay('2026-11-03 ~ 2026-11-09', null, now).dday, 'D-2');
 assert.equal(deadlineDisplay('2026-09-16 ~ 2026-10-09', null, now).closed, true);
 assert.equal(deadlineDisplay('연초 공고', null, now).text, '연초 공고');
+// 2026-12-10: 날짜를 못 읽은 글은 '상시 신청 가능'이 아니라 '기간 확인' — 상시는 원문이 그렇게 적은 글만
+assert.deepEqual(deadlineDisplay(null, null, now), { text: '기간 확인', days: null, dday: '기간 확인', closed: false });
+assert.deepEqual(deadlineDisplay('공고 시 별도 안내', null, now), { text: '공고 시 별도 안내', days: null, dday: '기간 확인', closed: false });
 
 // 카드 마감 문구 — 원문이 이미 "까지·이내"로 끝나면 "까지"를 또 붙이지 않는다 ("예산 소진 시까지까지")
 assert.equal(untilSuffix('사업 공고일 ~ 예산 소진 시까지'), '예산 소진 시까지');

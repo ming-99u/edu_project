@@ -308,17 +308,24 @@ _AMOUNT_TOKEN = re.compile(
 )
 # 단위 뒤에 숫자가 바로 붙은 모양(`만원15`, `원 인상10,000`) — 표 칸이 뒤집힌 표식
 _AMOUNT_BROKEN = re.compile(r"(?:만\s*원|천\s*원|억\s*원|원|점)\s*\d")
+# 날짜 — 금액·일수가 아니다. "2026년 12월 9일"의 `일`을 일수로 읽어 '얼마' 칸에 날짜가 올라갔다(2026-12-10).
+_DATE_LIKE = re.compile(r"(?:\d{4}\s*[.\-/년]\s*)?\d{1,2}\s*[.월]\s*\d{1,2}\s*일?")
 AMOUNT_FALLBACK = "원문 확인"
 
 
+def _has_figure(text: str) -> bool:
+    """날짜를 걷어낸 뒤에도 금액·일수 토큰이 남는가."""
+    return bool(_AMOUNT_TOKEN.search(_DATE_LIKE.sub(" ", text)))
+
+
 def sane_amount(value: object) -> str:
-    """'얼마' 칸에 쓸 수 있는 금액 문구인지 — 깨진 표 조각이면 빈 문자열."""
+    """'얼마' 칸에 쓸 수 있는 금액 문구인지 — 깨진 표 조각이거나 날짜뿐이면 빈 문자열."""
     text = _clean(value)
     if not text or len(text) > 120:
         return ""
     if _AMOUNT_BROKEN.search(text):
         return ""
-    if not _AMOUNT_TOKEN.search(text):
+    if not _has_figure(text):
         return ""
     return text
 
@@ -346,16 +353,16 @@ def _figure(text: str) -> str:
     preferred = ("기본복지점수", "복지점수", "지원금액", "지원 한도", "지원한도", "지원 내용", "월 ", "부여일수", "휴가일수")
     figure = r"\d[\d,.]*\s*(?:점|원|만원|천원|일)"
     for line in candidates:
-        if any(word in line for word in preferred) and re.search(figure, line):
+        if any(word in line for word in preferred) and re.search(figure, line) and _has_figure(line):
             return line[:100]
     for line in candidates:
-        if re.search(figure, line) and any(
+        if re.search(figure, line) and _has_figure(line) and any(
             word in line for word in ("지원", "한도", "금액", "수당", "급여", "예산", "연가", "휴가", "일수")
         ):
             return line[:100]
     # 재직기간별 부여일수 표의 한 줄 — "5년 이상 10년 미만 : 5일" 처럼 금액 낱말이 없다
     for line in candidates:
-        if re.search(figure, line) and re.search(r"(?:재직\s*기간|근속|년\s*이상)", line):
+        if re.search(figure, line) and _has_figure(line) and re.search(r"(?:재직\s*기간|근속|년\s*이상)", line):
             return line[:100]
     return ""
 
@@ -367,8 +374,8 @@ def _figure(text: str) -> str:
 _PERIOD_RANGE = re.compile(
     r"(?P<label>공고\s*(?:및|와|과)?\s*접수\s*기간|접수\s*기간|신청\s*기간|모집\s*기간|응모\s*기간|공모\s*기간|"
     r"청구\s*기간|제출\s*기간|사용\s*기간|적용\s*기간|운영\s*기간)"
-    r"\s*[:：]?\s*"
-    r"\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}\.?\s*(?:\([^)]{0,12}\))?"
+    r"\s*[:：|]?\s*"  # 라벨과 날짜 사이 — `:` `-` 와 표 칸 구분자(`접수기간 | 12. 9. ~ 12. 15.`)
+    r"(?:\d{4}\s*[.\-/년]\s*)?\d{1,2}\s*[.\-/월]\s*\d{1,2}\.?\s*(?:\([^)]{0,12}\))?"
     r"(?:\s*\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?"
     r"\s*[~∼\-–]\s*"
     r"(?:\d{4}\s*[.\-/년]\s*)?\d{1,2}\s*[.\-/월]\s*\d{1,2}\.?\s*(?:\([^)]{0,12}\))?"
@@ -386,7 +393,9 @@ def _period(text: str) -> str:
         for match in _PERIOD_RANGE.finditer(line):
             label = _SPACES.sub("", match.group("label"))
             rank = next((i for i, word in enumerate(_PERIOD_PRIORITY) if word in label), len(_PERIOD_PRIORITY))
-            found.append((rank, _SPACES.sub(" ", match.group(0)).strip(" :：")))
+            # 표 칸 구분자(|)는 화면에 그대로 두지 않는다 — "접수기간 | 12. 9. ~ 12. 15." → "접수기간 12. 9. ~ 12. 15."
+            value = _SPACES.sub(" ", match.group(0).replace("|", " ")).strip(" :：")
+            found.append((rank, value))
     if found:
         found.sort(key=lambda row: row[0])
         return found[0][1][:120]

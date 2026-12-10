@@ -117,6 +117,71 @@ class BusanRecruitPeriodTest(unittest.TestCase):
         self.assertEqual(normalize.parse_period("사업기간: 2026. 1. 1. ~ 12. 31. (추진일정)"), (None, None))
 
 
+class AmendedNoticeTest(unittest.TestCase):
+    """정정 공고 — '변경 전'과 '변경 후'가 함께 있으면 변경 후가 지금 기준 (2026-12-10 부산알로이시오초)."""
+
+    BODY = (
+        "2026년12월2일 시행 학교법인소년의집학원 공고 제2026-22호에 변동사항이 있어 아래와 같이 변경하여 시행하고자 합니다. "
+        "*변경사항: 응시원서 접수 및 채용 일정 "
+        "1.변경 전 가. 응시원서 접수 : 2026.12.21.(월)~ 12.22.(화) 16:00 나. 1차 합격자 발표 : 2026.12.23.(수) 13:00 "
+        "2.변경 후 가.응시원서접수 : 2026.12.21.(월)~ 12.23.(수) 16:00 나.1차 합격자 발표 : 2026.12.24.(목) 13:00 "
+        "*기타 자세한 사항은 첨부파일 참고해주시기 바랍니다."
+    )
+
+    def test_after_section_wins(self):
+        self.assertEqual(normalize.parse_period(self.BODY, posted_at="2026-12-09"), ("2026-12-21", "2026-12-23"))
+        self.assertNotEqual(normalize.parse_deadline(self.BODY, posted_at="2026-12-09"), "2026-12-22")
+
+    def test_plain_notice_keeps_first_period(self):
+        text = "1. 원서 접수 기간 - 2026.12.8.(화) ~ 2026.12.11.(금) 13시 2. 채용 인원"
+        self.assertEqual(normalize.parse_period(text, posted_at="2026-12-09"), ("2026-12-08", "2026-12-11"))
+
+
+class YearlessTablePeriodTest(unittest.TestCase):
+    """표 행에 해가 없는 기간 — 게시일의 해를 물려받고, 해를 모르면 날짜를 만들지 않는다.
+
+    2026-12-10 유아놀이상담사 모집 글: 표 행 `1차 서류심사 | 접수기간 | 12. 9.(수) ~ 12. 15.(화) 17:00`
+    을 못 읽어 `/open` 에 '상시 신청 가능' 으로 나오고 D-day·JobPosting 에서 빠졌다.
+    """
+
+    BODY = (
+        "2027년도 교육가족상담실 유아놀이상담사 모집 공고 2026년 12월 9일 "
+        "3. 활동 조건 가. 계약 기간: 2027. 1. 1. ~ 2027. 12. 31. (1년) 나. 상담 대상: 부산시내 3~5세 유아 및 보호자 "
+        "4. 모집 일정 및 접수처 구분 | 일정 | 비고 1차 서류심사 | 접수기간 | 12. 9.(수) ~ 12. 15.(화) 17:00 "
+        "합격자 발표 | 12. 16.(수) 15:00 | 합격자 개별 통지"
+    )
+
+    def test_year_from_posted_at(self):
+        self.assertEqual(normalize.parse_period(self.BODY, posted_at="2026-12-09"), ("2026-12-09", "2026-12-15"))
+
+    def test_year_from_document_date(self):
+        # 게시일을 안 넘겨도 문서에 적힌 "2026년 12월 9일"을 물려받는다
+        self.assertEqual(normalize.parse_period(self.BODY), ("2026-12-09", "2026-12-15"))
+
+    def test_no_year_hint_leaves_it_unknown(self):
+        # 해를 어디서도 못 찾으면 추정하지 않는다 — 화면은 '기간 확인'
+        self.assertEqual(
+            normalize.parse_period("1차 서류심사 | 접수기간 | 12. 9.(수) ~ 12. 15.(화) 17:00"),
+            (None, None),
+        )
+
+    def test_application_period_beats_contract_period(self):
+        # 계약 기간(2027~)이 앞에 있어도 접수기간 라벨이 붙은 구간이 신청 기간이다
+        start, _end = normalize.parse_period(self.BODY, posted_at="2026-12-09")
+        self.assertEqual(start, "2026-12-09")
+
+    def test_range_across_new_year(self):
+        self.assertEqual(
+            normalize.parse_period("접수기간: 12. 30. ~ 1. 5.", posted_at="2026-12-28"),
+            ("2026-12-30", "2027-01-05"),
+        )
+        # 해가 끝에만 적힌 꿴 — 시작은 전 해다
+        self.assertEqual(
+            normalize.parse_period("접수기간: 12. 30. ~ 2027. 1. 5.", posted_at="2026-12-28"),
+            ("2026-12-30", "2027-01-05"),
+        )
+
+
 class RecruitCategoryTest(unittest.TestCase):
     """채용 공고 분류 — 2026-12-09 라이브 두 건."""
 
@@ -129,3 +194,34 @@ class RecruitCategoryTest(unittest.TestCase):
         title = "2027년 북부교육지원청 시설관리실무사 채용"
         body = "시설관리실무사(기간제) 채용. 응시자격: 연령 제한 없음, 자격증"
         self.assertEqual(normalize.classify(title, body, default="맞춤형복지"), "기간제·공무직")
+
+    def test_play_counselor_recruit_is_contract_category(self):
+        # 2026-12-10: 본문에 '상담'이 많아 제휴·생활로 공개됐다 — 채용 게시판의 "○○사 모집"은 채용 허브로
+        title = "2027년도 교육가족상담실 유아놀이상담사 모집 공고"
+        body = "모래놀이상담·언어놀이상담·미술놀이상담 상담사 모집. 보호자 상담 및 양육상담"
+        self.assertEqual(normalize.classify(title, body, default="기간제·공무직"), "기간제·공무직")
+        # 채용 게시판이 아니면 이 고정 규칙은 걸리지 않는다
+        self.assertNotEqual(normalize.classify(title, body, default="맞춤형복지"), "기간제·공무직")
+
+
+class SummaryCutTest(unittest.TestCase):
+    """목록 카드 요약이 날짜·토막에서 끊기지 않게 (2026-12-10 `/latest` 맨 위 두 건)."""
+
+    def test_no_cut_inside_a_date(self):
+        text = (
+            "2027학년도 동래초등학교에서 근무할 시간강사(영어) 채용 계획을 다음과 같이 공고합니다.\n"
+            "1. 접수 기간: 2026. 12. 9.(수) ~ 12. 11.(금) 18:00"
+        )
+        lines = normalize.split_sentences(text, limit=2)
+        self.assertEqual(lines[0], "2027학년도 동래초등학교에서 근무할 시간강사(영어) 채용 계획을 다음과 같이 공고합니다.")
+        for line in lines:
+            self.assertFalse(line.endswith(("2026.", "12.")), line)
+
+    def test_numbered_fragment_is_not_a_sentence(self):
+        text = (
+            "2027년 부산한솔학교 운전원(공무원결원대체) 채용 공고\n"
+            "1. 채용인원: 4명\n2. 계약기간: 2027. 1. 1. ~ 2027. 12. 31.(1년, 기간제)"
+        )
+        lines = normalize.split_sentences(text, limit=2)
+        self.assertEqual(lines[0], "2027년 부산한솔학교 운전원(공무원결원대체) 채용 공고")
+        self.assertFalse(any(line.startswith("31.") for line in lines), lines)

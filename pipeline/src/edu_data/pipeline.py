@@ -230,6 +230,18 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     # edu_apply_program RPC(payload->>'apply_end')가 빈 값을 받아, 모든 글의 신청기간이 null 이 됐다.
     row["apply_start"] = program.apply_start
     row["apply_end"] = program.apply_end
+    # 본문이 "※ 세부내용 첨부파일 확인" 뿐이라 기간을 못 읽은 글 — 첨부한 공고문의 '접수·신청' 라벨 구간에서 읽는다.
+    # 이미 지난 기간은 쓰지 않는다(공개 글을 'expired' 로 잘못 내리지 않게). 2026-12-10 유아놀이상담사 글.
+    if not row.get("apply_end") and not row.get("deadline") and len(program.attachment_text.strip()) >= 80:
+        start, end = normalize.parse_application_period(
+            program.attachment_text, posted_at=program.posted_at
+        )
+        if end and end >= str(today_kst()):
+            row["apply_start"] = start
+            row["apply_end"] = end
+            row["deadline"] = (
+                normalize.parse_deadline(program.attachment_text, posted_at=program.posted_at) or end
+            )
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))

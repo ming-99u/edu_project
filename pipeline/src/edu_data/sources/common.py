@@ -32,11 +32,12 @@ def make_program(
     attachments: list[dict[str, str]] | None = None,
 ) -> NormalizedProgram:
     title = normalize.clean(title)
-    category = normalize.classify(title, body_text, default=default_category)
-    start, end = normalize.parse_period(f"{title}\n{body_text}")
-    deadline = normalize.parse_deadline(body_text) or end
-    summary = " ".join(normalize.split_sentences(body_text, limit=2))[:300]
     posted_iso = posted_at or dt.date.today().isoformat()
+    category = normalize.classify(title, body_text, default=default_category)
+    # 해 없는 표 행("접수기간 | 12. 9. ~ 12. 15.")은 게시일의 해를 물려받는다
+    start, end = normalize.parse_period(f"{title}\n{body_text}", posted_at=posted_iso)
+    deadline = normalize.parse_deadline(body_text, posted_at=posted_iso) or end
+    summary = " ".join(normalize.split_sentences(body_text, limit=2))[:300]
     extras: dict[str, Any] = {
         "board": source_label,
         "site": urllib.parse.urlsplit(url).netloc,

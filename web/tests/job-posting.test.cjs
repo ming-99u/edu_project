@@ -70,6 +70,11 @@ assert.equal(G.saneAmountText('시급 12,177원'), '시급 12,177원');
 assert.equal(G.saneAmountText('1억 5천만원'), '1억 5천만원');
 assert.equal(G.saneAmountText('급식비 월 만원15 월 만원16 원 인상10,000'), '', '표 칸이 뒤집힌 값');
 assert.equal(G.saneAmountText('없음'), '');
+// 2026-12-10: 휴가 일수(5~25일)는 '얼마' 칸의 값이다 — 다만 날짜를 금액으로 읽지 않는다
+assert.equal(G.saneAmountText('5~25일'), '5~25일', '장기재직휴가 부여일수');
+assert.equal(G.saneAmountText('재직기간 5년 이상 10년 미만 25일'), '재직기간 5년 이상 10년 미만 25일');
+assert.equal(G.saneAmountText('2026년 12월 9일'), '', '날짜의 일은 일수가 아니다');
+assert.equal(G.saneAmountText('2026. 12. 9. ~ 2026. 12. 20.'), '', '기간도 금액이 아니다');
 assert.equal(G.displayAmountText('급식비 월 만원15 원 인상10,000'), '원문 확인');
 assert.equal(G.displayAmountText(''), '', '값이 아예 없으면 줄을 그리지 않는다');
 assert.equal(

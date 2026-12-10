@@ -172,13 +172,20 @@ const list = (v: unknown, max: number, each: number): string[] | undefined => {
  * 화면에서 걸러야 한다 — 숫자·단위가 뒤집힌 문구는 읽는 사람을 헷갈리게 한다.
  */
 const AMOUNT_TOKEN =
-  /\d[\d,]*(?:\.\d+)?\s*(?:(?:억|조|천만|백만|만|천|백)\s*)*원|\d[\d,]*(?:\.\d+)?\s*(?:점|개월|시간|%)/;
+  /\d[\d,]*(?:\.\d+)?\s*(?:(?:억|조|천만|백만|만|천|백)\s*)*원|\d[\d,]*(?:\.\d+)?\s*(?:점|개월|시간|일|%)/;
 const AMOUNT_BROKEN = /(?:만\s*원|천\s*원|억\s*원|원|점)\s*\d/;
+/** 날짜 — 금액·일수가 아니다. "2026년 12월 9일"의 `일`을 일수로 읽어 금액으로 통과시켰다(2026-12-10) */
+const AMOUNT_DATE = /(?:\d{4}\s*[.\-/년]\s*)?\d{1,2}\s*[.월]\s*\d{1,2}\s*일?/g;
 
-/** 쓸 수 있는 금액 문구만 — 깨졌거나 숫자가 없으면 "" */
+/** 날짜를 걷어낸 뒤에도 금액·일수 토큰이 남는가 — 휴가 5~25일은 남고 "2026년 12월 9일"은 안 남는다 */
+function hasAmountFigure(text: string): boolean {
+  return AMOUNT_TOKEN.test(text.replace(AMOUNT_DATE, " "));
+}
+
+/** 쓸 수 있는 금액 문구만 — 깨졌거나 날짜뿐이거나 숫자가 없으면 "" */
 export function saneAmountText(value: string | null | undefined): string {
   const text = str(value, 200);
-  if (!text || AMOUNT_BROKEN.test(text) || !AMOUNT_TOKEN.test(text)) return "";
+  if (!text || AMOUNT_BROKEN.test(text) || !hasAmountFigure(text)) return "";
   return text;
 }
 

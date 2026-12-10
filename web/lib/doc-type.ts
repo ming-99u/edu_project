@@ -108,7 +108,7 @@ export function periodValue(
     const deadline = guideDeadlineLabel(options.deadline);
     if (deadline) return deadline;
   }
-  if (dlText !== "일정 확인 필요" && dlText !== "상시 신청 가능") return dlText;
+  if (dlText !== "일정 확인 필요" && dlText !== "상시 신청 가능" && dlText !== "기간 확인") return dlText;
   if (kind === "notice") return dlText;
   const year = titleYear(name);
   return year ? `${year}년 기준` : NO_PERIOD_TEXT;
