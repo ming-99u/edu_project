@@ -175,6 +175,11 @@ class YearlessTablePeriodTest(unittest.TestCase):
             normalize.parse_period("접수기간: 12. 30. ~ 1. 5.", posted_at="2026-12-28"),
             ("2026-12-30", "2027-01-05"),
         )
+        # 해가 끝에만 적힌 꿴 — 시작은 전 해다
+        self.assertEqual(
+            normalize.parse_period("접수기간: 12. 30. ~ 2027. 1. 5.", posted_at="2026-12-28"),
+            ("2026-12-30", "2027-01-05"),
+        )
 
 
 class RecruitCategoryTest(unittest.TestCase):

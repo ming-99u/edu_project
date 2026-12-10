@@ -258,8 +258,14 @@ def _period_bounds(
         return None, None
     end = ymd(f"{end_year or start[:4]}.{match.group(5)}.{match.group(6)}")
     if end and end < start:
+        # 끝이 시작보다 앞서면 해를 넘긴 구간이다(12. 30. ~ 1. 5.). 어느 쪽 해를 물릴 수밖에 없었는지에 따라
+        # 끝을 다음 해로 올리거나(시작의 해를 알 때) 시작을 전 해로 내린다(끝의 해만 적혔을 때).
+        shift = -1 if (end_year and not match.group(1)) else 1
         try:
-            end = dt.date.fromisoformat(end).replace(year=dt.date.fromisoformat(end).year + 1).isoformat()
+            if shift < 0:
+                start = dt.date.fromisoformat(start).replace(year=dt.date.fromisoformat(start).year - 1).isoformat()
+            else:
+                end = dt.date.fromisoformat(end).replace(year=dt.date.fromisoformat(end).year + 1).isoformat()
         except ValueError:
             pass
     return start, end
