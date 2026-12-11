@@ -15,6 +15,7 @@ import { normalizeSido, sidoAliases } from "./regions";
 import { daysUntil, deadlineEnd, isPastEnd, kstToday, openEndFilter } from "./deadline";
 import { rankRecommendations, RECOMMEND_MIN, type RecommendSeed } from "./recommend";
 import { saneAmountText } from "./program-guide";
+import { tidyTitle } from "./site";
 
 // 어떤 상태를 보여 주는지는 lib/program-status.ts 가 정한다. 마감 정리가 내린 글(status='expired')은
 // VISIBLE_STATUS 에 없으므로 목록·검색·추천·비교·사이트맵에서 자동으로 빠진다.
@@ -158,7 +159,7 @@ export function toProgramRecord(row: ProgramRow): ProgramRecord {
   return {
     id: row.id,
     fields: {
-      사업명: row.name ?? "",
+      사업명: tidyTitle(row.name ?? ""),
       카테고리: row.category ?? "",
       지원대상: row.target ?? "",
       지원금액: saneAmountText(row.amount ?? ""),

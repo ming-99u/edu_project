@@ -25,6 +25,7 @@ import { track } from "@/lib/track";
 import {
   WELFARE_OFFICES,
   calcWelfare,
+  claimDeadlineState,
   formatPoints,
   formatWon,
   type WelfareOffice,
@@ -84,6 +85,12 @@ export default function WelfareCalculator({
   // 주소 파라미터 프리필 — /calculator/welfare?office=경기&years=12&children=2 로 열면 그 값이 채워진다.
   // 서버 렌더 결과는 기본값 그대로 두고(ISR 유지) 브라우저에서 한 번만 읽는다 — hydration 불일치 없음.
   const [ready, setReady] = useState(false);
+  // 청구 마감이 이미 지났는지는 **열어 본 날** 기준이다 — 배포 때 그린 HTML 의 날짜로 판단하면
+  // 12월 2일이 지나도 "아직 청구할 수 있어요"가 남는다. 서버 그림은 빈 값(false)으로 두고 브라우저에서 고친다.
+  const [today, setToday] = useState("");
+  useEffect(() => {
+    setToday(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10));
+  }, []);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const p = parseWelfareParams(new URLSearchParams(window.location.search), offices.map((o) => o.code));
@@ -318,7 +325,21 @@ export default function WelfareCalculator({
                 <li>기본·근속·가족 점수는 해마다, 교육청 예산에 따라 달라질 수 있어요.</li>
                 <li>부부가 같은 교육청·학교에 있으면 같은 자녀 점수를 두 번 받을 수 없습니다.</li>
                 {rule.period && <li>운영 기간: {rule.period}</li>}
-                {rule.claimDeadline && <li>자율항목 청구 마감: {rule.claimDeadline} — 마감 뒤에는 쓰지 못한 점수가 사라져요.</li>}
+                {rule.claimDeadline && (
+                  <li>
+                    자율항목 청구 마감: {rule.claimDeadline}
+                    {claimDeadlineState(rule.claimDeadline, today).past ? (
+                      // 지난 날짜 — "마감 뒤에는…"만 적으면 지금도 청구할 수 있는 줄 읽는다(2026-12-11)
+                      <>
+                        {" "}
+                        <strong className="text-[var(--danger)]">(이미 지난 날짜)</strong> — 이번 해 청구는 끝났어요. 미청구
+                        점수는 소멸했는지 소속 기관에 확인하세요.
+                      </>
+                    ) : (
+                      " — 마감 뒤에는 쓰지 못한 점수가 사라져요."
+                    )}
+                  </li>
+                )}
                 {rule.note && <li>{rule.note}</li>}
               </ul>
               <Text as="p" size="sm" color="secondary">

@@ -12,6 +12,7 @@
  *   - 대상별   : 제목·대상 문구에서 교직원 대상 낱말(교사·신규·관리자…)로 묶는다
  */
 import { daysUntil, deadlineEnd } from "./deadline";
+import { tidyTitle } from "./site";
 
 export interface OpenHubItem {
   slug: string;
@@ -43,10 +44,12 @@ export interface OpenHub {
   withinWeek: number;
   /** D-8 이후 마감 */
   later: number;
-  /** 원문에 상시·수시·연중으로 적힌 건수 */
+  /** 원문에 상시·수시·연중(정기 접수 포함)으로 적힌 건수 */
   always: number;
   /** 날짜를 못 읽은 건수 — '기간 확인'(상시로 추정하지 않는다) */
   unknown: number;
+  /** 지침에 적힌 청구 마감이 이미 지난 자료 — '기간 확인'과 섮지 않게 따로 센다 */
+  pastClaim: OpenHubItem[];
   regions: CountItem[];
   categories: CountItem[];
   targets: CountItem[];
@@ -74,15 +77,46 @@ export interface OpenHubRow {
   target?: string | null;
 }
 
-function ddayLabel(days: number | null, always: boolean): string {
-  if (days === null) return always ? "상시" : "기간 확인";
+function ddayLabel(days: number | null, always: boolean, pastClaim = false): string {
+  if (days === null) {
+    if (pastClaim) return "마감 지남";
+    return always ? "상시" : "기간 확인";
+  }
   if (days === 0) return "오늘 마감";
   return `D-${days}`;
 }
 
-/** 원문 마감 문구가 상시·수시·연중인가 — 날짜를 못 읽은 글과 구분한다 */
+/**
+ * 원문 마감 문구가 상시·수시·연중인가 — 날짜를 못 읽은 글과 구분한다.
+ *
+ * 2026-12-11: '상시·수시·연중' 세 낱말만 보던 것이, 매월 정기 접수(전북 공무원 주택임차비
+ * "상시 접수·매월 1~15일 신청")를 '기간 확인'으로 밀어내 /open 상시가 0건이 됐다.
+ * 매월·매달·매년·분기·반기·정기처럼 **반복되는 접수 주기**도 상시로 센다.
+ */
 export function isAlwaysOpen(row: OpenHubRow): boolean {
-  return /상시|수시|연중/.test(`${row.deadline ?? ""} ${row.apply_end ?? ""}`.trim());
+  const text = `${row.deadline ?? ""} ${row.apply_end ?? ""}`.trim();
+  // 마감 칸이 딱 '상시' 인 글
+  if (/^(?:상시|수시|연중)$/.test(text)) return true;
+  // '상시 접수'·'수시 채용'처럼 행동 낱말이 붙은 것만 — '상시근로자' 같은 조건 문구를 상시로 읽지 않는다
+  return /(?:상시|수시|연중|정기)\s*(?:접수|신청|모집|공고|지원|운영|채용)|연중\s*수시|매월|매달|매년|분기|반기/.test(text);
+}
+
+/**
+ * 지침에 적힌 '청구 마감' 날짜 — 이미 지난 청구는 '기간 확인'이 아니라 '마감 지남'으로 보여 준다.
+ *
+ * 2026-12-11: 서울 맞춤형복지 지침(자율항목 청구·영수증 승인 마감 2026. 12. 2.)이 /open 의
+ * '기간 확인' 칸에 남아, 교직원이 아직 청구할 수 있는 것처럼 보였다.
+ * 해설 요약에 적힌 문장에서 **'청구·신청·제출 마감' 낱말 바로 뒤**의 연도 있는 날짜만 읽는다 —
+ * 본문의 다른 날짜(적용기간·지급일)를 마감으로 오해하지 않게.
+ */
+export function claimDeadlineOf(row: OpenHubRow): string | null {
+  const text = `${row.deadline ?? ""} ${row.summary ?? ""}`;
+  const match = text.match(
+    /(?:청구|신청|제출)\s*(?:[·ㆍ][가-힣\s]{2,12})?마감[^0-9]{0,15}(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/,
+  );
+  if (!match) return null;
+  const [, year, month, day] = match;
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 
 /** 제목·대상·요약에서 대상 묶음 하나를 고른다 (앞에 있는 묶음이 이긴다) */
@@ -105,6 +139,7 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
   let later = 0;
   let always = 0;
   let unknown = 0;
+  const pastClaim: OpenHubItem[] = [];
 
   for (const row of rows) {
     const slug = row.slug;
@@ -112,23 +147,30 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
     const end = deadlineEnd(row.apply_end ?? null, row.deadline ?? null);
     const days = end ? daysUntil(end, now) : null;
     if (days !== null && days < 0) continue;
+    // 지침의 청구 마감이 지난 자료 — 상시·기간 확인과 섮지 않게 따로 묶는다
+    const claim = days === null ? claimDeadlineOf(row) : null;
+    const claimPast = claim !== null && daysUntil(claim, now) < 0;
     if (days === null) {
-      if (isAlwaysOpen(row)) always += 1;
-      else unknown += 1;
+      if (!claimPast) {
+        if (isAlwaysOpen(row)) always += 1;
+        else unknown += 1;
+      }
     } else if (days === 0) todayCount += 1;
     else if (days <= 7) withinWeek += 1;
     else later += 1;
 
-    items.push({
+    const item: OpenHubItem = {
       slug,
-      name: row.name,
+      name: tidyTitle(row.name),
       category: row.category ?? null,
       region: row.region ?? null,
       district: row.district ?? null,
       days,
-      dday: ddayLabel(days, days === null && isAlwaysOpen(row)),
+      dday: ddayLabel(days, days === null && isAlwaysOpen(row), claimPast),
       summary: row.summary ?? null,
-    });
+    };
+    if (claimPast) pastClaim.push(item);
+    else items.push(item);
 
     const region = (row.region ?? "").trim() || "전국";
     regionCount.set(region, (regionCount.get(region) ?? 0) + 1);
@@ -148,7 +190,8 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   return {
-    total: items.length,
+    // 전체 건수는 지난 청구 자료까지 센다 — 화면의 묶음(오늘·7일 안·그 뒤·상시·기간 확인·청구 마감 지남)의 합과 맞춘다
+    total: items.length + pastClaim.length,
     closingSoon,
     all,
     todayCount,
@@ -156,6 +199,7 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
     later,
     always,
     unknown,
+    pastClaim,
     regions: sorted(regionCount),
     categories: sorted(categoryCount),
     targets: TARGET_BUCKETS.map((b) => ({ name: b.name, count: targetCount.get(b.name) ?? 0 })).filter(

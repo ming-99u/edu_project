@@ -36,9 +36,19 @@ interface Props {
    * 없으면 글을 받아 오는 동안 자리만 잡아 둔다(빈 목록 문구가 깜박이지 않게).
    */
   initial?: PostList;
+  /**
+   * 바로 위 "현장 팁" 칸에 쌓인 수 — 있으면 "아직 등록된 글이 없어요"라고 쓰지 않는다.
+   * 2026-12-11: 현장 팁 6건이 같은 화면에 있는데 "아직 등록된 실무 팁이 없어요"가 뜨는 모순.
+   */
+  fieldTipCount?: number;
 }
 
-export default function CommunityProgramReviews({ programId, programName, initial }: Props) {
+export default function CommunityProgramReviews({
+  programId,
+  programName,
+  initial,
+  fieldTipCount = 0,
+}: Props) {
   const { status } = useSession();
   const pathname = usePathname();
   const [data, setData] = useState<PostList | null>(initial ?? null);
@@ -160,8 +170,12 @@ export default function CommunityProgramReviews({ programId, programName, initia
           <Card className="mt-4">
             <EmptyState
               isCompact
-              title="아직 등록된 실무 팁이 없어요"
-              description="첫 팁을 남기면 같은 일을 하는 다음 사람에게 가장 큰 도움이 돼요."
+              title={fieldTipCount > 0 ? "회원이 남긴 글은 아직 없어요" : "아직 등록된 실무 팁이 없어요"}
+              description={
+                fieldTipCount > 0
+                  ? `위에 정리한 현장 팁 ${fieldTipCount}건은 공개 글을 읽고 다시 쓴 것이에요. 회원이 직접 남긴 글은 아직 없으니, 첫 번째로 남겨 주세요.`
+                  : "첫 팁을 남기면 같은 일을 하는 다음 사람에게 가장 큰 도움이 돼요."
+              }
               actions={
                 loggedIn ? (
                   <Button label="첫 팁 남기기" variant="secondary" onClick={() => setWriting(true)} />

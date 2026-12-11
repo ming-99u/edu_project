@@ -196,6 +196,13 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     else:
         row["status"] = "published"
     row["slug"] = slug_for(program.source, program.source_id)
+    # 날짜 없이 적힌 상시·정기 접수 — 마감 칸이 비면 /open 이 '기간 확인'으로 밀어낸다(2026-12-11).
+    # 원문(해설의 '언제' 칸, 처음부터 있던 요약)에 적힌 문구를 그대로 싣고, 날짜가 있는 글은 건드리지 않는다.
+    if not row.get("apply_end") and not row.get("deadline"):
+        phrase = normalize.always_period_phrase(((guide or {}).get("quick") or {}).get("when"))
+        phrase = phrase or normalize.always_period_phrase(program.summary)
+        if phrase:
+            row["deadline"] = phrase
     # 본문 — 게시판 본문이 거의 없고 첨부(공고문·지침)에만 내용이 있는 글이 많다.
     # 그런 글은 첨부에서 읽은 내용을 **표시용으로 정리한** 본문으로 만든다.
     # 예전에는 첨부 글자를 그대로(파일명·목차·쪽번호·표 조각까지) 한 문단 8,000자로 올려

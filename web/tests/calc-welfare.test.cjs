@@ -186,4 +186,20 @@ assert.equal(W.formatWon(0.5), '500원');
   assert.deepEqual(W.applyOfficeRules(W.WELFARE_OFFICES, [{ code: '서울', payload: null }]), W.WELFARE_OFFICES);
 }
 
+
+
+// ── 2026-12-11: 청구 마감이 지난 날짜인지 — 계산기 "(이미 지난 날짜)" 안내 ─────
+{
+  // 서울 자율항목 청구 마감 2026. 12. 2. — 12월 11일에 열면 이미 지난 날짜다
+  assert.deepEqual(W.claimDeadlineState('2026. 12. 2.', '2026-12-11'), { date: '2026-12-02', past: true });
+  assert.deepEqual(W.claimDeadlineState('2026. 12. 2.', '2026-12-02'), { date: '2026-12-02', past: false }, '마감 당일은 아직 지나지 않았다');
+  assert.deepEqual(W.claimDeadlineState('2026. 12. 15.', '2026-12-11'), { date: '2026-12-15', past: false }, '경기 12.15 는 아직');
+  assert.deepEqual(W.claimDeadlineState('2026년 12월 2일', '2026-12-11').date, '2026-12-02');
+  assert.deepEqual(W.claimDeadlineState('연말까지', '2026-12-11'), { date: null, past: false }, '날짜를 못 읽으면 판단하지 않는다');
+  assert.deepEqual(W.claimDeadlineState(undefined, '2026-12-11'), { date: null, past: false });
+  // 서울·경기 기본값이 실제로 그 날짜를 들고 있다 (지침 원문 확인값)
+  assert.equal(W.officeRule('서울').claimDeadline, '2026. 12. 2.');
+  assert.equal(W.officeRule('경기').claimDeadline, '2026. 12. 15.');
+}
+
 console.log('calc-welfare: ok');

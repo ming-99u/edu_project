@@ -16,7 +16,7 @@ import DetailPrograms, { DetailChanges, ExpiredNearby } from "@/components/Detai
 import { findPostBySlug, findProgramForDetail, isExpired, listSitemapPrograms } from "@/lib/db";
 import { normalizeSido } from "@/lib/regions";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
-import { SITE_NAME, SITE_URL, categoryPageByCategory, metaDescription, plainText } from "@/lib/site";
+import { SITE_NAME, SITE_URL, categoryPageByCategory, metaDescription, plainText, tidyTitle } from "@/lib/site";
 import { agencyLabel, contactText, sourceLabel } from "@/lib/program-contact";
 import { programDescription, programTitle } from "@/lib/seo";
 import { parseGuide, displayAmountText, type ProgramGuide } from "@/lib/program-guide";
@@ -127,6 +127,8 @@ interface PostData {
   시도?: string;
   시군구?: string;
   출처?: string;
+  /** 수집 소스 코드(pen_job·gne_job …) — 채용 게시판 판별에 쓴다 (화면에 그대로 보이지 않는다) */
+  출처코드?: string;
   담당?: string;
   문의?: string;
   /** 상세 해설 — 체크리스트·서류·실수·비교·FAQ (lib/program-guide.ts) */
@@ -179,7 +181,7 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
     return {
       data: {
         id: program.id,
-        제목: program.name ?? "",
+        제목: tidyTitle(program.name ?? ""),
         슬러그: program.slug ?? slug,
         카테고리: program.category ?? "",
         요약: program.summary ?? undefined,
@@ -206,6 +208,7 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
         // JSON-LD dateModified 는 원래 시각(UTC ISO)을 쓴다
         확인시각: checkedAtIso ?? program.source_updated_at ?? undefined,
         출처: sourceLabel(program.source),
+        출처코드: program.source ?? undefined,
         // "주택토지과" 처럼 부서만 보이지 않게 상위 기관을 앞에 붙인다 (구조화 데이터 provider 에도 그대로 쓴다)
         담당: agencyLabel(program.provider_name, program.managing_agency),
         문의: program.contact ?? undefined,
@@ -331,6 +334,8 @@ function jsonLd(post: PostData, source: string) {
     validThrough: deadlineEnd(post.신청마감일, post.마감일),
     datePosted: post.발행일,
     url: pageUrl,
+    // 채용 게시판(pen_job·gne_job) 글은 직종만 적은 제목도 채용 공고로 본다 (2026-12-11)
+    sourceCode: post.출처코드,
   });
   if (job) graph.push(job);
   return { "@context": "https://schema.org", "@graph": graph };
@@ -709,7 +714,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
             {/* 회원이 직접 남긴 실무 팁 & 건의 — 공식 정보·해설을 읽은 자리에서 이어진다.
                 누구나 전문을 읽는다(2026-11-30). 쓰기만 로그인 회원. */}
             {post.id && (
-              <CommunityProgramReviews programId={post.id} programName={post.제목} />
+              <CommunityProgramReviews programId={post.id} programName={post.제목} fieldTipCount={fieldTips.length} />
             )}
 
             <DetailChanges

@@ -61,6 +61,31 @@ const noArea = J.jobPostingJsonLd({ ...base, region: null, district: null }, TOD
 assert.equal(noArea.jobLocation.address.addressRegion, undefined);
 assert.equal(noArea.jobLocation.address.addressCountry, 'KR');
 
+// ── 2026-12-11: 오늘 새 채용 4건 중 2건에 JobPosting 이 없었다 ─────────────────
+// 1186170 "…방과후학교 개인위탁 외부강사 모집" — '모집' 단독이 JOB_ACTION 에 없었다
+assert.equal(J.isJobPosting('2026학년도 부산한별학교 겨울방학 중 방과후학교 개인위탁 외부강사 모집'), true, "'모집' 단독도 채용 낱말이다");
+// 1186160 "2027년 부산체육고등학교 수영장 안내원, 안전요원" — 모집 낱말도, 직종 목록에 있는 낱말도 없다
+assert.equal(J.isJobPosting('2027년 부산체육고등학교 수영장 안내원, 안전요원'), false, '일반 게시판이면 채용 글인지 알 수 없다');
+assert.equal(
+  J.isJobPosting('2027년 부산체육고등학교 수영장 안내원, 안전요원', 'notice', { sourceCode: 'pen_job' }),
+  true,
+  '채용 게시판(부산 학교인력채용) 글은 직종만 적어도 채용 공고다',
+);
+assert.equal(
+  J.isJobPosting('2026년 교육공무직원 맞춤형복지제도 운영계획', 'material', { sourceCode: 'pen_job' }),
+  false,
+  '채용 게시판이어도 자료형(운영계획)은 제외',
+);
+
+// 마크업까지 — 마감일·게시일이 있으면 JobPosting 이 생긴다
+const boardJob = J.jobPostingJsonLd(
+  { ...base, title: '2027년 부산체육고등학교 수영장 안내원, 안전요원', sourceCode: 'pen_job' },
+  TODAY,
+);
+assert.equal(boardJob['@type'], 'JobPosting');
+assert.equal(boardJob.title, '2027년 부산체육고등학교 수영장 안내원, 안전요원');
+assert.equal(J.jobPostingJsonLd({ ...base, title: '2027년 부산체육고등학교 수영장 안내원, 안전요원' }, TODAY), null, '소스 코드 없이는 예전처럼 제외');
+
 // ── '얼마' 칸 금액 가드 ────────────────────────────────────
 const G = lib('program-guide');
 assert.equal(G.saneAmountText('지원금액 월 30만원'), '지원금액 월 30만원');

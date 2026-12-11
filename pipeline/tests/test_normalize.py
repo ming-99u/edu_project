@@ -225,3 +225,29 @@ class SummaryCutTest(unittest.TestCase):
         lines = normalize.split_sentences(text, limit=2)
         self.assertEqual(lines[0], "2027년 부산한솔학교 운전원(공무원결원대체) 채용 공고")
         self.assertFalse(any(line.startswith("31.") for line in lines), lines)
+
+
+class TitleAndAlwaysPeriodTest(unittest.TestCase):
+    """제목 파일명 밑줄·상시 정기 접수 문구 (2026-12-11 점검)."""
+
+    def test_tidy_title_removes_file_name_underscore(self):
+        self.assertEqual(
+            normalize.tidy_title("부산항공고등학교 공무원결원대체(시설관리실무사_기간제) 채용"),
+            "부산항공고등학교 공무원결원대체(시설관리실무사 기간제) 채용",
+        )
+        self.assertEqual(normalize.tidy_title("2026_맞춤형복지_운영계획"), "2026 맞춤형복지 운영계획")
+        # 영문 코드의 밑줄은 그대로 둔다 (주소·식별자)
+        self.assertEqual(normalize.tidy_title("a_b 코드"), "a_b 코드")
+        self.assertEqual(normalize.tidy_title(None), "")
+
+    def test_always_period_phrase(self):
+        # 전북 공무원 주택임차비 — 원문 "상시 접수·지원"
+        self.assertEqual(normalize.always_period_phrase("상시 접수·지원 · 지원기간 2년(2년 범위 내 1회 연장)"), "상시 접수·지원")
+        self.assertEqual(
+            normalize.always_period_phrase("상시 접수(매월 1~15일 신청, 25일 선정 통지, 말일경 송금) · 지원기간 2년"),
+            "상시 접수(매월 1~15일 신청, 25일 선정 통지, 말일경 송금)",
+        )
+        self.assertEqual(normalize.always_period_phrase("매월 1일 ~ 15일까지 신청"), "매월 1일 ~ 15일까지 신청")
+        self.assertEqual(normalize.always_period_phrase("2026. 12. 9. ~ 12. 11. 18:00"), "")
+        # '상시근로자'는 상시 접수가 아니다
+        self.assertEqual(normalize.always_period_phrase("상시근로자 5인 미만 사업장"), "")
