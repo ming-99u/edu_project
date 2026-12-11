@@ -95,6 +95,21 @@ export function plainText(s: string | null | undefined): string {
     .trim();
 }
 
+/**
+ * 제목에 섞인 파일명 흔적(밑줄)을 걷어낸다 — "공무원결원대체(시설관리실무사_기간제) 채용".
+ *
+ * 2026-12-11: 게시판 제목에 첨부 파일명을 붙여 넣은 글이 있어, H1·목록 카드·RSS 제목에
+ * `시설관리실무사_기간제` 처럼 밑줄이 그대로 나갔다. 밑줄 앞뒤 중 한쪽이라도 한글이면 빈칸으로 바꾸고,
+ * 영문만으로 된 `a_b` 같은 코드는 그대로 둔다.
+ */
+export function tidyTitle(s: string | null | undefined): string {
+  return String(s ?? "")
+    // 밑줄 앞뒤 중 한쪽이라도 한글이면 파일명 흔적이다 — `a_b` 같은 영문 코드는 건드리지 않는다
+    .replace(/(?<=[가-힣])\s*_\s*|\s*_\s*(?=[가-힣])/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** 메타 설명용 — 평문화 후 길이 제한 */
 export function metaDescription(s: string | null | undefined, max = 150): string {
   const t = plainText(s);

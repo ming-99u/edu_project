@@ -31,7 +31,7 @@ def make_program(
     author: str = "",
     attachments: list[dict[str, str]] | None = None,
 ) -> NormalizedProgram:
-    title = normalize.clean(title)
+    title = normalize.tidy_title(title)
     posted_iso = posted_at or dt.date.today().isoformat()
     category = normalize.classify(title, body_text, default=default_category)
     # 해 없는 표 행("접수기간 | 12. 9. ~ 12. 15.")은 게시일의 해를 물려받는다

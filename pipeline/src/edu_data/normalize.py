@@ -144,6 +144,47 @@ def clean(value: object) -> str:
     return _WS.sub(" ", strip_control(value)).strip()
 
 
+# 제목에 솜인 파일명 표시(밑줄) — "공무원결원대체(시설관리쉤무사_기간제) 채용"
+# 2026-12-11: 부산 학교인력채용 제목에 첨부 파일명이 붙어, H1·목록·RSS 에 밑줄이 그대로 나갔다.
+# 밑줄 앞뒤 중 한쪽이라도 한글이면 파일명 혼적이다 — `a_b` 같은 영문 코드는 건드리지 않는다.
+_TITLE_UNDERSCORE = re.compile(r"(?<=[가-힣])\s*_\s*|\s*_\s*(?=[가-힣])")
+
+
+def tidy_title(value: object) -> str:
+    """게시판 제목에서 파일명 밑줄·중복 공백을 걸러 낸다."""
+    return _WS.sub(" ", _TITLE_UNDERSCORE.sub(" ", strip_control(value))).strip()
+
+
+# "상시 접수", "매월 1~15일 신청" 처럼 날짜가 없는 상시·정기 접수 문구 — 마감일 대신 이 문장을 싣는다.
+# 2026-12-11: 전북 공무원 주택임차비(상시 접수·매월 1~15일 신청)처럼 날짜가 없으면 deadline 이 비어
+# /open 이 '기간 확인'으로 밀어냈다(어제 수정 부작용으로 상시 0건).
+_ALWAYS_PERIOD = re.compile(
+    r"(?:상시|수시|연중|매월|매달|매년|분기|반기|정기)\s*(?:접수|신청|모집|지원|운영|채용)"
+    r"|연중\s*수시"
+    r"|매월\s*\d{1,2}\s*일"
+)
+_ALWAYS_STOP = re.compile(r"[.。\n]|\s+[·ㆍ/]\s+|\s{2,}")
+
+
+def always_period_phrase(value: object, *, max_chars: int = 60) -> str:
+    """날짜 없이 적힌 상시·정기 접수 문구를 그대로 꺼낸다 — 없으면 빈 문자열.
+
+    "상시 접수·지원 · 지원기간 2년" -> "상시 접수·지원"처럼 첫 토막만 남긴다.
+    잃어버리지 않게 원문 문장을 쓰고, 문장 경계(마침표·줄바꿈)에서 끊는다.
+    """
+    text = clean(value)
+    if not text:
+        return ""
+    match = _ALWAYS_PERIOD.search(text)
+    if not match:
+        return ""
+    tail = text[match.start() :]
+    stop = _ALWAYS_STOP.search(tail)
+    phrase = (tail[: stop.start()] if stop else tail).strip(" ,·ㆍ/-")
+    return phrase[:max_chars].strip()
+
+
+
 def strip_tags(value: object) -> str:
     if value is None:
         return ""

@@ -125,8 +125,10 @@ export function deadlineDisplay(
     const raw = (deadlineText ?? "").trim();
     // 원문에 상시·수시·연중으로 적힌 글만 '상시'다. 날짜를 못 읽은 글을 '상시 신청 가능'으로 뭉개면
     // 5일 뒤 마감인 공고를 상시로 오해한다(2026-12-10 유아놀이상담사 글). 그런 글은 '기간 확인'으로 둔다.
-    const always = /상시|수시|연중/.test(raw);
-    const text = always ? "상시 신청 가능" : raw || "기간 확인";
+    const always = /상시|수시|연중|매월|매달|매년|분기|반기|정기/.test(raw);
+    // "상시 접수(매월 1~15일 신청)" 처럼 접수 주기가 함께 적혔으면 그 문장을 그대로 보여 준다 —
+    // "상시 신청 가능"으로 줄이면 어떻게 신청하는지가 사라진다(2026-12-11).
+    const text = always ? (raw.length > 12 ? raw : "상시 신청 가능") : raw || "기간 확인";
     return { text, days: null, dday: always ? "상시" : "기간 확인", closed: false };
   }
   const days = daysUntil(end, now);

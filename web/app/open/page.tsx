@@ -104,6 +104,7 @@ export default async function OpenPage() {
             hub.later ? `그 뒤 마감 ${hub.later}건` : null,
             `상시 ${hub.always}건`,
             hub.unknown ? `기간 확인 ${hub.unknown}건` : null,
+            hub.pastClaim.length ? `청구 마감 지남 ${hub.pastClaim.length}건` : null,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -198,6 +199,28 @@ export default async function OpenPage() {
               </Link>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* 지침에 적힌 청구 마감이 지난 자료 — '기간 확인'에 몰아 두면 아직 신청할 수 있는 것처럼 읽힌다.
+          지우지 않고 따로 보여 주되, 마감이 지났음을 먼저 밝힌다(2026-12-11) */}
+      {hub.pastClaim.length > 0 && (
+        <section className="mb-10" aria-labelledby="open-past-claim">
+          <div className="flex items-end justify-between gap-3">
+            <Heading level={2} id="open-past-claim">
+              청구 마감이 지난 자료
+            </Heading>
+            <Text as="span" size="sm" color="secondary">
+              {hub.pastClaim.length}건
+            </Text>
+          </div>
+          <Card elevation="low" padding={5} className="mt-3">
+            <Text as="p" size="sm" color="secondary">
+              지침에 적힌 청구·신청 마감일이 이미 지난 자료예요. 올해 점수·비용 청구는 끝났을 수 있으니, 제도 내용과
+              내년 일정을 확인하는 참고용으로 보세요.
+            </Text>
+            <ItemList items={hub.pastClaim.slice(0, 12)} empty="" />
+          </Card>
         </section>
       )}
 

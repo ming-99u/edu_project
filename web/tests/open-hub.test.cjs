@@ -82,3 +82,49 @@ test("targetBucketOf — 제목·대상에서 교직원 대상 묶음 하나", (
   assert.equal(openHub.targetBucketOf({ name: "2026년 안내", target: "교육공무직" }), "교육공무직·기간제");
   assert.equal(openHub.targetBucketOf({ name: "아무 자료" }), null);
 });
+
+// ── 2026-12-11: 상시 접수 감지 복구 · 지난 청구 마감 분리 ─────────────
+test("isAlwaysOpen — 매월 정기 접수도 상시다 (전북 주택임차비)", () => {
+  // 어제 '상시·수시·연중' 세 낱말만 보던 탓에 /open 상시가 0건이 됐다
+  assert.equal(openHub.isAlwaysOpen({ name: "주택임차비", deadline: "상시 접수(매월 1~15일 신청)" }), true);
+  assert.equal(openHub.isAlwaysOpen({ name: "주택임차비", deadline: "매월 1일 ~ 15일까지 신청" }), true);
+  assert.equal(openHub.isAlwaysOpen({ name: "수시 채용", deadline: "수시 채용" }), true);
+  assert.equal(openHub.isAlwaysOpen({ name: "연중 수시", deadline: "연중 수시" }), true);
+  assert.equal(openHub.isAlwaysOpen({ name: "2026년 기준", deadline: "" }), false, "날짜를 못 읽은 글은 상시가 아니다");
+  assert.equal(openHub.isAlwaysOpen({ name: "상시근로자 5인 미만", deadline: "상시근로자" }), false, "상시근로자는 상시 접수가 아니다");
+});
+
+test("buildOpenHub — 정기 접수는 상시로 세고, 청구 마감이 지난 자료는 따로 묶는다", () => {
+  const rows = [
+    { slug: "jbe", name: "2026년도 공무원 주택임차비 지원 계획", deadline: "상시 접수(매월 1~15일 신청)", region: "전북" },
+    {
+      slug: "sen",
+      name: "2026년 공무원 맞춤형복지 업무처리 지침",
+      region: "서울",
+      summary: "2026년 서울특별시교육청 맞춤형복지 업무처리 지침이다. 자율항목 청구 마감은 2026년 12월 2일이며 단체보험은 생명·상해와 의료비 보장으로 구성된다.",
+    },
+    {
+      slug: "future-claim",
+      name: "2026년 경기 맞춤형복지 운영 안내",
+      region: "경기",
+      summary: "자율항목 복지점수 청구 마감은 2026. 12. 15. 입니다.",
+    },
+  ];
+  const hub = openHub.buildOpenHub(rows, NOW); // KST 2026-12-03
+  assert.equal(hub.always, 1, "매월 정기 접수도 상시로 센다");
+  assert.equal(hub.unknown, 1, "아직 오지 않은 청구 마감은 기간 확인");
+  assert.equal(hub.pastClaim.length, 1, "지난 청구 마감은 따로");
+  assert.equal(hub.pastClaim[0].slug, "sen");
+  assert.equal(hub.pastClaim[0].dday, "마감 지남");
+  assert.equal(hub.all.some((i) => i.slug === "sen"), false, "'지금 볼 수 있는' 목록에는 넣지 않는다");
+  assert.equal(hub.total, 3, "전체 건수는 지난 청구 자료까지 센다");
+  const sum = hub.todayCount + hub.withinWeek + hub.later + hub.always + hub.unknown + hub.pastClaim.length;
+  assert.equal(sum, hub.total, "묶음의 합이 총계와 맞는다");
+});
+
+test("claimDeadlineOf — '청구 마감' 낱말 바로 뒤 연도 있는 날짜만 읽는다", () => {
+  assert.equal(openHub.claimDeadlineOf({ name: "x", summary: "자율항목 청구 마감은 2026년 12월 2일이며" }), "2026-12-02");
+  assert.equal(openHub.claimDeadlineOf({ name: "x", summary: "청구·영수증 승인 마감 2026. 12. 2." }), "2026-12-02");
+  assert.equal(openHub.claimDeadlineOf({ name: "x", summary: "적용기간 2026. 1. 1.~12. 31." }), null, "적용기간은 청구 마감이 아니다");
+  assert.equal(openHub.claimDeadlineOf({ name: "x", summary: "12월 2일까지 청구" }), null, "연도를 모르면 추정하지 않는다");
+});

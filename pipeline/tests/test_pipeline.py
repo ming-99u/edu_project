@@ -67,6 +67,26 @@ class RowTest(unittest.TestCase):
         self.assertNotIn("[지침.hwpx]", row["content_html"], "파일명 머리는 본문에 남지 않는다")
         self.assertTrue(row["summary"].strip(), "요약이 비지 않는다")
 
+    def test_always_open_phrase_fills_deadline(self):
+        """날짜 없이 '상시 접수·매월 1~15일'만 적힌 글 — 마감 칸을 비워 두면 /open 이 '기간 확인'으로 민다.
+
+        2026-12-11: 전북 공무원 주택임차비(상시 접수·매월 1~15일 신청)처럼 날짜가 없는 글이
+        '기간 확인'으로 몰려 어제 /open 상시가 0건이 됐다.
+        """
+        item = program(name="2026년도 공무원 주택임차비 지원 계획", summary="", posted_at="2026-06-10")
+        guide = {"quick": {"when": "상시 접수·지원 · 지원기간 2년(2년 범위 내 1회 연장, 최장 4년)"}}
+        row = pipeline.program_to_row(item, guide=guide)
+        self.assertEqual(row["deadline"], "상시 접수·지원")
+        self.assertIsNone(row["apply_end"])
+
+    def test_date_period_is_not_overwritten(self):
+        """날짜가 있는 글은 그대로 — 상시 문구를 덮어쓰지 않는다."""
+        item = program(name="기간제 교원 채용", posted_at="2026-12-09", apply_start="2026-12-09", apply_end="2026-12-15")
+        guide = {"quick": {"when": "상시 접수"}}
+        row = pipeline.program_to_row(item, guide=guide)
+        self.assertEqual(row["apply_end"], "2026-12-15")
+        self.assertTrue(not row["deadline"] or row["deadline"].startswith("2026-12-15"))
+
     def test_short_summary_is_kept_when_attachment_missing(self):
         item = program(summary="지침", attachment_text="")
         row = pipeline.program_to_row(item)

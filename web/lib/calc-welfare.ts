@@ -435,3 +435,22 @@ export function formatWon(points: number): string {
   if (man) return `${man.toLocaleString("ko-KR")}만원`;
   return `${won.toLocaleString("ko-KR")}원`;
 }
+
+/**
+ * 자율항목 청구 마감이 이미 지난 날짜인가 — 계산기가 "마감 뒤에는 쓰지 못한 점수가 사라져요"만
+ * 적어 두면, 12월 2일이 지난 뒤에도 아직 청구할 수 있는 것처럼 읽힌다(2026-12-11 점검).
+ *
+ * "2026. 12. 2." 처럼 연도가 있는 값만 판단하고(연도가 없으면 이번 해로 추정하지 않는다),
+ * 날짜를 못 읽으면 `past: false` 다. `today` 는 테스트용(YYYY-MM-DD).
+ */
+export function claimDeadlineState(
+  claimDeadline?: string | null,
+  today?: string,
+): { date: string | null; past: boolean } {
+  const raw = String(claimDeadline ?? "").trim();
+  const match = raw.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);
+  if (!match) return { date: null, past: false };
+  const iso = `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+  const day = today ?? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  return { date: iso, past: iso < day };
+}
