@@ -1,6 +1,6 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-12T07:33:20+00:00",
+  "applied_at": "2026-12-12T07:40:06+00:00",
   "dry_run": false,
   "counts": {
     "applied": 8,
@@ -12,14 +12,14 @@
     "errors": 0
   },
   "applied": [
-    "gne_biz:20260921090459902",
-    "cbe_welfare:1569969",
-    "cbe_welfare:1569970",
-    "pen_job:1185540",
-    "pen_job:1185968",
-    "gne_biz:20260619113202287",
-    "goegn_help:1397085",
-    "goegn_help:1378713"
+    "cbe_labor:1581361",
+    "pen_job:1185768",
+    "gne_biz:20260918152421501",
+    "pen_job:1185954",
+    "pen_job:1185960",
+    "goegn_help:1384884",
+    "goegn_help:1413769",
+    "jje_hr:1437000"
   ],
   "published": [],
   "stale": [],
