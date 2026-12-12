@@ -96,7 +96,10 @@ export default async function OpenPage() {
       <header className="mt-4 mb-8">
         <Heading level={1}>{month}월, 지금 확인할 수 있는 교직원 자료 {hub.total}건</Heading>
         <Text as="p" display="block" color="secondary" className="mt-2">
-          신청 기간이 지나지 않은 자료만 모았어요.{" "}
+          {/* 지침·매뉴얼은 신청 기간이 없는 게 정상이라 '지나지 않은 자료'와 함께 모은다(2026-12-12) */}
+          {hub.material > 0
+            ? "신청 기간이 지나지 않은 자료와, 신청 기간이 없는 지침·자료를 함께 모았어요."
+            : "신청 기간이 지나지 않은 자료만 모았어요."}{" "}
           {/* 묶음을 겹치지 않게 나눈다 — 오늘 마감을 '7일 안 마감'에 또 세면 합계가 총계와 안 맞는다(2026-12-10) */}
           {[
             `오늘 마감 ${hub.todayCount}건`,
