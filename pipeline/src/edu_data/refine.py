@@ -377,7 +377,7 @@ _PERIOD_RANGE = re.compile(
     r"\s*[:：|]?\s*"  # 라벨과 날짜 사이 — `:` `-` 와 표 칸 구분자(`접수기간 | 12. 9. ~ 12. 15.`)
     r"(?:\d{4}\s*[.\-/년]\s*)?\d{1,2}\s*[.\-/월]\s*\d{1,2}\.?\s*(?:\([^)]{0,12}\))?"
     r"(?:\s*\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?"
-    r"\s*[~∼\-–]\s*"
+    r"\s*[~∼\-–～〜]\s*"
     r"(?:\d{4}\s*[.\-/년]\s*)?\d{1,2}\s*[.\-/월]\s*\d{1,2}\.?\s*(?:\([^)]{0,12}\))?"
     r"(?:\s*\d{1,2}\s*[:시]\s*\d{0,2}\s*분?)?"
     r"(?:\s*까지)?"
@@ -399,14 +399,14 @@ def _period(text: str) -> str:
     if found:
         found.sort(key=lambda row: row[0])
         return found[0][1][:120]
-    # 라벨이 없어도 표 밖 한 줄에 두 날짜와 '~' 가 있으면 기간으로 본다.
+    # 라벨이 없어도 표 밖 한 줄에 두 날짜와 '~' 가 있으면 기간으로 본다(전각 물결표 ～·〜 포함, 2026-12-12).
     # 표 행(|)은 칸 조각이라 쓰지 않는다 — 칸 이름과 값이 섞여 문장이 되지 않는다.
     for line in _lines(text):
         plain = _strip_bullet(line)
         if "|" in plain:
             continue
         dates = _DATE.findall(plain)
-        if 2 <= len(dates) and "~" in plain and len(plain) <= 120:
+        if 2 <= len(dates) and any(tilde in plain for tilde in ("~", "∼", "～", "〜")) and len(plain) <= 120:
             return plain[:120]
     return ""
 

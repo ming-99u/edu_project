@@ -16,7 +16,7 @@ import DetailPrograms, { DetailChanges, ExpiredNearby } from "@/components/Detai
 import { findPostBySlug, findProgramForDetail, isExpired, listSitemapPrograms } from "@/lib/db";
 import { normalizeSido } from "@/lib/regions";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
-import { SITE_NAME, SITE_URL, categoryPageByCategory, metaDescription, plainText, tidyTitle } from "@/lib/site";
+import { SITE_NAME, SITE_URL, categoryPageByCategory, cleanSummary, metaDescription, plainText, tidyTitle } from "@/lib/site";
 import { agencyLabel, contactText, sourceLabel } from "@/lib/program-contact";
 import { programDescription, programTitle } from "@/lib/seo";
 import { parseGuide, displayAmountText, type ProgramGuide } from "@/lib/program-guide";
@@ -263,7 +263,8 @@ function postDescription(post: PostData): string {
   return (
     programDescription({
       name: post.제목,
-      summary: post.요약 || post.메타설명,
+      // 제목을 되풀이하는 요약은 빈 문자열 — 검색 결과 설명이 같은 말을 두 번 하지 않게(2026-12-12)
+      summary: cleanSummary(post.요약, post.제목) || post.메타설명,
       category: post.카테고리,
       region: post.시도,
       district: post.시군구,
@@ -330,6 +331,8 @@ function jsonLd(post: PostData, source: string) {
     region: post.시도,
     district: post.시군구,
     organization: post.담당 || post.출처,
+    // 제목에 채용 학교가 없을 때 본문에서 찾는다 — 고용주를 교육청으로만 내보내지 않게 (2026-12-12)
+    body: post.본문_HTML,
     description: postDescription(post),
     validThrough: deadlineEnd(post.신청마감일, post.마감일),
     datePosted: post.발행일,
@@ -508,8 +511,8 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               <Heading level={1}>
                 {post.제목}
               </Heading>
-              {post.요약 && (
-                <p className="mt-3 text-base sm:text-lg leading-relaxed text-[var(--text-muted)]">{plainText(post.요약)}</p>
+              {cleanSummary(post.요약, post.제목) && (
+                <p className="mt-3 text-base sm:text-lg leading-relaxed text-[var(--text-muted)]">{cleanSummary(post.요약, post.제목)}</p>
               )}
 
               {/* 핵심 요약 — 한눈에 보는 정보 */}
@@ -539,7 +542,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                   나간다는 지적을 받아 2026-12-08 걷었다. 상단에는 내부 이동(신청 방법 보기 ↓)만 둔다. */}
               {/* 공유 + 휴대폰 신청·찜 (넓은 화면은 오른쪽 카드가 맡는다) */}
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <ShareButtons title={post.제목} text={post.요약 ? plainText(post.요약) : undefined} url={`${SITE_URL}/post/${encodeURIComponent(post.슬러그)}`} slug={post.슬러그} />
+                <ShareButtons title={post.제목} text={cleanSummary(post.요약, post.제목) || undefined} url={`${SITE_URL}/post/${encodeURIComponent(post.슬러그)}`} slug={post.슬러그} />
                 {(primaryHref || post.id) && (
                   <div className="flex items-center gap-2 lg:hidden">
                     {post.id && <BookmarkButton programId={post.id} name={post.제목} size="sm" />}
@@ -586,7 +589,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
             {/* 상단 광고 — '한눈에 보기' 를 읽은 지점. 첫 화면은 콘텐츠로 시작하므로 제목 카드 위에는 두지 않는다 */}
             <AdGate surface="in-article" slot="post-top" className="ad-banner-wrap" />
 
-            {!post.가공본문 && !post.요약 && (
+            {!post.가공본문 && !cleanSummary(post.요약, post.제목) && (
               <Banner
                 status="info"
                 title="교육청 원문 그대로 보여 드려요"

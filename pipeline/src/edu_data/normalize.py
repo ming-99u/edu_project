@@ -85,11 +85,16 @@ _PERIOD_LABEL = (
 # 시작 날짜의 해는 없을 수 있다 — 표 행 "접수기간 | 12. 9.(수) ~ 12. 15.(화) 17:00" 처럼
 # 문서 안에 한 번만 해를 적고 표에서는 생략한다. 해는 parse_period 가 게시일·앞선 날짜에서 물려받는다
 # (2026-12-10: 유아놀이상담사 모집 글이 이 꼴이라 기간을 못 읽어 '상시'로 남았다).
+# 기간 구간의 물결표 — 반각 `~`·`∼`(U+223C)·`-`·`–` 에 더해 **전각 `～`(U+FF5E)·`〜`(U+301C)** 도 받는다.
+#   2026-12-12 점검: 부산 학교인력채용 "기간: 2026.12.11.(금) 16:00 ～ 2026.12.16.(수) 10:00"(한글 입력기에서
+#   찍히는 전각 물결표)을 못 읽어 `pen-job-1186245` 가 `/open`·D-day·JobPosting 에서 '기간 확인'으로 빠졌다.
+#   같은 날 다른 채용 글은 반각 `~` 라 정상으로 보였다.
+_RANGE_SEP = r"[~∼\-–～〜]"
 _PERIOD = re.compile(
     _PERIOD_LABEL
     + r"\s*[:：\-–|]?\s*"  # 라벨과 날짜 사이의 `:` `-`, 표 칸 구분자(`접수기간 | 12. 9. ~ 12. 15.`)
     + r"(?:(20\d{2})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})\.?\s*일?"
-    + rf"\s*{_WEEKDAY}\s*{_TIME}\s*[~∼\-–]\s*"
+    + rf"\s*{_WEEKDAY}\s*{_TIME}\s*{_RANGE_SEP}\s*"
     + r"(?:(20\d{2})[.\-/년]\s*)?(\d{1,2})[.\-/월]\s*(\d{1,2})"
 )
 # 정정(변경) 공고 — 한 문서에 '변경 전'과 '변경 후'가 함께 적히면 지금 기준은 '변경 후'다.
@@ -489,8 +494,128 @@ def tidy_lead(text: object, *, max_chars: int = 260) -> str:
     else:
         plain_out = plain
     plain_out = _LEAD_TAIL_LABEL.sub("", plain_out).strip(" ,;·")
+    plain_out = strip_filler(plain_out)
     if len(plain_out) > max_chars:
         plain_out = plain_out[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;·") + "…"
     if len(plain_out) < 20:
         return plain[:max_chars]
     return plain_out
+
+
+# ── 원문 상투어·제목 중복 걷어 내기 ───────────────────────────
+#
+# 2026-12-12 점검: `/latest`·`/open` 카드 리드가 원문 그대로였다.
+#   “2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용 공고 ※ 기타 자세한 사항은 공고문을 참조바랍니다.”
+# 제목을 한 번 더 쓰고, 끝에 '공고문 참조'만 붙은 문장이라 카드가 정보를 주지 못했다(리드가 원문 그대로인 글 23%).
+# 상투어는 문장 어디에나 올 수 있어(중간에 붙는 공문도 있다) **낱말 덩어리만 걷어 내고** 나머지는 살린다.
+_FILLER_PATTERNS = (
+    # “※ 기타 자세한 사항은 공고문을 참조바랍니다.” · “세부 내용은 붙임 참고하세요”
+    re.compile(
+        r"(?:※|☞|◈|●|○|\*)?\s*(?:기타\s*|그\s*밖\s*|그\s*외\s*)?(?:자세한|세부|구체적인)\s*(?:사항|내용|일정)"
+        r"[^.。\n]{0,40}?(?:참조|참고|확인)\s*(?:하시기\s*)?(?:바랍니다|바람|하세요|하십시오|주시기\s*바랍니다)?"
+    ),
+    # “붙임과 같이 안내드립니다” · “첨부파일 참고” — 앞의 목적격 조사(을·를)까지 같이 걷어 낸다(“매뉴얼을 .” 방지)
+    re.compile(r"(?:[을를]\s*)?(?:※|☞|\*)?\s*(?:붙임|첨부(?:\s*파일)?)\s*(?:과|와|을|를|대로|의)?\s*(?:같이|참고|참조)[^.。\n]{0,20}"),
+    # 끝에 남는 첨부 수 표기 — “…채용 공고 1부.”
+    re.compile(r"\s*[（(]?\s*\d{1,2}\s*부\s*[)）]?\s*[.。]?\s*$"),
+)
+# 비교할 때 무시하는 글자 — 띄어쓰기·문장부호만 다른 중복을 같은 말로 본다
+_IGNORED = re.compile(r"[\s.,·ㆍ\-–—()\[\]{}<>「」『』:;'\"!?※☞*]")
+
+
+def _squash(value: str) -> str:
+    """띄어쓰기·문장부호를 지운 비교용 문자열."""
+    return _IGNORED.sub("", value)
+
+
+# 요약을 제목과 비교할 때 무시하는 낱말 — 어디에나 붙는 공문 낱말
+_TITLE_STOPWORDS = frozenset(
+    "공고 안내 안내문 안내드립니다 안내합니다 자료 공지 게시 게시글 부 명 등 및 관련 첨부 붙임 위 건 내역 내용 사항"
+    " 대하여 대해 드립니다 합니다 입니다 알림 알려드립니다 공문 시행 건의 안".split()
+)
+
+
+def _words(value: str) -> set[str]:
+    """낱말 묶음 — 한글·영문 2자 이상, 숫자는 4자리(연도)만."""
+    return {
+        word for word in re.findall(r"[가-힣A-Za-z]{2,}|\d{4}", value) if word not in _TITLE_STOPWORDS
+    }
+
+
+def _only_title_words(body: str, name: str) -> bool:
+    """body 가 제목 낱말만 다시 나열한 것인가 — 그런 문장은 요약이 아니다."""
+    words = _words(body)
+    if not words:
+        return True
+    title_words = _words(name)
+    if not title_words:
+        return False
+    return all(any(word in title for title in title_words) for word in words)
+
+
+def strip_filler(value: object) -> str:
+    """원문 상투어(공고문 참조·붙임 참고)를 걷어 낸 문장 — 없으면 빈 문자열.
+
+    낱말 덩어리만 지우고 남은 문장은 그대로 둔다 — “접수는 12월 17일까지입니다. ※ 자세한 사항은 붙임 참조”
+    → “접수는 12월 17일까지입니다.”
+    """
+    out = clean(value)
+    if not out:
+        return ""
+    for pattern in _FILLER_PATTERNS:
+        out = pattern.sub(" ", out)
+    out = re.sub(r"\s+([.。])", r"\1", clean(out))  # “매뉴얼 .” → “매뉴얼.”
+    return out.strip(" ,;·ㆍ-–—|:：")
+
+
+def _cut_prefix(body: str, name: str) -> str:
+    """body 머리에 name 이 (띄어쓰기·문장부호만 다르게) 있으면 그만큼 잘라 낸다."""
+    target = _squash(name)
+    if not body or len(target) < 2:
+        return body
+    consumed = 0
+    for index, char in enumerate(body):
+        if not _IGNORED.match(char):
+            consumed += 1
+        if consumed >= len(target):
+            head = _squash(body[: index + 1])
+            if head.startswith(target):
+                return body[index + 1 :].lstrip(" ,;·ㆍ-–—|:：")
+            return body
+    return body
+
+
+def tidy_summary(value: object, *, title: object = "", max_chars: int = 300) -> str:
+    """카드·검색에 쓰는 요약 — 상투어·제목 중복을 걷어 내고, 남는 게 없으면 빈 문자열.
+
+    2026-12-12 점검(카드 리드가 원문 그대로인 글 23%):
+      · “2027학년도 대명여자고등학교 … 채용 공고 ※ 기타 자세한 사항은 공고문을 참조바랍니다.”
+        → 제목을 되풀이하고 '공고문 참조'만 붙어 **아무 정보도 없다**. 제목만 남으면 빈 문자열로 돌려
+        부르는 쪽(파이프라인)이 첨부 요약·지원대상으로 대신하게 한다.
+      · “2027학년도 남성여자고등학교 기간제교사 채용 공고 2027학년도 남성여자고등학교 … 공고1부.”
+        → 같은 제목이 두 번 + '1부.' → 빈 문자열.
+    짧아도 제목과 겹치지 않는 요약(“지침”·“기간제·공무직 자료”)은 그대로 둔다 — 있는 정보를 지우지 않는다.
+    """
+    body = strip_filler(value)
+    name = clean(title)
+    cut = False
+    for _ in range(3):
+        if not body:
+            break
+        trimmed = _cut_prefix(body, name) if name else body
+        if trimmed == body:
+            break
+        cut = True
+        body = strip_filler(trimmed)
+    body = clean(body).lstrip(" ,;·ㆍ-–—|:：")
+    if not _squash(body):
+        return ""
+    # 제목을 걷어 내고 남은 게 몇 글자뿐이면 제목 + 상투어였던 것 — 요약으로 쓰지 않는다
+    if cut and len(_squash(body)) < 15:
+        return ""
+    # 제목 낱말만 다시 나열한 문장(“… 채용 공고”·“(3차) 공고” 코드)도 요약이 아니다
+    if name and _only_title_words(body, name):
+        return ""
+    if len(body) > max_chars:
+        body = body[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;·") + "…"
+    return body

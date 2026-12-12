@@ -86,6 +86,33 @@ assert.equal(boardJob['@type'], 'JobPosting');
 assert.equal(boardJob.title, '2027년 부산체육고등학교 수영장 안내원, 안전요원');
 assert.equal(J.jobPostingJsonLd({ ...base, title: '2027년 부산체육고등학교 수영장 안내원, 안전요원' }, TODAY), null, '소스 코드 없이는 예전처럼 제외');
 
+// ── 2026-12-12: 고용주(hiringOrganization)는 교육청이 아니라 실제 채용 학교 ──────────
+// 라이브: 제목 "2027년 부산체육고등학교 수영장 안내원, 안전요원" 인데 hiringOrganization 은 "부산광역시교육청"
+assert.equal(J.hiringOrgName('2027년 부산체육고등학교 수영장 안내원, 안전요원'), '부산체육고등학교');
+assert.equal(J.hiringOrgName('2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용'), '대명여자고등학교');
+assert.equal(J.hiringOrgName('2027학년도 남성여자고등학교 시간강사 채용'), '남성여자고등학교');
+// 띄어쓰기 없이 연도가 붙은 제목 — "2026학년도부산맹학교 …"
+assert.equal(
+  J.hiringOrgName('2026학년도부산맹학교 방학 중 기간제 돌봄전담사(초단시간 근로자) 채용'),
+  '부산맹학교',
+  '연도 표기가 학교명에 붙어도 이름만 남긴다',
+);
+assert.equal(J.hiringOrgName('2027년 북부교육지원청 시설관리실무사 채용'), '북부교육지원청');
+// 제목에 없으면 본문에서 (첫 8,000자 안의 학교명)
+assert.equal(
+  J.hiringOrgName('2026학년도 기간제 교원 채용 공고', '<p>채용권자는 지산고등학교장입니다.</p>', '부산광역시교육청'),
+  '지산고등학교',
+);
+// 못 찾으면 지금처럼 담당 기관 — 원문에 없는 이름을 만들지 않는다
+assert.equal(J.hiringOrgName('2026학년도 기간제 교원 채용 공고', null, '경상남도교육청'), '경상남도교육청');
+assert.equal(J.hiringOrgName('기간제 교원 채용 공고'), '교육청');
+
+const schoolJob = J.jobPostingJsonLd(
+  { ...base, title: '2027년 부산체육고등학교 수영장 안내원, 안전요원', sourceCode: 'pen_job' },
+  TODAY,
+);
+assert.equal(schoolJob.hiringOrganization.name, '부산체육고등학교', '구조화 데이터의 고용주가 학교다');
+
 // ── '얼마' 칸 금액 가드 ────────────────────────────────────
 const G = lib('program-guide');
 assert.equal(G.saneAmountText('지원금액 월 30만원'), '지원금액 월 30만원');

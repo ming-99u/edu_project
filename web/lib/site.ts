@@ -116,6 +116,68 @@ export function metaDescription(s: string | null | undefined, max = 150): string
   return t.length > max ? t.slice(0, max - 1) + "…" : t;
 }
 
+/** cleanSummary 비교에서 무시하는 낱말 — 어디에나 붙는 공문 낱말 */
+const TITLE_STOPWORDS = new Set(
+  "공고 안내 안내문 안내드립니다 안내합니다 자료 공지 게시 게시글 부 명 등 및 관련 첨부 붙임 위 건 내역 내용 사항 대하여 대해 드립니다 합니다 입니다 알림 알려드립니다 공문 시행 건의 안".split(
+    " ",
+  ),
+);
+
+/**
+ * 카드·검색에 쓰는 요약 — 원문 상투어와 제목 중복을 걷어 낸다.
+ *
+ * 2026-12-12 점검: 배포된 DB 값 중에는 카드 리드가
+ *   “2027학년도 대명여자고등학교 … 채용 공고 ※ 기타 자세한 사항은 공고문을 참조바랍니다.”
+ * 처럼 제목을 되풀이하고 '공고문 참조'만 붙은 요약이 남아 있었다. 파이프라인(pipeline/normalize.py
+ * tidy_summary)이 다음 수집부터 같은 규칙으로 정리하지만, 이미 공개된 글은 다음 배포·재수집 전까지
+ * 옛 값을 들고 있으므로 화면에서도 같은 기준으로 걸러 낸다. 남는 게 없으면 빈 문자열 — 카드가
+ * 지원대상으로 대신한다.
+ */
+export function cleanSummary(s: string | null | undefined, title?: string | null, max = 300): string {
+  const squash = (value: string) => value.replace(/[\s.,·ㆍ\-–—()\[\]{}<>「」『』:;'"!?※☞*]/g, "");
+  const filler = [
+    /(?:※|☞|◈|●|○|\*)?\s*(?:기타\s*|그\s*밖\s*|그\s*외\s*)?(?:자세한|세부|구체적인)\s*(?:사항|내용|일정)[^.。\n]{0,40}?(?:참조|참고|확인)\s*(?:하시기\s*)?(?:바랍니다|바람|하세요|하십시오|주시기\s*바랍니다)?/g,
+    /(?:[을를]\s*)?(?:※|☞|\*)?\s*(?:붙임|첨부(?:\s*파일)?)\s*(?:과|와|을|를|대로|의)?\s*(?:같이|참고|참조)[^.。\n]{0,20}/g,
+    /\s*[（(]?\s*\d{1,2}\s*부\s*[)）]?\s*[.。]?\s*$/,
+  ];
+  let body = plainText(s);
+  for (const pattern of filler) body = body.replace(pattern, " ");
+  body = body.replace(/\s+([.。])/g, "$1").replace(/\s+/g, " ").trim().replace(/^[ ,;·ㆍ\-–—|:：]+/, "");
+
+  const name = plainText(title);
+  const target = squash(name);
+  let cut = false;
+  for (let i = 0; i < 3 && body && target.length >= 2; i += 1) {
+    // 앞에서부터 글자를 세어 title 과 (띄어쓰기·문장부호만 다르게) 같은 머리를 잘라 낸다
+    let consumed = 0;
+    let end = -1;
+    for (let index = 0; index < body.length; index += 1) {
+      if (!/[\s.,·ㆍ\-–—()\[\]{}<>「」『』:;'"!?※☞*]/.test(body[index])) consumed += 1;
+      if (consumed >= target.length) {
+        if (squash(body.slice(0, index + 1)).startsWith(target)) end = index + 1;
+        break;
+      }
+    }
+    if (end < 0) break;
+    body = body.slice(end).replace(/^[ ,;·ㆍ\-–—|:：]+/, "");
+    cut = true;
+    for (const pattern of filler) body = body.replace(pattern, " ");
+    body = body.replace(/\s+/g, " ").trim();
+  }
+
+  if (!squash(body)) return "";
+  if (cut && squash(body).length < 15) return "";
+  if (name) {
+    const words = new Set((body.match(/[가-힣A-Za-z]{2,}|\d{4}/g) ?? []).filter((word) => !TITLE_STOPWORDS.has(word)));
+    const titleWords = name.match(/[가-힣A-Za-z]{2,}|\d{4}/g) ?? [];
+    if (words.size && titleWords.length && [...words].every((word) => titleWords.some((t) => word.includes(t) || t.includes(word)))) {
+      return "";
+    }
+  }
+  return body.length > max ? `${body.slice(0, max - 1).trimEnd()}…` : body;
+}
+
+
 /**
  * 운영자 정보 — 소개·문의·개인정보처리방침·약관이 함께 쓴다.
  * 배포 환경변수로 채운다. 비어 있으면 화면에 "준비 중"으로 보인다.

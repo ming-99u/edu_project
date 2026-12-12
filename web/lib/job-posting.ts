@@ -13,6 +13,8 @@
  *  2) 마감이 지난 글은 넣지 않는다 — 구글은 마감 지난 JobPosting 을 오류로 본다.
  *  3) 모집 기간(validThrough)을 못 읽는 글도 넣지 않는다 — JobPosting 에는 마감일이 필요하다.
  *  4) 원문에 없는 값(급여·고용형태·직무 내용)은 만들지 않는다. 아는 것만 채운다.
+ *  5) hiringOrganization 은 제목·본문에 적힌 **채용 학교**를 먼저 쓴다 — 교육청을 고용주로 내보내면
+ *     채용 검색에서 "부산광역시교육청이 이 학교 교사를 뽑는다"로 읽힌다(2026-12-12 점검).
  */
 
 export interface JobPostingInput {
@@ -22,8 +24,10 @@ export interface JobPostingInput {
   /** 지역 (시·도·시군구) */
   region?: string | null;
   district?: string | null;
-  /** 기관·부서 — hiringOrganization */
+  /** 기관·부서 — hiringOrganization 의 마지막 후보(제목·본문에서 채용 기관을 못 찾았을 때) */
   organization?: string | null;
+  /** 글 본문(HTML·텍스트) — 제목에 채용 기관이 없을 때 여기서 찾는다 */
+  body?: string | null;
   /** 검색 결과 설명·요약 (JobPosting.description) */
   description?: string | null;
   /** 신청 마감일(YYYY-MM-DD) — 모집 기간을 못 읽었으면 null */
@@ -67,6 +71,34 @@ export function isJobPosting(
 }
 
 /**
+ * 채용 주체(hiringOrganization) — 공고 제목·본문에서 **실제 채용 기관(학교)** 을 먼저 찾는다.
+ *
+ * 2026-12-12 점검: 모든 채용 글의 고용주가 교육청이었다.
+ *   제목 "2027년 부산체육고등학교 수영장 안내원, 안전요원" / hiringOrganization "부산광역시교육청"
+ * 구글 채용 검색과 AI 답변은 hiringOrganization 을 "고용주"로 읽으므로, 제목에 있는 학교를 그대로 쓴다.
+ * 학교명을 못 찾으면 지금처럼 담당 기관(교육청) 이름을 쓴다 — 원문에 없는 이름을 만들지 않는다.
+ */
+const ORG_SUFFIX =
+  "(?:초등학교|중학교|고등학교|특수학교|유치원|학교|교육지원청|교육청|도서관|진흥원|연수원|사무국|학원)";
+/** 학교·기관 이름 한 토막 — 띄어쓰기를 건너뛸 수 없으므로 바로 앞 낱말까지만 묶인다 */
+const ORG_NAME = new RegExp(`([가-힣]{2,12}${ORG_SUFFIX})`);
+/** 이름 앞에 붙은 연도 표기 — "2026학년도부산맹학교" 처럼 띄어쓰기 없이 붙은 경우를 걷어 낸다 */
+const ORG_YEAR_PREFIX = /^(?:\d{4}\s*)?(?:학년도|년도|년)\s*/;
+
+/** 글에서 채용 기관(학교) 이름 하나 — 없으면 빈 문자열 */
+export function hiringOrgName(title: string, body?: string | null, fallback?: string | null): string {
+  for (const text of [title, body ?? ""]) {
+    const raw = String(text ?? "").replace(/<[^>]+>/g, " ");
+    if (!raw.trim()) continue;
+    const match = raw.match(ORG_NAME);
+    if (!match) continue;
+    const name = match[1].replace(ORG_YEAR_PREFIX, "").trim();
+    if (name.length >= 4) return name;
+  }
+  return String(fallback ?? "").trim() || "교육청";
+}
+
+/**
  * JobPosting 노드 — 채용 글이 아니거나, 마감일이 없거나, 마감이 지났으면 null.
  *   `today` 는 테스트용 (기본: 오늘, KST).
  */
@@ -92,7 +124,8 @@ export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToda
     validThrough: end,
     hiringOrganization: {
       "@type": "Organization",
-      name: String(input.organization ?? "").trim() || "교육청",
+      // 제목·본문에 있는 학교명 우선 — 없으면 담당 교육청(2026-12-12)
+      name: hiringOrgName(title, input.body, input.organization),
     },
     jobLocation: {
       "@type": "Place",

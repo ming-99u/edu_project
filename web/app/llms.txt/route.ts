@@ -1,5 +1,5 @@
 import { fetchProgramStats, listProgramsForLlms } from "@/lib/db";
-import { CATEGORY_PAGES, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SIDO_LIST, plainText } from "@/lib/site";
+import { CATEGORY_PAGES, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SIDO_LIST, cleanSummary } from "@/lib/site";
 import { isThinListing } from "@/lib/ad-policy";
 import { deadlineEnd, daysUntil } from "@/lib/deadline";
 import { normalizeSido } from "@/lib/regions";
@@ -57,6 +57,7 @@ export async function GET() {
     `- [맞춤형복지 점수 계산기](${SITE_URL}/calculator/welfare): ${CALCULATOR_SEO.welfare.description}`,
     `  - 파라미터: \`office\`(서울·경기·인천…17개 시도), \`years\`(근속연수 0~60), \`spouse\`(1/0), \`dependents\`(직계존속 수), \`children\`(자녀 수), \`hire\`(올해 발령 월 1~12, 이전 발령은 \`before\`), \`fixed\`(기간제 1/0), \`months\`(계약 개월 1~12), \`health\`(건강검진 1/0), \`optout\`(단체보험 면제 점수)`,
     `  - 예: ${SITE_URL}/calculator/welfare?office=경기&years=12&spouse=1&children=2`,
+    `  - 조건이 붙은 주소는 서버가 그 조건으로 계산한 **결과(점수·계산 내역)** 를 HTML 에 담아 돌려줍니다. 같은 주소를 조건 없이 열면 기본값(서울·근속 0년) 화면이 나오니, 조건을 인용할 때는 반드시 파라미터를 붙인 주소를 쓰세요.`,
     `  - 지표: 1점 = 1,000원. ${verifiedLabel}교육청은 2026년 지침 원문 확인값, 나머지 교육청은 국가 기준 참고값(verified=false).`,
     `  - 기계 판독 표: [${SITE_URL}/calc-rules.json](${SITE_URL}/calc-rules.json) — 교육청별 기본·근속·가족 점수를 그대로 담았습니다.`,
     `- [연가 일수 계산기](${SITE_URL}/calculator/leave): ${CALCULATOR_SEO.leave.description}`,
@@ -92,7 +93,8 @@ export async function GET() {
     "",
     ...programs.map((p) => {
       const where = p.region && p.region !== "전국" ? p.region : "전국 공통";
-      const desc = plainText(p.summary) || `${p.category ?? ""} 자료`;
+      // 제목을 되풀이하는 요약은 빈 문자열로 걸러진다 — 그때는 분야 이름으로 대신한다(2026-12-12)
+      const desc = cleanSummary(p.summary, p.name) || `${p.category ?? ""} 자료`;
       const name = p.name.replace(/\[/g, "(").replace(/\]/g, ")");
       // 마감을 줄에 병기한다 — 에이전트가 본문을 읽지 않고도 "언제까지"를 알 수 있게 (2026-12-07)
       const end = deadlineEnd(p.apply_end, p.deadline);

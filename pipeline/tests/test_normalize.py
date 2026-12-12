@@ -227,6 +227,84 @@ class SummaryCutTest(unittest.TestCase):
         self.assertFalse(any(line.startswith("31.") for line in lines), lines)
 
 
+class FullWidthTildePeriodTest(unittest.TestCase):
+    """전각 물결표 `～`(U+FF5E)·`〜`(U+301C) 기간 — 2026-12-12 점검.
+
+    부산 학교인력채용 `pen-job-1186245` 본문은 "기간: 2026.12.11.(금) 16:00 ～ 2026.12.16.(수) 10:00"
+    처럼 한글 입력기의 전각 물결표를 썼다. 구분자 문자 클래스에 두 글자가 없어 기간을 통째로 놓쳤고,
+    `/open`·D-day·JobPosting 에서 빠져 '기간 확인'으로 남았다.
+    """
+
+    BODY = "채용 기간: 2026.12.11.(금) 16:00 ～ 2026.12.16.(수) 10:00\n가. 원서접수: 2026.12.11.～12.16."
+
+    def test_fullwidth_tilde(self):
+        self.assertEqual(
+            normalize.parse_period("기간: 2026.12.11.(금) 16:00 ～ 2026.12.16.(수) 10:00", posted_at="2026-12-11"),
+            ("2026-12-11", "2026-12-16"),
+        )
+
+    def test_wave_dash(self):
+        self.assertEqual(
+            normalize.parse_period("접수기간: 2026.12.11〜2026.12.16"),
+            ("2026-12-11", "2026-12-16"),
+        )
+
+    def test_body_with_both_tildes(self):
+        self.assertEqual(normalize.parse_period(self.BODY, posted_at="2026-12-11"), ("2026-12-11", "2026-12-16"))
+
+    def test_deadline_follows_fullwidth_range(self):
+        text = "기간: 2026.12.11.(금) 16:00 ～ 2026.12.16.(수) 10:00까지"
+        self.assertEqual(normalize.parse_deadline(text, posted_at="2026-12-11"), "2026-12-16")
+
+
+class SummaryCleanupTest(unittest.TestCase):
+    """카드 리드 정리 — 2026-12-12 점검(리드가 원문 그대로인 글 23%)."""
+
+    def test_title_plus_notice_filler_is_dropped(self):
+        self.assertEqual(
+            normalize.tidy_summary(
+                "2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용 공고 ※ 기타 자세한 사항은 공고문을 참조바랍니다.",
+                title="2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용",
+            ),
+            "",
+        )
+
+    def test_duplicated_title_and_attachment_count(self):
+        self.assertEqual(
+            normalize.tidy_summary(
+                "2027학년도 남성여자고등학교 기간제교사 채용 공고 2027학년도 남성여자고등학교 기간제교사 채용 공고1부.",
+                title="2027학년도 남성여자고등학교 기간제교사 채용",
+            ),
+            "",
+        )
+
+    def test_real_sentence_survives_filler(self):
+        self.assertEqual(
+            normalize.strip_filler("접수는 12월 17일 13시까지입니다. ※ 자세한 사항은 붙임 참조"),
+            "접수는 12월 17일 13시까지입니다.",
+        )
+        self.assertEqual(
+            normalize.strip_filler("2026년 맞춤형복지 매뉴얼을 붙임과 같이 알려드립니다."),
+            "2026년 맞춤형복지 매뉴얼.",
+        )
+        self.assertEqual(
+            normalize.tidy_summary(
+                "부산한별학교가 겨울방학 방과후학교 외부강사 7명을 모집한다. 서류는 12월 17일 12시 도착분까지 낸다.",
+                title="2026학년도 부산한별학교 겨울방학 중 방과후학교 개인위탁 외부강사 모집",
+            ),
+            "부산한별학교가 겨울방학 방과후학교 외부강사 7명을 모집한다. 서류는 12월 17일 12시 도착분까지 낸다.",
+        )
+
+    def test_short_summary_not_overlapping_title_is_kept(self):
+        # 있는 정보를 지우지 않는다 — 제목과 겹치지 않는 짧은 요약은 그대로
+        self.assertEqual(normalize.tidy_summary("기간제·공무직 자료", title="공공부문 비정규직 처우개선 가이드라인"), "기간제·공무직 자료")
+        self.assertEqual(normalize.tidy_summary("지침", title="2026년도 공무원 주택임차비 지원 계획"), "지침")
+
+    def test_plain_summary_passes_through(self):
+        text = "2026년 서울특별시교육청 공무원 및 기간제교원 맞춤형복지 업무처리 지침이다. 기본 1,100점이다."
+        self.assertEqual(normalize.tidy_summary(text, title="2026년 공무원 및 기간제교원 맞춤형복지 업무처리 지침"), text)
+
+
 class TitleAndAlwaysPeriodTest(unittest.TestCase):
     """제목 파일명 밑줄·상시 정기 접수 문구 (2026-12-11 점검)."""
 

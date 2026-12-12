@@ -7,11 +7,14 @@
  *
  * 묶음 (네 사이트 공통 구조)
  *   - 마감임박 : D-7 이내 — 가장 먼저 보여 준다
+ *   - 기간 없음 : 상시·정기 접수(상시) / 지침·매뉴얼(지침·자료) / 원문 확인 필요(기간 확인)로 나눈다
+ *     (2026-12-12: 지침 34건이 '기간 확인'에 몰려 "아직 신청 가능"으로 읽혔다)
  *   - 시·도교육청별 : 교육청 허브 링크와 건수
  *   - 분야별   : 분야 페이지 링크와 건수
  *   - 대상별   : 제목·대상 문구에서 교직원 대상 낱말(교사·신규·관리자…)로 묶는다
  */
 import { daysUntil, deadlineEnd } from "./deadline";
+import { docKind } from "./doc-type";
 import { tidyTitle } from "./site";
 
 export interface OpenHubItem {
@@ -48,7 +51,11 @@ export interface OpenHub {
   always: number;
   /** 날짜를 못 읽은 건수 — '기간 확인'(상시로 추정하지 않는다) */
   unknown: number;
-  /** 지침에 적힌 청구 마감이 이미 지난 자료 — '기간 확인'과 섮지 않게 따로 센다 */
+  /** 신청 기간이 없는 지침·매뉴얼·운영계획(자료형) — '기간 확인'과 섞이지 않게 따로 센다 */
+  material: number;
+  /** 자료형 중 기간이 비어 있는 것 — 화면의 '지침·자료' 묶음 */
+  materialItems: OpenHubItem[];
+  /** 지침에 적힌 청구 마감이 이미 지난 자료 — '기간 확인'과 섞이지 않게 따로 센다 */
   pastClaim: OpenHubItem[];
   regions: CountItem[];
   categories: CountItem[];
@@ -77,13 +84,26 @@ export interface OpenHubRow {
   target?: string | null;
 }
 
-function ddayLabel(days: number | null, always: boolean, pastClaim = false): string {
+function ddayLabel(days: number | null, always: boolean, pastClaim = false, material = false): string {
   if (days === null) {
     if (pastClaim) return "마감 지남";
+    // 지침·매뉴얼은 신청 기간이 있는 공고가 아니다 — '기간 확인'이라면 "아직 신청할 수 있다"로 읽힌다
+    if (material) return "지침·자료";
     return always ? "상시" : "기간 확인";
   }
   if (days === 0) return "오늘 마감";
   return `D-${days}`;
+}
+
+/**
+ * 자료형(지침·운영계획·매뉴얼·서식)인가 — 신청 기간이 없는 게 정상인 글.
+ *
+ * 2026-12-12 점검: /open 의 '기간 확인 34건' 실체가 대부분 지침·매뉴얼·운영계획이었다.
+ * 기간을 못 읽은 공고('기간 확인': 원문을 확인해야 함)와 성격이 반대라 따로 보여 준다.
+ * 판정은 화면 공통 창구(lib/doc-type.ts)를 쓴다 — 카드·상세가 서로 다른 말을 하지 않게.
+ */
+export function isMaterialDoc(row: OpenHubRow): boolean {
+  return docKind(row.name) !== "notice";
 }
 
 /**
@@ -98,8 +118,18 @@ export function isAlwaysOpen(row: OpenHubRow): boolean {
   // 마감 칸이 딱 '상시' 인 글
   if (/^(?:상시|수시|연중)$/.test(text)) return true;
   // '상시 접수'·'수시 채용'처럼 행동 낱말이 붙은 것만 — '상시근로자' 같은 조건 문구를 상시로 읽지 않는다
-  return /(?:상시|수시|연중|정기)\s*(?:접수|신청|모집|공고|지원|운영|채용)|연중\s*수시|매월|매달|매년|분기|반기/.test(text);
+  if (/(?:상시|수시|연중|정기)\s*(?:접수|신청|모집|공고|지원|운영|채용)|연중\s*수시|매월|매달|매년|분기|반기/.test(text)) {
+    return true;
+  }
+  // 마감 칸이 비어 있어도 요약에 "매월 1~15일 신청"처럼 적힌 글이 있다(전북 주택임차비).
+  // 낱말 하나로 판단하지 않고 **신청·접수 동작까지 붙은 문구**만 상시로 본다 — "매월 25일 지급"은 상시가 아니다.
+  if (!text) return ALWAYS_IN_SUMMARY.test(row.summary ?? "");
+  return false;
 }
+
+/** 요약에서 읽는 상시·정기 **접수** 문구 — 마감 칸이 비어 있는 글에만 쓴다 */
+const ALWAYS_IN_SUMMARY =
+  /(?:상시|수시|연중)\s*(?:접수|신청|모집|채용)|(?:매월|매달|매년|분기|반기|정기)\s*(?:\d{1,2}\s*(?:[~∼\-–～〜]\s*\d{1,2}\s*)?일\s*)?(?:까지\s*)?(?:신청|접수)/;
 
 /**
  * 지침에 적힌 '청구 마감' 날짜 — 이미 지난 청구는 '기간 확인'이 아니라 '마감 지남'으로 보여 준다.
@@ -139,6 +169,8 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
   let later = 0;
   let always = 0;
   let unknown = 0;
+  let material = 0;
+  const materialItems: OpenHubItem[] = [];
   const pastClaim: OpenHubItem[] = [];
 
   for (const row of rows) {
@@ -147,12 +179,15 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
     const end = deadlineEnd(row.apply_end ?? null, row.deadline ?? null);
     const days = end ? daysUntil(end, now) : null;
     if (days !== null && days < 0) continue;
-    // 지침의 청구 마감이 지난 자료 — 상시·기간 확인과 섮지 않게 따로 묶는다
+    // 지침의 청구 마감이 지난 자료 — 상시·기간 확인과 섞이지 않게 따로 묶는다
     const claim = days === null ? claimDeadlineOf(row) : null;
     const claimPast = claim !== null && daysUntil(claim, now) < 0;
+    // 지침·매뉴얼·운영계획은 신청 기간이 없는 게 정상 — '기간 확인'과 섮이지 않는다(2026-12-12)
+    const materialDoc = days === null && isMaterialDoc(row);
     if (days === null) {
       if (!claimPast) {
-        if (isAlwaysOpen(row)) always += 1;
+        if (materialDoc) material += 1;
+        else if (isAlwaysOpen(row)) always += 1;
         else unknown += 1;
       }
     } else if (days === 0) todayCount += 1;
@@ -166,11 +201,12 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
       region: row.region ?? null,
       district: row.district ?? null,
       days,
-      dday: ddayLabel(days, days === null && isAlwaysOpen(row), claimPast),
+      dday: ddayLabel(days, days === null && isAlwaysOpen(row), claimPast, materialDoc),
       summary: row.summary ?? null,
     };
     if (claimPast) pastClaim.push(item);
     else items.push(item);
+    if (materialDoc && !claimPast) materialItems.push(item);
 
     const region = (row.region ?? "").trim() || "전국";
     regionCount.set(region, (regionCount.get(region) ?? 0) + 1);
@@ -190,7 +226,7 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   return {
-    // 전체 건수는 지난 청구 자료까지 센다 — 화면의 묶음(오늘·7일 안·그 뒤·상시·기간 확인·청구 마감 지남)의 합과 맞춘다
+    // 전체 건수는 지난 청구 자료까지 센다 — 화면의 묶음(오늘·7일 안·그 뒤·상시·지침·자료·기간 확인·청구 마감 지남)의 합과 맞춘다
     total: items.length + pastClaim.length,
     closingSoon,
     all,
@@ -199,6 +235,8 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
     later,
     always,
     unknown,
+    material,
+    materialItems,
     pastClaim,
     regions: sorted(regionCount),
     categories: sorted(categoryCount),

@@ -128,3 +128,52 @@ test("claimDeadlineOf — '청구 마감' 낱말 바로 뒤 연도 있는 날짜
   assert.equal(openHub.claimDeadlineOf({ name: "x", summary: "적용기간 2026. 1. 1.~12. 31." }), null, "적용기간은 청구 마감이 아니다");
   assert.equal(openHub.claimDeadlineOf({ name: "x", summary: "12월 2일까지 청구" }), null, "연도를 모르면 추정하지 않는다");
 });
+
+// ── 2026-12-12: '기간 확인' 쓰레기통 분리 ─────────────────────────
+test("isMaterialDoc — 지침·매뉴얼·운영계획은 자료형이다", () => {
+  assert.equal(openHub.isMaterialDoc({ name: "2026년 공무원 맞춤형복지제도 운영계획" }), true);
+  assert.equal(openHub.isMaterialDoc({ name: "2026년 경기도교육청 교육공무직원 급여 업무 매뉴얼" }), true);
+  assert.equal(openHub.isMaterialDoc({ name: "2025. 생활임금위원회 회의결과" }), true);
+  assert.equal(openHub.isMaterialDoc({ name: "2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용" }), false);
+  assert.equal(openHub.isMaterialDoc({ name: "2027학년도 부산남중학교 자유학기제 프로그램 개인 위탁 운영자 모집" }), false);
+});
+
+test("buildOpenHub — 지침·자료는 '기간 확인'이 아니라 따로 센다 (라이브 34건)", () => {
+  const rows = [
+    // 지침·매뉴얼 — 신청 기간이 없는 게 정상
+    { slug: "plan", name: "2026년 공무원 맞춤형복지제도 운영계획", region: "충북" },
+    { slug: "manual", name: "2026년 경기도교육청 교육공무직원 급여 업무 매뉴얼", region: "경기" },
+    // 날짜를 못 읽은 공고 — 원문을 확인해야 한다
+    { slug: "notice", name: "2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용", region: "부산" },
+    // 마감 칸은 비었지만 요약에 '매월 1~15일 신청' — 상시 접수
+    {
+      slug: "jbe",
+      name: "2026년도 공무원 주택임차비 지원 계획",
+      region: "전북",
+      summary: "전북특별자치도교육청이 주택임차비를 지원한다. 매월 1~15일 신청해 25일 선정, 말일경 송금한다.",
+    },
+  ];
+  const hub = openHub.buildOpenHub(rows, NOW);
+  assert.equal(hub.material, 2, "지침·매뉴얼은 자료형으로");
+  assert.equal(hub.unknown, 1, "'기간 확인'에는 공고만 남는다");
+  assert.equal(hub.always, 1, "요약의 '매월 1~15일 신청'도 상시로 센다");
+  assert.equal(hub.total, 4);
+  const sum = hub.todayCount + hub.withinWeek + hub.later + hub.always + hub.unknown + hub.material + hub.pastClaim.length;
+  assert.equal(sum, hub.total, "묶음의 합이 총계와 맞는다");
+  const badge = Object.fromEntries(hub.all.map((i) => [i.slug, i.dday]));
+  assert.equal(badge.plan, "지침·자료");
+  assert.equal(badge.notice, "기간 확인");
+  assert.equal(badge.jbe, "상시");
+  assert.deepEqual(hub.materialItems.map((i) => i.slug).sort(), ["manual", "plan"]);
+});
+
+test("isAlwaysOpen — 요약의 '매월 25일 지급'은 상시가 아니다", () => {
+  assert.equal(
+    openHub.isAlwaysOpen({ name: "급여 안내", deadline: null, apply_end: null, summary: "임금은 매월 17일에 지급한다." }),
+    false,
+  );
+  assert.equal(
+    openHub.isAlwaysOpen({ name: "주택임차비", deadline: null, apply_end: null, summary: "매월 1~15일 신청해 25일 선정" }),
+    true,
+  );
+});
