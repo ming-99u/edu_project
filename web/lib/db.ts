@@ -377,8 +377,13 @@ function byDeadline(rows: HubRow[]): HubRow[] {
 
 
 /**
- * 같은 지역의 다른 지원 — 시군구가 있으면 그 시군구(및 시도 전체), 없으면 시도. 마감 가까운 순, 마감 지난 것 제외.
- * 전국 사업은 호출하지 않는다 (의미 없음).
+ * 같은 지역의 다른 자료 — 시군구가 있으면 그 시군구(및 시도 전체), 없으면 시도. 마감 가까운 순, 마감 지난 것 제외.
+ * 전국 자료는 호출하지 않는다 (의미 없음).
+ *
+ * 2026-12-12 (전송량 절감) — 예전에는 `.neq("slug", 지금 자료)` 로 글마다 다른 SQL 을 던졌다.
+ * 공개 읽기는 Next Data Cache 에 다음 배포까지 담기는데(lib/supabase.ts PUBLIC_REVALIDATE),
+ * **SQL 문자열이 다르면 다른 항목**이라 상세 55쪽이 배포마다 제 교육청 80행을 각각 다시 받았다.
+ * 지금 자료 빼기는 아래에서 하므로 쿼리에서는 빼고, 같은 교육청 상세가 한 번 읽은 결과를 나눠 쓴다.
  */
 export async function listSameRegionPrograms(
   region: string,
@@ -395,14 +400,15 @@ export async function listSameRegionPrograms(
     .from("edu_programs")
     .select(HUB_COLUMNS)
     .in("region", sidoAliases(sido))
-    .neq("slug", excludeSlug)
     .in("status", VISIBLE_STATUS)
     .or(openEndFilter())
     .order("apply_end", { ascending: true, nullsFirst: false })
     .limit(80);
   if (error) return [];
   const rows = (data ?? []) as unknown as HubRow[];
-  const open = byDeadline(rows).filter((r) => !isPastEnd(r.apply_end, r.deadline));
+  const open = byDeadline(rows).filter(
+    (r) => r.slug !== excludeSlug && !isPastEnd(r.apply_end, r.deadline)
+  );
   return withReviewCounts(open.slice(0, limit).map(toProgramRecord));
 }
 

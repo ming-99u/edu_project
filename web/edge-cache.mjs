@@ -42,31 +42,60 @@ const PUBLIC_PATH = [
   /^\/contact\/?$/,
 ];
 
-/** 엣지 캐시 유지 시간(초). 자료가 하루 한 번 바뀌므로 1시간이면 충분하고, 배포 직후 묵은 화면도 1시간 안에 정리된다 */
-const EDGE_TTL = 3600;
+/** 엣지 캐시 유지 시간(초). 자료가 하루 한 번 바뀌고, 캐시 키에 배포 판이 들어가 새 배포에는 새 HTML 을 쓴다.
+ *  (2026-12-12: 1시간 → 하루. 같은 화면을 다시 만들 일이 없어 Worker → R2 읽기가 그만큼 줄어든다) */
+const EDGE_TTL = 86400;
+
+/** 공개 파일 — 크롤러가 자주 받는 sitemap · rss · llms. 화면과 같은 하루 TTL */
+const PUBLIC_FILES = [/^\/sitemap\.xml$/, /^\/rss\.xml$/, /^\/llms\.txt$/];
+
+/**
+ * 엣지에 담아도 되는 공개 읽기 API — 로그인·개인 조건이 없는 JSON 만.
+ * `/api/auth/*`·`/api/community/*`·`/api/account`·`/api/bookmarks` 처럼 세션이 걸린 것은 절대 넣지 않는다.
+ */
+const PUBLIC_APIS = [
+  /^\/api\/programs$/,
+  /^\/api\/stats$/,
+  /^\/api\/post$/,
+  /^\/api\/post\/related$/,
+  /^\/api\/calc\/related$/,
+];
+
+/** 공개 API TTL — 화면 하단 칸·목록 JSON 은 배포 전까지 그대로라 화면과 같은 시간을 쓴다 */
+const EDGE_API_TTL = EDGE_TTL;
 
 function isPublicPath(pathname) {
   return PUBLIC_PATH.some((re) => re.test(pathname));
 }
 
-/** 이 요청의 응답을 엣지에 둘 수 있는가 */
-function cacheableRequest(request, url) {
-  if (request.method !== "GET") return false;
-  // 조건별 화면은 주소마다 응답이 다르고(홈 ?q= 등) 개인 조건이 섞일 수 있다 — 캐시하지 않는다
-  if (url.search) return false;
-  if (!isPublicPath(url.pathname)) return false;
+/**
+ * 이 요청을 엣지에 담을 수 있는가 — 담을 수 있으면 종류("html" | "file" | "api"), 아니면 null.
+ *
+ * 2026-12-12 (전송량 절감) — 예전에는 화면 HTML 만 담았다. 그래서 sitemap·rss·llms 와 공개 API 는
+ * 요청마다 Worker → R2(Next 캐시) → (캐시가 비면) Supabase 로 갔다. 공개 읽기만 골라 함께 담는다.
+ */
+function cacheKind(request, url) {
+  if (request.method !== "GET") return null;
+  const path = url.pathname;
+  // 개인·운영 경로는 어떤 경우에도 캐시하지 않는다 — 아래 공개 API 허용 목록만 예외
+  if (/^\/(api|admin|auth|me|mypage)(\/|$)/.test(path)) {
+    return PUBLIC_APIS.some((re) => re.test(path)) ? "api" : null;
+  }
+  if (PUBLIC_FILES.some((re) => re.test(path))) return "file";
+  if (url.search) return null; // 조건별 화면(홈 ?q= 등)은 응답이 다르다
+  if (!isPublicPath(path)) return null;
   // RSC·prefetch 는 Next 클라이언트 이동용 응답이라 모양이 다르다 — 그대로 Worker 로 보낸다
   if (
     request.headers.get("RSC") ||
     request.headers.get("Next-Router-Prefetch") ||
     request.headers.get("Next-Router-State-Tree")
   ) {
-    return false;
+    return null;
   }
-  // 문서 요청만 (이미지·JSON 등은 각자의 캐시 규칙을 따른다)
+  // 화면 문서 요청만 (이미지·JSON 등은 각자의 캐시 규칙을 따른다)
   const accept = request.headers.get("Accept") || "";
-  if (accept && !accept.includes("text/html")) return false;
-  return true;
+  if (accept && !accept.includes("text/html")) return null;
+  return "html";
 }
 
 const edgeCacheWorker = {
@@ -78,13 +107,16 @@ const edgeCacheWorker = {
       return worker.fetch(request, env, ctx);
     }
 
-    if (!cacheableRequest(request, url)) {
+    const kind = cacheKind(request, url);
+    if (!kind) {
       return worker.fetch(request, env, ctx);
     }
 
     // 캐시 키 — 쿠키·헤더를 빼고 주소와 배포 버전만. 버전이 바뀌면 새 키라 옛 화면이 나오지 않는다.
+    //  · api 는 조건(?cat=·?slug=)과 출처(Origin)까지 넣는다 — 조건마다 답이 다르고 CORS 헤더가 출처별이다.
     const version = env?.CF_VERSION_METADATA?.id || "local";
-    const key = new Request(`https://edge-cache.internal/${version}${url.pathname}`, { method: "GET" });
+    const suffix = kind === "api" ? `${url.search}${url.search ? "&" : "?"}origin=${encodeURIComponent(request.headers.get("Origin") || "")}` : "";
+    const key = new Request(`https://edge-cache.internal/${version}${url.pathname}${suffix}`, { method: "GET" });
     const cache = caches.default;
 
     const hit = await cache.match(key);
@@ -96,14 +128,27 @@ const edgeCacheWorker = {
 
     const response = await worker.fetch(request, env, ctx);
     const type = response.headers.get("content-type") || "";
-    // 개인화 응답(Set-Cookie)·오류·비HTML 은 캐시하지 않는다
-    if (response.status !== 200 || !type.includes("text/html") || response.headers.has("set-cookie")) {
+    const typeOk =
+      kind === "html"
+        ? type.includes("text/html")
+        : kind === "file"
+          ? type.includes("xml") || type.includes("text/plain")
+          : type.includes("application/json");
+    const noStore = (response.headers.get("cache-control") || "").includes("no-store");
+    // 개인화 응답(Set-Cookie)·오류·종류가 다른 응답은 캐시하지 않는다
+    if (response.status !== 200 || !typeOk || noStore || response.headers.has("set-cookie")) {
       return response;
     }
 
     const headers = new Headers(response.headers);
-    // 브라우저는 5분, 엣지는 1시간. 그 사이 요청은 Worker 를 아예 부르지 않는다.
-    headers.set("Cache-Control", `public, max-age=300, s-maxage=${EDGE_TTL}`);
+    // 화면은 브라우저 5분·엣지 하루, API·파일은 엣지만(브라우저는 각 라우트의 헤더를 따른다)
+    const ttl = kind === "api" ? EDGE_API_TTL : EDGE_TTL;
+    headers.set(
+      "Cache-Control",
+      kind === "html"
+        ? `public, max-age=300, s-maxage=${ttl}, stale-while-revalidate=${ttl}`
+        : `public, s-maxage=${ttl}, stale-while-revalidate=${ttl}`,
+    );
     // Vary 가 남아 있으면 Cache API 가 헤더별로 다른 항목을 찾는다 — 주소로만 나눠 담는다
     headers.delete("Vary");
     headers.set("X-Edge-Cache", "MISS");
