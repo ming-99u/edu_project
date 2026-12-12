@@ -136,14 +136,14 @@ export default async function WelfareResultPage({ searchParams }: { searchParams
             아래 조건으로 계산했어요. 조건을 바꾸려면 계산기에서 교육청·근속연수·가족 수를 고치면 됩니다.
           </Text>
 
-          <Text as="h2" display="block" weight="semibold" className="mt-5">
+          <Heading level={2} className="mt-5 text-base">
             입력한 조건
-          </Text>
+          </Heading>
           <RowTable rows={view.conditions} caption="입력한 조건" />
 
-          <Text as="h2" display="block" weight="semibold" className="mt-5">
+          <Heading level={2} className="mt-5 text-base">
             계산 내역 (1점 = 1,000원)
-          </Text>
+          </Heading>
           <RowTable rows={view.breakdown} caption="점수 계산 내역" />
 
           <Text as="p" display="block" size="sm" color="secondary" className="mt-4 leading-relaxed">
