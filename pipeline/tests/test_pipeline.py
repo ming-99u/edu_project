@@ -92,6 +92,45 @@ class RowTest(unittest.TestCase):
         row = pipeline.program_to_row(item)
         self.assertEqual(row["summary"], "지침")
 
+    def test_title_echo_summary_falls_back_to_attachment(self):
+        """제목을 되풀이하고 '공고문 참조'만 붙은 요약 — 첨부에서 쓺 요약으로 대신한다(2026-12-12).
+
+        부산 학교인력채용 채용 글은 본문이 제목 + "※ 기타 자세한 사항은 공고문을 참조바랍니다." 뿐이라
+        카드 리드가 같은 말을 두 번 하고 끝났다.
+        """
+        item = program(
+            name="2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용",
+            summary=(
+                "2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용 공고 "
+                "※ 기타 자세한 사항은 공고문을 참조바랍니다."
+            ),
+            posted_at="2026-12-11",
+            category="기간제·공무직",
+        )
+        guide = {
+            "attachment_summary": (
+                "대명여자고등학교가 2027학년도 기간제교사 10명과 시간강사 2명을 채용한다. "
+                "원서는 12월 17일 13시까지 교무실로 낸다."
+            )
+        }
+        row = pipeline.program_to_row(item, guide=guide)
+        self.assertTrue(row["summary"].startswith("대명여자고등학교가"), row["summary"])
+        self.assertNotIn("참조바랍니다", row["summary"])
+
+    def test_title_echo_without_attachment_leaves_summary_empty(self):
+        """버린 뒤 채울 것이 없으면 빈 문자열 — 카드가 지원대상으로 대신한다(같은 말을 두 번 보이지 않는다)."""
+        item = program(
+            name="2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용",
+            summary=(
+                "2027학년도 대명여자고등학교 기간제교사 및 시간강사 채용 공고 "
+                "※ 기타 자세한 사항은 공고문을 참조바랍니다."
+            ),
+            attachment_text="",
+            posted_at="2026-12-11",
+        )
+        row = pipeline.program_to_row(item)
+        self.assertEqual(row["summary"], "")
+
     def test_slug_handles_odd_ids(self):
         self.assertEqual(pipeline.slug_for("goe_press", "2383478"), "goe-press-2383478")
         self.assertEqual(pipeline.slug_for("소스", ""), "edu-post")

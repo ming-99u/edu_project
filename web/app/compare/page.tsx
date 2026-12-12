@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { COMPARE_PAGES } from "@/lib/compare-pages";
+import { latestProgramCheckedAt } from "@/lib/db";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const TITLE = "교직원 복지·복무 비교 — 교육청별 점수·신분별 제도·휴가 기준";
@@ -28,7 +29,9 @@ export const metadata: Metadata = {
 // 배포 때 만든 HTML 을 그대로 보낸다 — 시간 갱신(ISR) 없음(docs/isr-cache.md).
 export const revalidate = false;
 
-export default function CompareIndexPage() {
+export default async function CompareIndexPage() {
+  // 자료를 마지막으로 다시 확인한 날 — 근거 확인일(badge)은 내용의 기준일이라 따로 둔다(2026-12-12)
+  const checkedAt = await latestProgramCheckedAt().catch(() => null);
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       <div className="mx-auto max-w-3xl px-4 py-10">
@@ -42,6 +45,12 @@ export default function CompareIndexPage() {
           <Text as="p" display="block" color="secondary" className="mt-2 max-w-2xl text-[15px] leading-[1.75]">
             {DESCRIPTION}
           </Text>
+          {checkedAt && (
+            <Text as="p" display="block" size="sm" color="secondary" className="mt-2">
+              자료는 {checkedAt}까지 다시 확인했어요. 각 글의 <strong>확인일</strong>은 그 표의 근거(법령·지침
+              원문)를 마지막으로 확인한 날이라, 자료 수집일과 다를 수 있어요.
+            </Text>
+          )}
         </header>
 
         <div className="space-y-3">
@@ -50,7 +59,7 @@ export default function CompareIndexPage() {
               <Card elevation="low" padding={5} className="card-hover">
                 <div className="flex flex-wrap items-center gap-2">
                   <Heading level={2}>{page.title}</Heading>
-                  <Badge variant="info" label={`확인 ${page.updated}`} />
+                  <Badge variant="info" label={`근거 확인 ${page.updated}`} />
                 </div>
                 <Text as="p" display="block" color="secondary" className="mt-2">
                   {page.intro[0]}

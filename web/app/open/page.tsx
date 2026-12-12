@@ -103,6 +103,7 @@ export default async function OpenPage() {
             `7일 안 마감 ${hub.withinWeek}건`,
             hub.later ? `그 뒤 마감 ${hub.later}건` : null,
             `상시 ${hub.always}건`,
+            hub.material ? `지침·자료 ${hub.material}건` : null,
             hub.unknown ? `기간 확인 ${hub.unknown}건` : null,
             hub.pastClaim.length ? `청구 마감 지남 ${hub.pastClaim.length}건` : null,
           ]
@@ -199,6 +200,35 @@ export default async function OpenPage() {
               </Link>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* 신청 기간이 없는 지침·매뉴얼·운영계획 — '기간 확인'에 몰아 두면 "아직 신청 가능"으로 읽힌다.
+          자료 성격을 먼저 밝히고 목록을 따로 둔다(2026-12-12) */}
+      {hub.material > 0 && (
+        <section className="mb-10" aria-labelledby="open-material">
+          <div className="flex items-end justify-between gap-3">
+            <Heading level={2} id="open-material">
+              지침·매뉴얼 (신청 기간 없음)
+            </Heading>
+            <Text as="span" size="sm" color="secondary">
+              {hub.material}건
+            </Text>
+          </div>
+          <Card elevation="low" padding={5} className="mt-3">
+            <Text as="p" size="sm" color="secondary">
+              신청하는 공고가 아니라 기준·절차를 확인하는 자료예요. 점수·기간·서류를 확인할 때 펼쳐 보세요.
+              신청 기간이 적힌 공고는 위 마감임박 목록에 있습니다.
+            </Text>
+            <ItemList items={hub.materialItems.slice(0, 12)} empty="" />
+            {hub.material > 12 && (
+              <p className="mt-3 text-sm">
+                <Link href="/?sort=deadline" className="text-[var(--accent-dark)] underline underline-offset-2">
+                  나머지 {hub.material - 12}건은 전체 목록에서 보기 →
+                </Link>
+              </p>
+            )}
+          </Card>
         </section>
       )}
 

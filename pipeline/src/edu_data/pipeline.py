@@ -220,11 +220,14 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     # 요약 — 본문이 "붙임 참고" 한 줄뿐이면 첨부에서 뽑은 요약(guide.attachment_summary)을 쓴다
     # 먼저 게시판 본문이 번호 항목·날짜 토막이 붙은 덩어리일 수 있으니 첫 문장으로 다듬는다
     # (예: "…채용 계획을 다음과 같이 공고합니다. 1. 접수 기간: 2026. …" → "…공고합니다.")
-    lead = normalize.tidy_lead(row.get("summary") or "")
-    if lead:
-        row["summary"] = lead
-    if guide is not None and len(str(row.get("summary") or "").strip()) < 40:
-        attachment_summary = str(guide.get("attachment_summary") or "").strip()
+    # 2026-12-12: 제목을 되풀이하고 "※ 기타 자세한 사항은 공고문을 참조바랍니다"만 붙은 요약은 버리고,
+    # 그때는 첨부 요약·지원대상 등 실제 정보로 대신한다(tidy_summary → 빈 문자열).
+    lead = normalize.tidy_summary(normalize.tidy_lead(row.get("summary") or ""), title=row.get("name") or "")
+    row["summary"] = lead
+    if guide is not None and len(lead) < 40:
+        attachment_summary = normalize.tidy_summary(
+            guide.get("attachment_summary") or "", title=row.get("name") or ""
+        )
         if attachment_summary:
             row["summary"] = attachment_summary[:300]
     row["provider_name"] = program.provider

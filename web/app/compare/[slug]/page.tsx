@@ -198,7 +198,8 @@ export default async function ComparePage({ params }: { params: Promise<{ slug: 
               ))}
             </ul>
             <p className="mt-4 text-xs leading-relaxed text-[var(--text-subtle)]">
-              교원모아는 교육청 공식 사이트가 아닙니다. 확인일 {page.updated} · 최종 판단은 소속 기관 담당자에게 확인하세요.
+              교원모아는 교육청 공식 사이트가 아닙니다. 근거 확인일 {page.updated} · 자료는 매일 아침 새로 수집해
+              반영합니다 · 최종 판단은 소속 기관 담당자에게 확인하세요.
             </p>
           </Card>
 

@@ -14,6 +14,7 @@ import { SEASON_EVENTS } from "@/data/season-events";
 import { expand } from "@/lib/season";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { kstToday } from "@/lib/today";
+import { latestProgramCheckedAt } from "@/lib/db";
 
 // 배포 때 만든 HTML 을 그대로 보낸다 — 시간 갱신(ISR) 없음(docs/isr-cache.md).
 export const revalidate = false;
@@ -29,10 +30,13 @@ export const metadata: Metadata = {
   openGraph: { images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630 }], title: TITLE, description: DESCRIPTION, url: `${SITE_URL}/timeline`, siteName: SITE_NAME, locale: "ko_KR" },
 };
 
+/** 근거(법령·지침) 확인일 — 이 일정표의 내용을 마지막으로 확인한 날 */
 const VERIFIED_AT = "2026-11-30";
 
-export default function TimelinePage() {
+export default async function TimelinePage() {
   const today = kstToday();
+  // 자료를 마지막으로 다시 확인한 날 — 근거 확인일과 따로 보여 준다(2026-12-12 점검)
+  const checkedAt = await latestProgramCheckedAt().catch(() => null);
   const entries = SEASON_EVENTS.flatMap(expand);
 
   return (
@@ -47,7 +51,8 @@ export default function TimelinePage() {
           <Heading level={1}>{TITLE}</Heading>
           <Text as="p" display="block" color="secondary" className="mt-2 max-w-3xl text-[15px] leading-[1.75]">{DESCRIPTION}</Text>
           <Text as="p" display="block" size="sm" color="secondary" className="mt-2">
-            2026년 기준 · {VERIFIED_AT} 확인 · 근거가 확인된 {SEASON_EVENTS.length}건만 실었어요.
+            2026년 기준 · 근거 확인 {VERIFIED_AT} · 근거가 확인된 {SEASON_EVENTS.length}건만 실었어요.
+            {checkedAt && ` 자료는 ${checkedAt}까지 다시 수집했어요.`}
           </Text>
         </header>
 

@@ -12,7 +12,7 @@ import { countFieldTips } from "./reviews";
 import { DETAIL_STATUS, VISIBLE_STATUS } from "./program-status";
 import { audienceByKey, CATEGORIES } from "./constants";
 import { normalizeSido, sidoAliases } from "./regions";
-import { daysUntil, deadlineEnd, isPastEnd, kstToday, openEndFilter } from "./deadline";
+import { daysUntil, deadlineEnd, isPastEnd, kstDate, kstToday, openEndFilter } from "./deadline";
 import { rankRecommendations, RECOMMEND_MIN, type RecommendSeed } from "./recommend";
 import { saneAmountText } from "./program-guide";
 import { tidyTitle } from "./site";
@@ -962,6 +962,28 @@ export async function listRecentPrograms(limit = 30): Promise<(ProgramRecord & {
   return ((data ?? []) as unknown as HubRow[])
     .filter((r) => !isPastEnd(r.apply_end, r.deadline))
     .map((r) => ({ ...toProgramRecord(r), createdAt: r.created_at ?? null }));
+}
+
+/**
+ * 공개 자료를 마지막으로 다시 확인한 날(KST) — `/timeline`·`/compare` 의 "자료 갱신일"에 쓴다.
+ *
+ * 2026-12-12 점검: /timeline 은 `2026-11-30 확인`(12일 경과), /compare 행은 `확인 2026-12-02`(10일 경과)로
+ * 보여 사이트가 멈쳤 것처럼 읽혔다. 내용의 근거 확인일(compare-pages 의 updated)은 지켜야 하지만,
+ * "자료를 매일 다시 수집한다"는 사실은 함께 보여 줄 수 있다. 못 읽으면 null — 날짜를 지어내지 않는다.
+ */
+export async function latestProgramCheckedAt(limit = 5): Promise<string | null> {
+  const { data, error } = await publicDb()
+    .from("edu_programs")
+    .select("collected_at,refined_at")
+    .in("status", VISIBLE_STATUS)
+    .order("collected_at", { ascending: false })
+    .limit(limit);
+  if (error) return null;
+  const stamps = ((data ?? []) as { collected_at?: string | null; refined_at?: string | null }[])
+    .flatMap((row) => [row.refined_at, row.collected_at])
+    .filter((value): value is string => !!value)
+    .sort();
+  return stamps.length ? kstDate(stamps[stamps.length - 1]) : null;
 }
 
 /**

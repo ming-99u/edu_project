@@ -12,7 +12,7 @@ import ReviewBadge from "./ReviewBadge";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
 import { deadlineDisplay, untilSuffix } from "@/lib/deadline";
 import { deadlineNote } from "@/lib/doc-type";
-import { plainText } from "@/lib/site";
+import { cleanSummary, plainText } from "@/lib/site";
 
 interface ProgramCardProps {
   data: {
@@ -41,7 +41,8 @@ export default function ProgramCard({ data }: ProgramCardProps) {
 
   const dl = deadlineDisplay(f.마감일);
   const region = [f.시도, f.시군구].filter(Boolean).join(" ");
-  const summary = f.요약 ? plainText(f.요약) : "";
+  // 카드 리드 — 제목을 되풀이하거나 "공고문 참조"만 붙은 요약은 걸러 낸다(2026-12-12)
+  const summary = cleanSummary(f.요약, f.사업명);
   const target = plainText(f.지원대상);
   const reviewCount = typeof data.reviewCount === "number" && data.reviewCount > 0 ? data.reviewCount : 0;
 
