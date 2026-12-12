@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json(data, {
-      headers: { ...corsHeaders(req), "Cache-Control": "s-maxage=300, stale-while-revalidate" },
+      headers: { ...corsHeaders(req), "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" },
     });
   } catch (err) {
     console.error("[api/programs]", err);
