@@ -382,7 +382,7 @@ function byDeadline(rows: HubRow[]): HubRow[] {
  *
  * 2026-12-12 (전송량 절감) — 예전에는 `.neq("slug", 지금 자료)` 로 글마다 다른 SQL 을 던졌다.
  * 공개 읽기는 Next Data Cache 에 다음 배포까지 담기는데(lib/supabase.ts PUBLIC_REVALIDATE),
- * **SQL 문자열이 다르면 다른 항목**이라 상세 55쪽이 배포마다 교육청 55별 80행을 각각 다시 받았다.
+ * **SQL 문자열이 다르면 다른 항목**이라 상세 55쪽이 배포마다 제 교육청 80행을 각각 다시 받았다.
  * 지금 자료 빼기는 아래에서 하므로 쿼리에서는 빼고, 같은 교육청 상세가 한 번 읽은 결과를 나눠 쓴다.
  */
 export async function listSameRegionPrograms(
