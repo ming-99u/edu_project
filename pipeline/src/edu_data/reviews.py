@@ -161,6 +161,49 @@ def topic_of(code: str) -> ReviewTopic:
     raise KeyError(f"모르는 주제입니다: {code} (가능: {', '.join(t.code for t in TOPICS)})")
 
 
+# 각 주제를 가리키는 제도 이름 — "다른 주제 이야기가 섞였는가"를 문장 단위로 보는 데 쓴다.
+# 공고문·블로그는 복무 지침 하나에 연가·육아휴직·장기재직이 다 적혀 있어서, 첨부 낱말만 보고
+# 공고와 팁을 이어 붙이면 장기재직휴가 공고 밑에 연가·배우자 출산휴가 팁이 달린다(2026-12-13
+# pen-hr-1180538). program_keywords 는 공고 연결용이라 넓고(복무·휴가), 여기에는 제도 이름만 둔다.
+TOPIC_MARKERS: dict[str, tuple[str, ...]] = {
+    "welfare-points": ("맞춤형복지", "복지점수", "복지포인트", "자율항목"),
+    "group-insurance": ("단체보험", "실손", "보험금"),
+    "long-service-leave": ("장기재직", "재직휴가"),
+    "study-leave": ("학습휴가", "자기개발휴가", "연수휴가"),
+    "annual-leave": ("연가", "연가보상"),
+    "childcare-hours": ("육아시간", "육아휴직", "배우자 출산휴가", "출산휴가", "모성보호"),
+    "fixed-term": ("기간제교원", "기간제교사", "계약제교원"),
+}
+
+
+def _markers(topic: ReviewTopic) -> tuple[str, ...]:
+    return TOPIC_MARKERS.get(topic.code) or topic.program_keywords
+
+
+def other_topic_terms(topic: ReviewTopic) -> tuple[str, ...]:
+    """이 주제가 아닌 다른 제도의 이름 — 겹치는 낱말은 뺀다."""
+    own = set(_markers(topic))
+    out: list[str] = []
+    for other in TOPICS:
+        if other.code == topic.code:
+            continue
+        for word in _markers(other):
+            if word not in own and word not in out:
+                out.append(word)
+    return tuple(out)
+
+
+def off_topic(sentence: str, topic: ReviewTopic) -> str | None:
+    """문장이 **다른 제도** 이야기인가 — 맞으면 그 낱말을 돌려준다.
+
+    이 주제 낱말이 한 번이라도 있으면 그 문장은 이 주제 이야기로 본다(예: "학습휴가는 연가 일수에서
+    차감되지 않아요" 는 학습휴가 팁에 맞는 문장이다). 둘 다 없거나 이 주제 낱말만 있으면 통과.
+    """
+    if any(word in sentence for word in _markers(topic)):
+        return None
+    return next((word for word in other_topic_terms(topic) if word in sentence), None)
+
+
 # ── 검색 ─────────────────────────────────────────────────────
 def _credentials() -> tuple[str, str]:
     cid = config.get("NAVER_SEARCH_CLIENT_ID")
@@ -382,9 +425,23 @@ _OPENINGS = {
     ),
 }
 _CLOSINGS = {
-    "해요체": "금액이나 기한은 공고문을 한 번 더 확인하는 게 안전해요.",
-    "반말": "금액·기한은 공고문 한 번 더 보는 게 안전하다.",
-    "음슴체": "금액·기한은 공고문 재확인 권장.",
+    # 한 화면에 여러 팁이 붙으므로 문장을 하나만 두지 않는다 — 세 글의 끝이 같으면 템플릿 티가 난다
+    # (2026-12-13 pen-hr-1180538 팁 3건이 모두 같은 문장으로 끝났다). seed 로 고른다.
+    "해요체": (
+        "금액이나 기한은 공고문을 한 번 더 확인하는 게 안전해요.",
+        "숫자는 소속 교육청 안내와 공고문에서 한 번 더 확인해 두세요.",
+        "일정·서류는 원문 공고로 마지막에 한 번 더 맞춰 봤어요.",
+    ),
+    "반말": (
+        "금액·기한은 공고문 한 번 더 보는 게 안전하다.",
+        "숫자는 소속 교육청 안내와 공고문에서 한 번 더 보는 게 좋다.",
+        "일정·서류는 원문 공고와 마지막에 한 번 더 맞춰 봤다.",
+    ),
+    "음슴체": (
+        "금액·기한은 공고문 재확인 권장.",
+        "숫자는 소속 교육청 안내와 공고문으로 한 번 더 확인함.",
+        "일정·서류는 원문 공고와 마지막에 맞춰 봄.",
+    ),
 }
 _DROP_LINE = re.compile(
     r"안녕하세요|반갑습니다|오늘은|이번에는|지금부터|함께 알아|알려드릴|정리해\s*보|포스팅|블로그|"
@@ -531,6 +588,10 @@ def rewrite_tip(text: str, topic: ReviewTopic, *, seed: str = "", max_chars: int
     for score, index, sentence in ranked:
         if score < 2:
             continue
+        # 다른 제도 이야기(배우자 출산휴가·연가…)가 섞인 문장은 버린다 — 복무 지침 하나에 여러
+        # 제도가 같이 적혀 있어서 점수만 보면 걸러지지 않는다(2026-12-13 장기재직휴가 팁).
+        if off_topic(sentence, topic):
+            continue
         if any(sentence[:24] == other[:24] for _, other in picked):
             continue
         picked.append((index, sentence))
@@ -542,7 +603,9 @@ def rewrite_tip(text: str, topic: ReviewTopic, *, seed: str = "", max_chars: int
     body = " ".join(lines)
     if len(body) > max_chars - 60:
         body = body[: max_chars - 60].rsplit(" ", 1)[0] + "."
-    body = f"{opening} {body} {_CLOSINGS[voice]}".strip()
+    closings = _CLOSINGS[voice]
+    closing = closings[int(digest[8:10] or "0", 16) % len(closings)]
+    body = f"{opening} {body} {closing}".strip()
     body = re.sub(r"\s{2,}", " ", body)
 
     headline = _headline(topic, lines, digest)
@@ -614,6 +677,24 @@ def normalize_headline(text: str) -> str:
     return re.sub(r"[\s—–\-·.,!?'\"()\[\]]+", "", text or "")
 
 
+def subject_problems(topic: ReviewTopic, headline: str, body: str) -> list[str]:
+    """⑤ 팁 문장이 **이 주제** 이야기인가 — 다른 제도 이야기가 섞였으면 막는다.
+
+    2026-12-13 pen-hr-1180538: 장기재직휴가 팁 본문에 "특히 배우자 출산휴가는 …" 이, 연가 팁
+    본문에 "5일 장기재직휴가를 사용했더라" 가 섞여 있었다. 원문 블로그는 복무 지침 하나로 여러
+    제도를 함께 이야기하기 때문이다. 제목·본문 어디에도 이 주제 낱말이 없는 글도 막는다.
+    """
+    problems: list[str] = []
+    if not any(word in f"{headline}\n{body}" for word in _markers(topic)):
+        problems.append(f"'{topic.label}' 낱말이 제목·본문에 없음 — 주제와 다른 글")
+    for sentence in re.split(r"(?<=[.!?])\s+", body):
+        other = off_topic(sentence.strip(), topic)
+        if other:
+            problems.append(f"'{topic.label}' 팁에 다른 제도 이야기('{other}')가 섞임")
+            break
+    return problems
+
+
 def topic_problems(
     topic: ReviewTopic,
     *,
@@ -635,6 +716,11 @@ def topic_problems(
         blob = f"{program.get('name') or ''}\n{str(program.get('attachment_text') or '')[:PROGRAM_CHARS]}"
         if not any(word in blob for word in topic.program_keywords):
             problems.append(f"주제와 무관한 공고 — '{topic.label}' 핵심 낱말이 공고명·첨부에 없음")
+        elif program.get("name") and not any(word in str(program.get("name")) for word in topic.program_keywords):
+            # 첨부(복무 지침)에는 '연가'가 있어도 공고 제목이 다르면 다른 제도 공고다(2026-12-13)
+            problems.append(
+                f"주제와 무관한 공고 — '{topic.label}' 핵심 낱말이 공고 **제목**에 없음"
+            )
     return problems
 
 
@@ -717,6 +803,8 @@ def validate_tip(
                 program=program,
             )
         )
+        # ⑤ 팁 문장이 이 주제 이야기인가 — 다른 제도 이야기가 섞였으면 막는다
+        problems.extend(subject_problems(topic, headline, body))
     # ②③ 원문 재사용·제목 중복
     problems.extend(reuse_problems(payload, existing))
     if source_text:
@@ -753,6 +841,9 @@ def audit_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         source_title = str(row.get("source_title") or "")
         if topic and source_title and not topic_hits(topic, source_title, ""):
             problems.append(f"원문 제목에 '{topic.label}' 핵심 낱말이 없음")
+        if topic:
+            # 2026-12-13: 이미 게시된 팁에도 다른 제도 이야기가 섞였는지 본다(사람이 보고 고른다)
+            problems.extend(subject_problems(topic, str(row.get("headline") or ""), str(row.get("body") or "")))
         out.append({**row, "problems": problems})
     return out
 
@@ -846,13 +937,20 @@ def collect_topic(
 
 
 def pick_program(topic: ReviewTopic, programs: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
-    """수집한 공고 중 이 주제와 가장 맞는 글 — 제목에 주제 낱말이 있는 최신 글."""
+    """수집한 공고 중 이 주제와 가장 맞는 글 — **제목에** 주제 낱말이 있는 최신 글.
+
+    제목 조건을 둔 이유(2026-12-13): 부산 `pen_hr` 장기재직휴가 지침 첨부에는 연가·육아휴직도 함께
+    적혀 있다. 첨부 낱말만 보고 고르면 장기재직휴가 공고에 연가·배우자 출산휴가 팁이 달린다.
+    """
     best: dict[str, Any] | None = None
     best_score = 0
     for program in programs:
         name = str(program.get("name") or "")
         blob = f"{name}\n{str(program.get('attachment_text') or '')[:PROGRAM_CHARS]}"
-        score = sum(2 if word in name else 1 for word in topic.program_keywords if word in blob)
+        hits = [word for word in topic.program_keywords if word in blob]
+        if not hits or not any(word in name for word in hits):
+            continue
+        score = sum(2 if word in name else 1 for word in hits)
         if score > best_score:
             best, best_score = program, score
     return best if best_score >= 2 else None

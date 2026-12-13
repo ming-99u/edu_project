@@ -211,8 +211,12 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     from_attachment = False
     # 화면 본문·공개 검사는 규칙 가공과 같은 분량(앞 8,000자)만 본다 — 전문을 저장해도 화면은 그대로다
     rule_body = rule_text(program.attachment_text)
-    if len(body_text.strip()) >= 200:
-        row["content_html"] = paragraphs_html(body_text)
+    # 게시판 본문만 있는 공고(초등 시간강사·기간제 채용 등) — 첨부 없이 본문 네 줄이 전부다.
+    # 200자 기준을 그대로 두면 이런 글은 본문을 화면에 올리지도, 공개하지도 못한다(2026-12-13 남문초).
+    # 상투어를 걷어 낸 길이로 보고, 100자 이상이면 본문을 본문답게 그린다(quality 의 공고형 본문 예외와 짝).
+    body_basis = len(normalize.strip_filler(body_text))
+    if len(body_text.strip()) >= quality.MIN_BODY_CHARS:
+        row["content_html"] = notice_body_html(body_text)
     else:
         structured = body_html(rule_body)
         row["content_html"] = structured or paragraphs_html(program.summary or "")
@@ -259,6 +263,7 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         row["guide"] = quality.annotate(
             guide,
             attachment_chars=len(rule_body),
+            body_chars=body_basis,
             content_html=row["content_html"] if from_attachment else None,
         )
     return row
@@ -277,6 +282,20 @@ def paragraphs_html(text: str) -> str:
 
     parts = [p.strip() for p in re.split(r"\n{2,}", normalize.clean(text.replace("\r", ""))) if p.strip()]
     return "\n".join(f"<p>{html_lib.escape(p)}</p>" for p in parts[:80])
+
+
+def notice_body_html(text: str) -> str:
+    """본문형 공고의 화면 본문 — 줄 하나를 문단 하나로 그린다.
+
+    첨부 없이 게시판 본문만 있는 글은 줄이 곧 항목이다("1. 소지자격 …", "2. 채용분야 …").
+    줄바꿈을 살리지 않으면 다섯 줄이 한 문단으로 붙어 읽기 어렵다(2026-12-13 남문초 시간강사).
+    """
+    import html as html_lib
+
+    lines = [line.strip() for line in str(text or "").replace("\r", "").split("\n") if line.strip()]
+    if len(lines) > 1 and max(len(line) for line in lines) <= 300:
+        return "\n".join(f"<p>{html_lib.escape(line)}</p>" for line in lines[:80])
+    return paragraphs_html(text)
 
 
 def body_html(text: str, *, limit: int = 1500) -> str:

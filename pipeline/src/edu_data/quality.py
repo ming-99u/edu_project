@@ -15,7 +15,8 @@
   * 새 글이 공개되지 않는다고 해서 이미 공개된 글을 지우지 않는다(호출부가 정한다 — apply 단계는 건너뛰기만 한다).
 
 공개 조건(`check(...)["ok"]`) — 두 유형 모두
-  0) `attachment_chars >= MIN_ATTACHMENT_CHARS` — 원문/첨부 본문을 실제로 읽었다
+  0) 원문을 실제로 읽었다 — `attachment_chars >= MIN_ATTACHMENT_CHARS`,
+     또는 공고형(`notice`)이고 게시판 본문이 `body_chars >= MIN_BODY_CHARS`
   1) `headline` 이 있다
   2) 아래 유형별 요약 조건을 넘었다
   3) 규격 위반(길이·HTML·마크다운)이 없다
@@ -47,6 +48,11 @@ MIN_QUICK = 2
 MIN_QUICK_MATERIAL = 1
 MATERIAL_KINDS = (DOC_MATERIAL, DOC_FORM)
 MIN_ATTACHMENT_CHARS = 200
+# 공고형(notice)은 첨부 없이 **게시판 본문만** 있는 글이 있다 — 학교 시간강사·기간제 채용 공고처럼
+# 네 줄(자격·분야·기간·연락처)이 전부인 글이다. 첨부 0자를 이유로 영구히 404 가 되면 사람에게
+# 쓸모 있는 공고가 사라진다(2026-12-13 남문초 시간강사 pen-job-1186295). 본문이 이만큼 있으면
+# 그 본문을 근거로 본다. 단, 상투어("자세한 사항은 붙임 참조")를 걷어 낸 뒤의 길이로 센다.
+MIN_BODY_CHARS = 100
 MISTAKES_MAX = 5
 MISTAKE_ITEM_MAX = 250
 DOCUMENTS_MAX = 10
@@ -106,6 +112,7 @@ def check(
     guide: dict[str, Any] | None,
     *,
     attachment_chars: int | None = None,
+    body_chars: int | None = None,
     checked_at: dt.datetime | None = None,
     kind: str | None = None,
     content_html: str | None = None,
@@ -113,7 +120,14 @@ def check(
     """해설 하나를 공개 기준으로 본다 — 고치지 않고 판정만 돌려준다."""
     problems: list[str] = []
     guide = guide if isinstance(guide, dict) else {}
-    chars = int(attachment_chars if attachment_chars is not None else guide.get("attachment_chars") or 0)
+    previous = guide.get("quality") if isinstance(guide.get("quality"), dict) else {}
+    chars = int(
+        attachment_chars
+        if attachment_chars is not None
+        else guide.get("attachment_chars") or previous.get("attachment_chars") or 0
+    )
+    # 게시판 본문 길이 — AI 2차 가공이 다시 검사할 때는 앞서 잰 값을 그대로 쓴다(첨부·본문은 안 바뀐다)
+    body = int(body_chars if body_chars is not None else guide.get("body_chars") or previous.get("body_chars") or 0)
     doc_kind = str(kind or guide.get("doc_type") or DOC_NOTICE)
     material = doc_kind in MATERIAL_KINDS
 
@@ -125,7 +139,8 @@ def check(
     elif _bad_markup(headline):
         problems.append("headline 에 HTML·마크다운 기호")
 
-    if chars < MIN_ATTACHMENT_CHARS:
+    body_basis = doc_kind == DOC_NOTICE and body >= MIN_BODY_CHARS
+    if chars < MIN_ATTACHMENT_CHARS and not body_basis:
         problems.append(f"첨부 본문을 읽지 못함({chars}자) — 공고문을 읽지 않은 글은 공개하지 않는다")
 
     quick = guide.get("quick") if isinstance(guide.get("quick"), dict) else {}
@@ -201,6 +216,8 @@ def check(
         "quick_filled": filled,
         "practice": has_practice,
         "attachment_chars": chars,
+        "body_chars": body,
+        "made_from": "attachment" if chars >= MIN_ATTACHMENT_CHARS else ("body" if body_basis else "none"),
         "checked_at": checked,
     }
 
@@ -215,12 +232,14 @@ def annotate(
     guide: dict[str, Any],
     *,
     attachment_chars: int | None = None,
+    body_chars: int | None = None,
     content_html: str | None = None,
 ) -> dict[str, Any]:
     """guide 에 quality 를 붙여 돌려준다(같은 dict 를 고친다). guide.doc_type 을 유형으로 쓴다."""
     guide["quality"] = check(
         guide,
         attachment_chars=attachment_chars,
+        body_chars=body_chars,
         kind=guide.get("doc_type"),
         content_html=content_html,
     )
