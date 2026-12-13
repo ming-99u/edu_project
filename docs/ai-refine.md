@@ -34,7 +34,7 @@ ai-apply.yml (dispatch · 09:30 안전망)             ◀─ queue.sh push / MC
 - **규칙**: `rules` 는 운영자 규칙(`edu_refine_rules` 현재 행, `/admin/rules`) — 부를 때마다 새로 읽으므로 고치면 양쪽에 바로 반영된다.
   `spec` 은 출력 모양(`ai_refine.SPEC`).
 - **검사**: 규칙 가공과 같은 `quality.check`(headline·quick 칸 수·길이·HTML 금지). 못 미치면 `rejected` 에 이유가 남고 글은 비공개로 남는다.
-- **충돌 방지**: 건마다 반영 직전에 DB 를 다시 읽어 `content_hash` 가 그대로일 때만 쓴다. 피클과 Claude 가 같은 글을 써도 먼저 쓴 쪽이 남고,
+- **충돌 방지**: 건마다 반영 직전에 DB 를 다시 읽어 `content_hash` 가 그대로일 때만 쓴다. 원문이 그대로면 나중에 쓴 쪽이 덮어쓴다(같은 묶음을 피클과 Claude 가 함께 맡지 않는다),
   그사이 원문이 바뀐 글은 `stale` 로 건너뛴다.
 - **규칙 가공(refine.py)의 자리**: AI 가 읽는 초안(`items[].draft`)이다. 규칙 경로(`apply-refined`)는 글을 공개로 올리지 못하고,
   AI 가 쓴 해설(`guide.refined_by == "ai"`)을 덮어쓰지 않는다. AI 가 안 쓴 칸(서식 링크 `forms`·출처 `sources` 등)은 초안 값이 남는다.
@@ -46,6 +46,7 @@ ai-apply.yml (dispatch · 09:30 안전망)             ◀─ queue.sh push / MC
 파일당 300,000자, 합계 600,000자는 폭주 방지 상한일 뿐이다). AI 는 그 원문을 **끝까지 읽은 뒤** 해설을 쓴다.
 화면 모양과 해설 칸은 그대로다 — 원문을 화면에 싣는 것이 아니라, 다 읽고 쓴 해설이 나간다.
 
+- **원문이 무엇인가**: 첨부 전문(`attachment_text`). 첨부가 50자 미만이고 게시판 본문(`extra.body_text`)이 상투어를 걷고도 100자 이상이면 본문이 원문이다(`ai_refine.source_text`, 2026-12-13). 대기열·조각 받기·확인표 검사가 모두 같은 함수를 쓴다.
 - **조각**: 대기열 항목에는 `attachment_text` 대신 `source`(요약)와 `source_parts`(조각)가 온다. 조각은 15,000자 이하로
   문단 경계에서 끊고(`source.split`), 이어 붙이면 원문과 같다.
   ```jsonc
@@ -122,6 +123,6 @@ tools/queue/queue.sh pull      # 반영이 끝나면 다음 묶음이 올라와 
 cd pipeline
 PYTHONPATH=src python -m edu_data ai-export --limit 5 --budget-chars 100000 --out /tmp/q.json     # 키 필요
 PYTHONPATH=src python -m edu_data source-refill --limit 3 --dry-run            # 키 필요 — 받아서 읽어 보기만
-PYTHONPATH=src python -m edu_data ai-apply --in refined_ready.json --dry-run
+PYTHONPATH=src python -m edu_data ai-apply --in refined_ready.json --dry-run   # 키 필요 — DB 를 읽어 검사만, 쓰지 않는다
 PYTHONPATH=src python -m unittest tests.test_ai_refine tests.test_full_source
 ```

@@ -57,7 +57,11 @@ jobs:
           restore-keys: |
             edu-attachments-
 
+      # 게시판이 전부 실패하면 collect 가 1로 끝난다 — 아래 단계(기존 대기 글의 원문 채우기·AI 대기열)는
+      # 그래도 돌고, 맨 끝 '수집 실패 알림' 단계가 실행을 실패로 표시한다.
       - name: 수집 + 첨부 추출 + 2차 가공 + 검증
+        id: collect
+        continue-on-error: true
         env:
           PYTHONPATH: src
         run: |
@@ -111,7 +115,7 @@ jobs:
       # 한 번에 정해진 건수·시간만 쓰고 멈춘다. 어디까지 했는지는 DB(attachment_meta 의 full)에 남아 다음 날 이어서 한다.
       # 채워진 글은 아래 AI 대기열에 changed·upgrade 로 오른다. 실패해도 수집 결과에는 영향이 없다.
       - name: 원문 전문 다시 채우기 (source-refill)
-        if: ${{ (github.event.inputs.refill || '10') != '0' }}
+        if: ${{ !cancelled() && (github.event.inputs.refill || '10') != '0' }}
         env:
           PYTHONPATH: src
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
@@ -128,7 +132,9 @@ jobs:
 
       # AI 2차 가공 대기열 — 새 글은 여기까지 비공개(pending)다. 피클(tools/queue/queue.sh)이나
       # Claude(MCP refine_next)가 해설을 쓰면 ai-apply.yml / refine_save 가 검사해 공개한다 (docs/ai-refine.md)
+      # 앞 단계(DB 반영)가 한 건 때문에 실패해도 대기열은 내보낸다 — 안 그러면 AI 가공이 하루 멈춘다
       - name: AI 2차 가공 대기열 내보내기 (pipeline/queue 브랜치)
+        if: ${{ !cancelled() }}
         env:
           PYTHONPATH: src
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL || 'https://qrxqfntxfclczibcwgli.supabase.co' }}
@@ -164,6 +170,7 @@ jobs:
           python -m edu_data reviews-apply --in data/reviews.json || true
 
       - name: 스냅샷 보관
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: edu-collect-${{ github.run_id }}
@@ -173,3 +180,9 @@ jobs:
             pipeline/data/refined.json
             pipeline/data/reviews.json
           retention-days: 14
+
+      - name: 수집 실패 알림
+        if: ${{ steps.collect.outcome == 'failure' }}
+        run: |
+          echo "::error::게시판 수집이 모두 실패했습니다 — 위 '수집' 단계 로그를 보세요. 다른 단계는 끝까지 돌았습니다."
+          exit 1

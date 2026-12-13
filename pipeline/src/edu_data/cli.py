@@ -154,6 +154,8 @@ def cmd_collect(args: argparse.Namespace) -> int:
     state = collect_guard.load(state_file)
     programs = []
     skipped: list[str] = []
+    failed: list[str] = []
+    attempted = 0
     for code in codes:
         if not args.force and collect_guard.already_collected_today(state, code, today):
             print(f"[{code}] 오늘({today}) 이미 수집을 마쳤습니다 — 건너뜁니다 (--force 로 다시 받기)", flush=True)
@@ -161,11 +163,13 @@ def cmd_collect(args: argparse.Namespace) -> int:
             continue
         board = adapter(code, timeout=args.timeout)
         print(f"[{code}] {board.source.label}", flush=True)
+        attempted += 1
         try:
             collected = board.collect(pages=args.pages, limit=args.limit, with_detail=not args.no_detail)
         except Exception as error:  # noqa: BLE001 - 한 게시판이 죽어도 나머지는 수집한다
             collect_guard.mark(state, code, ok=False, error=f"{type(error).__name__}: {error}")
             print(f"  ! 수집 실패: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            failed.append(code)
             continue
         collect_guard.mark(state, code, ok=True, count=len(collected))
         # 행사·보도자료(성료·축제·수상…)는 교직원 복지·복무 자료가 아니다 — 제목으로 거른다 (src/edu_data/noise.py)
@@ -229,6 +233,11 @@ def cmd_collect(args: argparse.Namespace) -> int:
         print(f"{len(rows)}건 → {args.out}", flush=True)
     else:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
+    # 받으려던 게시판이 전부 실패했으면 실패로 끝낸다 — 예전에는 0건을 성공으로 넘겨 Actions 가 초록으로 남았다.
+    # 일부만 실패한 날은 성공이다(한 게시판이 죽는 일은 흔하고, 나머지 글은 그대로 반영해야 한다).
+    if attempted and len(failed) == attempted:
+        print(f"! 받으려던 게시판 {attempted}곳이 모두 실패했습니다: {', '.join(failed)}", file=sys.stderr, flush=True)
+        return 1
     return 0
 
 

@@ -212,7 +212,9 @@ class CollectOnceTest(unittest.TestCase):
                         "--no-refine",
                     ]
                 )
-            self.assertEqual(code, 0, "한 게시판이 죽어도 수집 명령은 끝난다")
+            # 받으려던 게시판이 모두(여기서는 하나) 실패하면 1로 끝난다 — 그래도 이력·출력 파일은 남긴다(2026-12-13)
+            self.assertEqual(code, 1, "받으려던 게시판이 모두 실패하면 실패로 끝난다")
+            self.assertTrue((pathlib.Path(tmp) / "programs.json").exists(), "출력 파일은 남긴다")
             saved = collect_guard.load(state)
             self.assertIn("RemoteDisconnected", str(saved["sources"][CODE].get("last_error")))
             self.assertFalse(collect_guard.already_collected_today(saved, CODE, TODAY), "실패한 소스는 막지 않는다")

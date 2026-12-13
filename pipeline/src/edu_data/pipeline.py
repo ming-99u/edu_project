@@ -543,6 +543,10 @@ def upsert_status(row: dict[str, Any], state: dict[str, Any] | None) -> str | No
     if current == SKIPPED_STATUS:
         changed = str(row.get("content_hash") or "") != str(state.get("content_hash") or "")
         return PENDING_STATUS if changed else None
+    # 마감·은퇴로 내려간 글이 다시 열릴 때(마감 연장 등) AI 해설이 없으면 공개가 아니라 대기로 —
+    # 예전에는 pending 이던 글이 expired 를 거쳐 AI 없이 published 로 올라갈 수 있었다(2026-12-13 점검).
+    if status == "published" and current not in ("published", "draft") and not is_ai(state):
+        return PENDING_STATUS
     return status or None
 
 
