@@ -32,6 +32,7 @@ tools/queue/queue.sh result     # 반영 결과(공개·거절 이유)
 ```
 
 수집은 직접 하지 않는다 — `gh workflow run daily-collect.yml` 로 Actions 에 맡긴다(키는 Actions 시크릿에 있다).
+후기·팁 점검은 `gh workflow run review-cleanup.yml` (기본 `action=audit` 는 읽기만). `hide`·`hide-failed` 는 운영 사이트에서 후기를 숨기므로 사람이 그러라고 한 때만 돌린다.
 
 ### B. 키가 있는 컴퓨터 (CLI)
 
