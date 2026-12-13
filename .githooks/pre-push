@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pre-push: 변경된 컴포넌트만 lint·타입 검사. 실패하면 push 차단.
-#   설치: make install-hooks
+#   설치: git config core.hooksPath .githooks
 #   급할 때 건너뛰기: git push --no-verify
 set -e
 
@@ -39,14 +39,16 @@ touches() {
 }
 
 ran=0
+# 이 저장소에는 Makefile·mcp/ 가 없다 — 예전 훅은 없는 make 타깃을 불러 web 을 고친 push 가 늘 막혔다(2026-12-13).
 if touches "web/"; then
   echo "▶ web: ESLint + tsc"
-  make --no-print-directory web-lint web-tsc
+  npm --prefix web run --silent lint
+  npm --prefix web run --silent typecheck
   ran=1
 fi
-if touches "mcp/"; then
-  echo "▶ mcp: ruff + pyright"
-  make --no-print-directory mcp-lint mcp-typecheck
+if touches "pipeline/"; then
+  echo "▶ pipeline: unittest"
+  (cd pipeline && PYTHONPATH=src python3 -m unittest discover -s tests -q)
   ran=1
 fi
 

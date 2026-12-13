@@ -53,7 +53,7 @@ edu_project/
 │   ├── sql/001_edu_schema.sql      Supabase 스키마 + RLS + RPC
 │   ├── sql/002_community.sql       게시판 테이블
 │   ├── sql/003_program_reviews.sql 현장 후기·신청 팁(공개 view + RPC)
-│   ├── tests/                      unittest 36개 (네트워크 없이)
+│   ├── tests/                      unittest (네트워크 없이)
 │   └── tools/verify_sources.py     실제 게시판 7곳 라이브 점검
 └── docs/
     ├── setup.md                    처음 설정 순서

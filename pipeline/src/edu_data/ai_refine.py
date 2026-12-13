@@ -21,7 +21,7 @@ import datetime as dt
 import urllib.parse
 from typing import Any
 
-from . import config, indexnow, pipeline, quality, refine, source
+from . import config, indexnow, normalize, pipeline, quality, refine, source
 from .pipeline import AI, PENDING_STATUS, SKIPPED_STATUS
 
 QUEUE_SCHEMA = "edu-data/refine-queue@2"
@@ -107,9 +107,33 @@ def pick(states: list[dict[str, Any]], limit: int, *, today: dt.date | None = No
     return found[:limit] if limit else found
 
 
+def source_text(row: dict[str, Any]) -> str:
+    """AI 에 넘길 원문 — 첨부 전문, 첨부가 사실상 없으면 게시판 본문.
+
+    본문 네 줄이 전부인 공고(초등 시간강사·기간제 채용 등)는 첨부가 비어 있어 예전에는 대기열에서
+    빠졌고, 그래서 pending 에 영영 머물렀다(2026-12-13 점검). 첨부가 MIN_QUEUE_ATTACHMENT_CHARS 미만이고
+    게시판 본문(extra.body_text)이 상투어를 걷고도 quality.MIN_BODY_CHARS 이상이면 본문을 원문으로 쓴다.
+    queue_item·source_part·receipt_problem 이 모두 이 함수를 써야 확인표가 어긋나지 않는다.
+    """
+    text = str(row.get("attachment_text") or "")
+    if len(text.strip()) >= MIN_QUEUE_ATTACHMENT_CHARS:
+        return text
+    body = _body_text(row)
+    if len(normalize.strip_filler(body)) >= quality.MIN_BODY_CHARS:
+        return body
+    return text
+
+
+def _body_text(row: dict[str, Any]) -> str:
+    extra = row.get("extra")
+    return str((extra if isinstance(extra, dict) else {}).get("body_text") or "")
+
+
 def queue_item(row: dict[str, Any], why: str) -> dict[str, Any]:
     draft = {key: value for key, value in dict(row.get("guide") or {}).items() if key != "quality"}
-    text = str(row.get("attachment_text") or "")
+    text = source_text(row)
+    # 본문을 원문으로 쓸 때는 첨부 파일 목록이 원문을 설명하지 않는다
+    meta = (row.get("attachment_meta") or []) if text == str(row.get("attachment_text") or "") else []
     return {
         "id": row.get("id"),
         "content_hash": row.get("content_hash") or "",
@@ -126,7 +150,7 @@ def queue_item(row: dict[str, Any], why: str) -> dict[str, Any]:
         "summary": row.get("summary") or "",
         "attachments": row.get("attachments") or [],
         # 원문 전문 — 조각으로 나눠 싣는다. 조각마다 확인표가 붙고, 저장할 때 receipts 로 돌려받는다.
-        "source": source.info(text, row.get("attachment_meta") or []),
+        "source": source.info(text, meta),
         "source_parts": source.parts(str(row.get("id") or ""), text),
         "draft": draft,
     }
@@ -146,7 +170,8 @@ def queue(
     inline_chars 를 주면(MCP) 응답 앞에서부터 그 글자 수까지만 조각 본문·확인표를 싣고 나머지는 {"n": k} 만 —
     source_part 로 받는다. 확인표는 본문과 함께만 나간다.
 
-    첨부 본문이 50자 미만인 글은 올리지 않는다 — 원문이 없는 글은 AI 가 쓸 것이 없다(2026-12-08).
+    원문(source_text: 첨부 전문, 첨부가 없으면 게시판 본문)이 50자 미만인 글은 올리지 않는다 —
+    원문이 없는 글은 AI 가 쓸 것이 없다(2026-12-08, 본문형 공고는 2026-12-13부터 올린다).
     대신 그 뒤 순번의 글을 당겨 채운다. 걸러 낸 수는 counts.short 에 남긴다.
     """
     states = db.program_states()
@@ -161,7 +186,7 @@ def queue(
         rows = db.programs_by_ids([str(state["id"])])
         if not rows:
             continue
-        text = str(rows[0].get("attachment_text") or "")
+        text = source_text(rows[0])
         chars = len(text)
         if len(text.strip()) < MIN_QUEUE_ATTACHMENT_CHARS:
             short.append(str(state["id"]))
@@ -200,7 +225,7 @@ def source_part(db: Any, program_id: str, n: int) -> dict[str, Any]:
     rows = db.programs_by_ids([program_id])
     if not rows:
         raise ValueError(f"글을 찾지 못했습니다: {program_id}")
-    found = source.parts(program_id, str(rows[0].get("attachment_text") or ""))
+    found = source.parts(program_id, source_text(rows[0]))
     if not 1 <= n <= len(found):
         raise ValueError(f"조각 번호가 범위를 벗어났습니다: {n} (1~{len(found)})")
     return {"id": program_id, "of": len(found), **found[n - 1]}
@@ -208,7 +233,7 @@ def source_part(db: Any, program_id: str, n: int) -> dict[str, Any]:
 
 def receipt_problem(item: dict[str, Any], row: dict[str, Any]) -> str | None:
     """원문 조각을 끝까지 읽었나 — 지금 DB 전문의 모든 조각 확인표와 순서까지 같아야 한다. 조각이 없으면 검사하지 않는다."""
-    expected = [part["receipt"] for part in source.parts(str(row.get("id") or ""), str(row.get("attachment_text") or ""))]
+    expected = [part["receipt"] for part in source.parts(str(row.get("id") or ""), source_text(row))]
     given = item.get("receipts")
     given = [str(value) for value in given] if isinstance(given, list) else []
     if not expected or given == expected:
@@ -245,7 +270,9 @@ def build_guide(item: dict[str, Any], row: dict[str, Any], *, now: dt.datetime |
         version=refine.GUIDE_VERSION,
     )
     chars = int((base.get("quality") or {}).get("attachment_chars") or len(str(row.get("attachment_text") or "")))
-    quality.annotate(guide, attachment_chars=chars)
+    # 게시판 본문 길이 — 규칙 가공이 잰 값, 없으면 pipeline.program_to_row 와 같은 방식으로 다시 잰다
+    body = int((base.get("quality") or {}).get("body_chars") or len(normalize.strip_filler(_body_text(row))))
+    quality.annotate(guide, attachment_chars=chars, body_chars=body)
     if quality.publishable(guide):
         return guide, []
     return guide, list(guide["quality"].get("problems") or ["공개 검사를 통과하지 못함"])
@@ -253,7 +280,7 @@ def build_guide(item: dict[str, Any], row: dict[str, Any], *, now: dt.datetime |
 
 # ── 반영·공개 ───────────────────────────────────────────────
 def apply(db: Any, payload: dict[str, Any], *, dry_run: bool = False, now: dt.datetime | None = None) -> dict[str, Any]:
-    """AI 가 쓴 결과를 반영한다. 건마다 DB 를 다시 읽어, 원문 지문이 그대로인 글만 쓴다(먼저 쓴 쪽이 이긴다)."""
+    """AI 가 쓴 결과를 반영한다. 건마다 DB 를 다시 읽어, 원문 지문이 그대로인 글만 쓴다(같은 원문에 두 번 쓰면 나중 것이 남는다)."""
     items = [item for item in payload.get("items") or [] if isinstance(item, dict)]
     skips = [item for item in payload.get("skipped") or [] if isinstance(item, dict)]
     ids = [str(item.get("id") or "") for item in items + skips if item.get("id")]

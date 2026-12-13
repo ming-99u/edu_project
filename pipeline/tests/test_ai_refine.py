@@ -152,6 +152,34 @@ class QueueTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in payload["items"]], ["s:c-real", "s:d-real"])
 
 
+    def test_body_only_notice_is_queued_with_board_body(self):
+        """첨부 없이 게시판 본문만 있는 공고도 대기열에 오르고, 본문 확인표로 반영·공개된다(2026-12-13).
+
+        예전에는 첨부 50자 미만이라 늘 빠져, 본문형 공고(시간강사·기간제 채용)가 pending 에 머물렀다.
+        """
+        body = "남문초등학교 시간강사 채용 공고입니다. 접수 기간은 12월 15일부터 12월 19일까지이며 방문 또는 전자우편으로 접수합니다. " * 3
+        row = {
+            **_row("s:body"),
+            "attachment_text": "",
+            "attachment_meta": [{"name": "없음.hwp", "chars": 0, "warning": "못 읽음"}],
+            "extra": {"body_text": body},
+            "guide": {"headline": "규칙 초안", "quick": {"who": "교원"}, "quality": {"ok": False, "attachment_chars": 0}},
+        }
+        db = FakeDb([row, {**_row("s:none"), "attachment_text": "", "extra": {"body_text": "붙임 참고"}}])
+        payload = ai_refine.queue(db, limit=5, today=TODAY)
+        self.assertEqual([item["id"] for item in payload["items"]], ["s:body"])
+        self.assertEqual(payload["counts"]["short"], 1)
+        item = payload["items"][0]
+        self.assertEqual("".join(part["text"] for part in item["source_parts"]), body)
+        self.assertEqual(item["source"]["files"], [])
+        self.assertEqual(ai_refine.source_part(db, "s:body", 1)["receipt"], item["source_parts"][0]["receipt"])
+        written = _item("s:body", text=body)
+        self.assertIsNone(ai_refine.receipt_problem(written, db.rows["s:body"]))
+        guide, problems = ai_refine.build_guide(written, db.rows["s:body"])
+        self.assertGreaterEqual(guide["quality"]["body_chars"], 100)
+        self.assertEqual(ai_refine.apply(db, {"items": [written]})["published"], ["s:body"])
+
+
 class ApplyTest(unittest.TestCase):
     def test_new_row_is_published_only_after_ai_guide_passes(self):
         db = FakeDb([_row()])
@@ -228,6 +256,14 @@ class RulePathTest(unittest.TestCase):
                                                  {"status": "skipped", "content_hash": "h1"}))
         self.assertEqual(pipeline.upsert_status({"status": "published", "content_hash": "h2"},
                                                 {"status": "skipped", "content_hash": "h1"}), "pending")
+
+    def test_reopened_row_without_ai_guide_waits_for_ai(self):
+        """마감됐던 글이 다시 열려도 AI 해설이 없으면 규칙 경로가 공개로 올리지 않는다."""
+        self.assertEqual(pipeline.upsert_status({"status": "published"}, {"status": "expired"}), "pending")
+        self.assertEqual(pipeline.upsert_status({"status": "published"}, {"status": "retired"}), "pending")
+        self.assertEqual(pipeline.upsert_status({"status": "published"}, {"status": "expired", "refined_by": "ai"}), "published")
+        self.assertEqual(pipeline.upsert_status({"status": "published"}, {"status": "published"}), "published")
+        self.assertEqual(pipeline.upsert_status({"status": "expired"}, {"status": "published"}), "expired")
 
 
 class PairTest(unittest.TestCase):
