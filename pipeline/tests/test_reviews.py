@@ -217,5 +217,70 @@ class QualityGateTest(unittest.TestCase):
         self.assertFalse(audited[1]["problems"] and any("않어요" in p for p in audited[1]["problems"]))
 
 
+class MixedTopicTest(unittest.TestCase):
+    """한 공고문에 여러 제도가 적혀 있어도 팁은 **한 주제** 이야기여야 한다 (2026-12-13).
+
+    pen-hr-1180538(부산 장기재직휴가) 하단에 '배우자 출산휴가'가 섞인 장기재직휴가 팁과,
+    '장기재직휴가'를 말하는 연가 팁이 붙어 있었다. 복무 지침 하나에 연가·육아휴직·장기재직이
+    같이 적혀 있어서 주제 낱말이 첨부에 있는지만 보면 걸러지지 않는다.
+    """
+
+    BLOG = (
+        "장기재직휴가를 처음 신청해서 다녀왔어요. 근속 20년이 넘어서 5일이 나왔어요.\n"
+        "특히 배우자 출산휴가는 출산일과 분할 사용 횟수, 사용 기한에 관한 규정이 따로 있으니 확인하세요.\n"
+        "결재는 학교 행정실에서 올려 주셨고 사흘 만에 승인됐어요.\n"
+    )
+
+    def test_other_topic_sentence_is_dropped(self):
+        tip = reviews.rewrite_tip(self.BLOG, topic_of("long-service-leave"), seed="s1")
+        self.assertNotIn("출산휴가", tip["body"], tip["body"])
+        self.assertTrue(any(word in tip["body"] for word in ("장기재직", "재직휴가")), tip["body"])
+        self.assertEqual(reviews.validate_tip(tip), [])
+
+    def test_mixed_tip_is_blocked(self):
+        tip = {
+            "topic": "long-service-leave",
+            "headline": "장기재직휴가 — 기한 놓치지 않으려고",
+            "body": "장기재직휴가, 처음엔 막막했는데 해보니 별거 아니더라. 특히 배우자 출산휴가는 출산일과 분할 사용 횟수에 관한 규정이 있으므로 확인하는 게 좋더라.",
+        }
+        problems = reviews.validate_tip(tip)
+        self.assertTrue(any("다른 제도" in p for p in problems), problems)
+
+    def test_annual_tip_about_long_service_is_blocked(self):
+        tip = {
+            "topic": "annual-leave",
+            "headline": "연가·연가보상 — 5일 이야기",
+            "body": "연가·연가보상, 처음엔 막막했는데 해보니 별거 아니더라. 이번에 5일 장기재직휴가를 사용했더라.",
+        }
+        self.assertTrue(any("다른 제도" in p for p in reviews.subject_problems(topic_of("annual-leave"), tip["headline"], tip["body"])))
+
+    def test_own_topic_sentence_with_other_word_is_kept(self):
+        """'학습휴가는 연가 일수에서 차감되지 않아요' 는 학습휴가 팁에 맞는 문장이다."""
+        self.assertIsNone(reviews.off_topic("학습휴가는 연가 일수에서 차감되지 않아요.", topic_of("study-leave")))
+        self.assertEqual(
+            reviews.subject_problems(
+                topic_of("study-leave"),
+                "학습휴가 — 일수 계산이 관건",
+                "학습휴가는 연가 일수에서 차감되지 않아요. 결재는 하루 만에 났어요.",
+            ),
+            [],
+        )
+
+    def test_pick_program_needs_topic_in_title(self):
+        topic = topic_of("annual-leave")
+        # 첨부(복무 지침)에 '연가'가 있어도 제목이 다른 제도 공고면 붙이지 않는다
+        programs = [{"id": "pen_hr:1", "name": "부산광역시교육청 장기재직휴가 운영 지침", "attachment_text": "연가 연가보상 복무 육아휴직"}]
+        self.assertIsNone(reviews.pick_program(topic, programs))
+        programs.append({"id": "pen_hr:2", "name": "2026년 연가보상비 지급 안내", "attachment_text": "연가보상"})
+        self.assertEqual(reviews.pick_program(topic, programs)["id"], "pen_hr:2")
+
+    def test_closings_vary(self):
+        """같은 화면에 붙은 팁들의 마지막 문장이 같으면 템플릿 티가 난다 — seed 로 갈린다."""
+        topic = topic_of("long-service-leave")
+        bodies = {reviews.rewrite_tip(self.BLOG, topic, seed=f"c{i}")["body"] for i in range(24)}
+        tails = {body.rsplit(" ", 2)[-2:] and body.split(". ")[-1] for body in bodies}
+        self.assertGreaterEqual(len(tails), 2, tails)
+
+
 if __name__ == "__main__":
     unittest.main()

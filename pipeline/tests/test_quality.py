@@ -384,3 +384,65 @@ class BodyDumpGuardTest(unittest.TestCase):
         row = pipeline.program_to_row(item, guide=guide)
         self.assertTrue(row["guide"]["quality"]["body_checked"])
         self.assertEqual(quality.body_problems(row["content_html"]), [], "표시용 정리본은 덤프가 아니다")
+
+
+class NoticeBodyGateTest(unittest.TestCase):
+    """첨부 없는 본문형 공고 — 게시판 본문만으로 공개한다 (2026-12-13).
+
+    남문초 시간강사 공고(pen_job:1186295)는 첨부 0자·본문 네 줄(자격·분야·기간·연락처)이 전부라
+    `MIN_ATTACHMENT_CHARS=200` 에 걸려 영구 404 였다. 사람에게는 쓸모 있는 공고다.
+    """
+
+    BODY = (
+        "남문초등학교 5학년 시간강사 채용 안내\n"
+        "1. 소지자격: 초등 정교사 자격증(65세 미만)\n"
+        "2. 채용분야: 5학년 담임\n"
+        "3. 기간: 2026.12.14.~12.18.(5일간)(15일부터도 가능)\n"
+        "4. 연락처: 051-550-0501(상시 연락 가능)"
+    )
+
+    def _row(self, body=BODY, **overrides):
+        base = program(
+            name="남문초등학교 5학년 시간강사 채용",
+            source="pen_job",
+            source_id="1186295",
+            category="기간제·공무직",
+            summary="",
+            url="https://www.pen.go.kr/main/na/ntt/selectNttInfo.do?mi=30367&bbsId=2364&nttSn=1186295",
+            provider="부산광역시교육청",
+            agency="부산광역시교육청",
+            region="부산",
+            apply_start="2026-12-14",
+            apply_end="2026-12-18",
+            deadline="2026-12-18",
+            attachments=[],
+            attachment_text="",
+            practice_text="",
+            **overrides,
+        )
+        base["extra"] = {**(base.get("extra") or {}), "body_text": body}
+        return pipeline.program_to_row(pipeline.row_to_program(base), guide=refine.build_guide(base))
+
+    def test_notice_with_body_only_is_publishable(self):
+        row = self._row()
+        self.assertGreaterEqual(row["guide"]["quality"]["body_chars"], quality.MIN_BODY_CHARS)
+        self.assertTrue(row["guide"]["quality"]["ok"], row["guide"]["quality"]["problems"])
+        self.assertEqual(row["guide"]["quality"]["made_from"], "body")
+        # 본문이 화면에도 올라간다 — 제목 한 줄만 남지 않게
+        self.assertIn("초등 정교사 자격증", row["content_html"])
+
+    def test_short_body_is_still_held(self):
+        row = self._row(body="시간강사 채용 안내\n1. 기간: 12.14.~12.18.")
+        self.assertFalse(row["guide"]["quality"]["ok"])
+        self.assertIn("첨부", quality.pending_reason(row["guide"]))
+
+    def test_body_exception_is_only_for_notice(self):
+        """지침·자료형은 본문만으로 통과하지 않는다 — 첨부(원문 문서)를 읽어야 하는 글이다."""
+        guide = {
+            "doc_type": quality.DOC_MATERIAL,
+            "headline": "유연근무제 운영지침",
+            "quick": {"who": "부산광역시교육감 소속 지방공무원", "when": "2026.1.1.~12.31."},
+        }
+        self.assertFalse(quality.check(guide, attachment_chars=0, body_chars=500)["ok"])
+        guide["doc_type"] = quality.DOC_NOTICE
+        self.assertTrue(quality.check(guide, attachment_chars=0, body_chars=500)["ok"])

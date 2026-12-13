@@ -14,7 +14,9 @@ export default function NotOfficialNotice() {
   return (
     <div className="not-official-notice" role="note">
       <p>
-        <span aria-hidden="true">ⓘ</span> 교원모아는 <strong>교육청 공식 사이트가 아닌</strong> 민간 정보 서비스예요. 배정·지급은 소속 교육청에서 확인하세요.{" "}
+        <span aria-hidden="true">ⓘ</span> 교원모아는 <strong>교육청 공식 사이트가 아닌</strong> 민간 정보 서비스예요.{" "}
+        {/* `배정·지급` 은 한 덩어리로 둔다 — 좁은 폭에서 구분점(·) 뒤가 줄바꿈돼 "배정·" 만 줄 끝에 남았다(2026-12-13) */}
+        <span className="whitespace-nowrap">배정·지급은</span> 소속 교육청에서 확인하세요.{" "}
         <Link href="/about">자세히</Link>
       </p>
     </div>

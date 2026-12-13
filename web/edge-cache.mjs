@@ -93,8 +93,12 @@ function cacheKind(request, url) {
     return null;
   }
   // 화면 문서 요청만 (이미지·JSON 등은 각자의 캐시 규칙을 따른다)
+  //  2026-12-13: `Accept: */*`(curl·일부 AI 크롤러)를 화면 요청에서 빼 두었더니 워커를 그대로 지나가
+  //  Next 가 붙인 `s-maxage=31536000`(1년)이 그대로 나가고 `x-edge-cache` 도 없었다 — 같은 주소가
+  //  클라이언트에 따라 다른 캐시 규칙을 받았다. `*/*`·헤더 없음은 화면 후보로 보고, 아래 content-type
+  //  검사(200 + text/html)에서 아닌 것은 걸러 낸다.
   const accept = request.headers.get("Accept") || "";
-  if (accept && !accept.includes("text/html")) return null;
+  if (accept && !accept.includes("text/html") && !accept.includes("*/*")) return null;
   return "html";
 }
 
