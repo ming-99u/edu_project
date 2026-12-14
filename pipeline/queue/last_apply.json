@@ -1,31 +1,26 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-14T22:15:05+00:00",
+  "applied_at": "2026-12-14T22:16:16+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 1,
-    "published": 1,
+    "applied": 0,
+    "published": 0,
     "stale": 0,
     "missing": 0,
     "rejected": 0,
-    "skipped": 0,
+    "skipped": 1,
     "errors": 0
   },
-  "applied": [
-    "cbe_labor:575518"
-  ],
-  "published": [
-    "cbe_labor:575518"
-  ],
+  "applied": [],
+  "published": [],
   "stale": [],
   "missing": [],
   "rejected": [],
-  "skipped": [],
-  "errors": [],
-  "indexnow": {
-    "submitted": 1,
-    "status": 200,
-    "ok": true,
-    "error": ""
-  }
+  "skipped": [
+    {
+      "id": "cbe_labor:546255",
+      "reason": "같은 교육공무직원 노무관리 매뉴얼의 2019년판(구판) — 오늘 공개한 2021년 7월 2차 개정판과 내용이 겹치고 임금·수당 기준이 더 오래되어, 최신 개정판 글로 안내합니다"
+    }
+  ],
+  "errors": []
 }
