@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from . import enrich, normalize, plain, quality, refine, source
+from . import cancel, enrich, normalize, plain, quality, refine, source
 from .models import NormalizedProgram, rule_text
 from .supabase import Supabase
 
@@ -178,7 +178,12 @@ def row_to_program(row: dict[str, Any]) -> NormalizedProgram:
         practice_text=str(row.get("practice_text") or ""),
         attachment_meta=[dict(item) for item in row.get("attachment_meta") or []],
         updated_at=row.get("updated_at") or None,
-        extra=dict(row.get("extra") or {}),
+        # 2026-12-14: DB 에 body_text 칸이 생기면(005 초안) extra 없이도 본문을 쓴다.
+        # 칸이 아직 없으면 row 에 그 키가 없을 뿐이라 그대로 동작한다.
+        extra={
+            **dict(row.get("extra") or {}),
+            **({"body_text": str(row.get("body_text") or "")} if str(row.get("body_text") or "").strip() else {}),
+        },
     )
 
 
@@ -195,6 +200,13 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         row["status"] = "expired"
     else:
         row["status"] = "published"
+    # 취소·철회된 공고도 마감과 같이 내린다 (2026-12-14). 지우지 않으므로 상세 주소는 그대로 열린다 —
+    # 목록·검색·사이트맵에서만 빠지고, 화면에는 '마감' 안내가 뜬다. 새 글(pending)으로도 올리지 않는다
+    # (취소 안내문이 '지금 신청 가능한 자료'로 공개되던 문제). 근거는 extra.cancel_hint 에 남긴다.
+    cancel_hint = cancel.detect(program.name, program.summary, program.extra.get("body_text"), program.attachment_text)
+    if cancel_hint and row["status"] != "expired":
+        row["status"] = "expired"
+        row["extra"] = {**(row.get("extra") or {}), "cancel_hint": cancel_hint}
     row["slug"] = slug_for(program.source, program.source_id)
     # 날짜 없이 적힌 상시·정기 접수 — 마감 칸이 비면 /open 이 '기간 확인'으로 밀어낸다(2026-12-11).
     # 원문(해설의 '언제' 칸, 처음부터 있던 요약)에 적힌 문구를 그대로 싣고, 날짜가 있는 글은 건드리지 않는다.
@@ -215,6 +227,10 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     # 200자 기준을 그대로 두면 이런 글은 본문을 화면에 올리지도, 공개하지도 못한다(2026-12-13 남문초).
     # 상투어를 걷어 낸 길이로 보고, 100자 이상이면 본문을 본문답게 그린다(quality 의 공고형 본문 예외와 짝).
     body_basis = len(normalize.strip_filler(body_text))
+    # 본문 원문을 body_text 칸에도 싣는다 — DB 에 칸이 생기면(005 초안) 저장되고, 없으면 RPC 가 모르는
+    # 키로 보고 버린다(오류 없음). 그래서 지금 넣어 두어도 안전하다. AI 대기열은 이 값을 원문으로 쓴다.
+    if body_text.strip():
+        row["body_text"] = body_text[:30000]
     if len(body_text.strip()) >= quality.MIN_BODY_CHARS:
         row["content_html"] = notice_body_html(body_text)
     else:
@@ -628,6 +644,52 @@ def expire_programs(db: Supabase, *, today: dt.date | None = None, dry_run: bool
     돌려주는 값: 내린(내릴) 건수.
     """
     return db.expire_programs(str(today or today_kst()), dry_run=dry_run)
+
+
+# ── 취소·철회된 공고 내리기 (2026-12-14) ──────────────────────
+# 제목·본문에 취소·철회·무기한 연기가 있고, 그 말이 '안내 문구'가 아니라 **이 공고의 취소**를 말하면
+# 마감과 같은 처리(status='expired')를 한다. 판정은 cancel.detect 한 곳(cancel.py)이 맡는다.
+#
+# 가드 ② — 한 번에 공개 글의 1/5 을 넘고 5건을 넘게 내리면 사람이 한 번 보게 건너뛴다.
+# (정규식을 잘못 건드리면 공개 글이 통째로 내려가 보이는 일이 생긴다 — retire 와 같은 이유)
+CANCEL_GUARD_ROWS = 5
+CANCEL_GUARD_SHARE = 0.2
+
+
+def expire_cancelled_programs(db: Supabase, *, dry_run: bool = False) -> dict[str, Any]:
+    """공개 중인 글 중 취소·철회된 것을 status='expired' 로 내린다 — 지우지 않는다(주소 유지).
+
+    수집은 하루 몇십 건만 보므로, 이미 공개된 글의 본문이 취소로 바뀌어도 그 글을 다시 읽을 기회가
+    없을 수 있다. 그래서 제목·요약만 가법게 훑어(첨부 전문은 읽지 않는다) 걸린 글을 내린다.
+    본문(첨부)에만 취소가 적힌 경우는 그 글을 다시 수집·가공할 때 program_to_row 가 맡는다.
+
+    돌려주는 값: {"cancelled": 내린(드라이런이면 내릴) 건수, "hits": [(id, 근거)], "skipped": 이유}
+    """
+    rows = db.published_program_titles()
+    hits: list[tuple[str, str]] = []
+    for row in rows:
+        program_id = str(row.get("id") or "")
+        if not program_id:
+            continue
+        hint = cancel.detect(str(row.get("name") or ""), str(row.get("summary") or ""))
+        if hint:
+            hits.append((program_id, hint))
+    result: dict[str, Any] = {"cancelled": 0, "hits": hits, "skipped": None}
+    if not hits:
+        return result
+    share = len(hits) / max(1, len(rows))
+    if len(hits) > CANCEL_GUARD_ROWS and share > CANCEL_GUARD_SHARE:
+        result["skipped"] = (
+            f"공개 글 {len(rows)}건 중 {len(hits)}건({share:.0%})이 취소로 걸렸습니다 — "
+            "한 번에 너무 많이 내려가므로 건너뜁니다(규칙을 확인하세요)"
+        )
+        return result
+    if dry_run:
+        result["cancelled"] = len(hits)
+        result["skipped"] = "dry-run"
+        return result
+    result["cancelled"] = db.mark_cancelled([program_id for program_id, _ in hits])
+    return result
 
 
 # ── 원문 전문 다시 채우기(source-refill) ───────────────────

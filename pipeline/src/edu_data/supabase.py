@@ -103,6 +103,48 @@ class Supabase:
         )
         return len(ids)
 
+    def published_program_titles(self, *, cap: int = 5000) -> list[dict[str, Any]]:
+        """공개(published) 글의 id·제목·요약만 — 취소·철회 글을 찾는 데 쓴다(2026-12-14).
+
+        본문·첨부는 읽지 않는다 — 공개 글 전부를 훑어도 전송량이 작다.
+        """
+        out: list[dict[str, Any]] = []
+        while len(out) < cap:
+            page = min(1000, cap - len(out))
+            query = (
+                "select=id,name,summary"
+                "&status=eq.published"
+                "&deleted_at=is.null"
+                f"&order=id&limit={page}&offset={len(out)}"
+            )
+            rows = self._request("GET", f"edu_programs?{query}")
+            if not isinstance(rows, list):
+                break
+            out.extend(row for row in rows if isinstance(row, dict) and row.get("id"))
+            if len(rows) < page:
+                break
+        return out
+
+    def mark_cancelled(self, ids: list[str]) -> int:
+        """취소·철회된 글을 status='expired' 로 내린다 — 지우지 않는다(상세 주소 유지).
+
+        공개(published) 상태인 행만 밀어 내린다 — 그사이 초안·대기로 바뀈 글은 건드리지 않는다.
+        돌려주는 값: 내리라고 넘긴 건수(이미 내려간 글은 아무 일도 안 된다).
+        """
+        clean = [str(value) for value in ids if value]
+        total = 0
+        for start in range(0, len(clean), 100):
+            chunk = clean[start : start + 100]
+            filters = {"id": f"in.({','.join(chunk)})", "status": "eq.published", "deleted_at": "is.null"}
+            self._request(
+                "PATCH",
+                f"edu_programs?{urllib.parse.urlencode(filters, safe='(),.')}",
+                {"status": "expired"},
+                prefer="return=minimal",
+            )
+            total += len(chunk)
+        return total
+
     def _ids_where(self, filters: dict[str, str], *, cap: int = 5000) -> list[str]:
         """조건에 맞는 글 id 만 모은다 — PostgREST 1000행 상한을 나눠 받는다."""
         out: list[str] = []

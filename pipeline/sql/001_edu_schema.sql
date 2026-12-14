@@ -306,7 +306,14 @@ begin
                              else attachment_meta
                            end,
              attachment_text = coalesce(nullif(payload->>'attachment_text', ''), attachment_text),
-             attachment_hash = coalesce(nullif(payload->>'attachment_hash', ''), attachment_hash)
+             attachment_hash = coalesce(nullif(payload->>'attachment_hash', ''), attachment_hash),
+             -- 본문형 공고의 게시판 본문·표식 (2026-12-14) — 칸은 005_program_body_extra.sql 이 만든다.
+             -- 칸이 아직 없는 DB 에서는 이 함수도 예전 판이므로 여기까지 오지 않는다.
+             body_text = coalesce(nullif(payload->>'body_text', ''), body_text),
+             extra = case
+                       when jsonb_typeof(payload->'extra') = 'object' then payload->'extra'
+                       else extra
+                     end
        where id = v_id;
       return 'unchanged';
     end if;
@@ -355,6 +362,11 @@ begin
       collected_at       = coalesce(nullif(payload->>'collected_at', ''), collected_at),
       source_updated_at  = coalesce(nullif(payload->>'source_updated_at', ''), source_updated_at),
       registered_at      = coalesce(nullif(payload->>'registered_at', ''), registered_at),
+      body_text          = coalesce(nullif(payload->>'body_text', ''), body_text),
+      extra              = case
+                             when jsonb_typeof(payload->'extra') = 'object' then payload->'extra'
+                             else extra
+                           end,
       updated_at         = coalesce(nullif(payload->>'updated_at', ''), updated_at)
     where id = v_id;
     return 'updated';
@@ -364,7 +376,8 @@ begin
     id, slug, source, source_id, name, url, category, region, provider_name, managing_agency,
     contact, target, amount, summary, apply_method, apply_start, apply_end, deadline, status,
     views, author, posted_at, hashtags, attachments, attachment_text, attachment_meta,
-    attachment_hash, content_hash, content_html, collected_at, source_updated_at, registered_at, updated_at
+    attachment_hash, content_hash, content_html, collected_at, source_updated_at, registered_at, updated_at,
+    body_text, extra
   ) values (
     v_id,
     coalesce(nullif(payload->>'slug', ''), 'edu-' || v_id),
@@ -398,13 +411,13 @@ begin
     nullif(payload->>'collected_at', ''),
     nullif(payload->>'source_updated_at', ''),
     nullif(payload->>'registered_at', ''),
-    nullif(payload->>'updated_at', '')
+    nullif(payload->>'updated_at', ''),
+    nullif(payload->>'body_text', ''),
+    case when jsonb_typeof(payload->'extra') = 'object' then payload->'extra' else '{}'::jsonb end
   );
   return 'inserted';
 end
-$$;
-
-revoke all on function public.edu_upsert_program(jsonb) from public, anon, authenticated;
+$$;revoke all on function public.edu_upsert_program(jsonb) from public, anon, authenticated;
 grant execute on function public.edu_upsert_program(jsonb) to service_role;
 
 -- ── 9. RPC: 2차 가공 반영 ───────────────────────────────────

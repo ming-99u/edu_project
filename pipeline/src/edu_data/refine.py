@@ -1273,6 +1273,10 @@ def _docs_from_table(text: str) -> list[dict[str, str]]:
                 if name.replace(" ", "") in _PLACEHOLDER:
                     continue
                 form_match = _FORM_NO.search(chunk)
+                # 2026-12-14: 표 칸에 이름과 붙임 번호가 붙어 있으면(`채용서류 반환청구서붙임 1-4`)
+                # 이름에도 번호가 남아 화면에서 배지와 겹쳤다 — 번호는 form 으로만 보낸다.
+                if form_match:
+                    name = _clean(_FORM_NO.sub("", name)).strip(" (),·-[]") or name
                 row = {"name": name[:80], "form": (_clean(form_match.group(1))[:20] if form_match else ""), "when": "항상"}
                 if row not in out:
                     out.append(row)

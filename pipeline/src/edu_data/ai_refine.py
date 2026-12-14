@@ -125,8 +125,13 @@ def source_text(row: dict[str, Any]) -> str:
 
 
 def _body_text(row: dict[str, Any]) -> str:
+    """게시판 본문 — 표식(extra.body_text) 먼저, 없으면 body_text 칸(005 초안의 칸).
+
+    칸이 생기면 extra 를 읽지 못하는 경로(행 전체를 그대로 넘긴 경우 등)도 본문을 쓴다.
+    """
     extra = row.get("extra")
-    return str((extra if isinstance(extra, dict) else {}).get("body_text") or "")
+    text = str((extra if isinstance(extra, dict) else {}).get("body_text") or "")
+    return text or str(row.get("body_text") or "")
 
 
 def queue_item(row: dict[str, Any], why: str) -> dict[str, Any]:

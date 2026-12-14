@@ -391,3 +391,19 @@ class CategorySyncTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BodyTextColumnTest(unittest.TestCase):
+    """본문형 공고의 게시판 본문 — DB 칸(005 초안)이 생기면 payload 에 실린다 (2026-12-14)."""
+
+    def test_body_text_is_in_payload(self):
+        body = "1. 채용분야: 시간강사\n2. 접수기간: 2026-12-14 ~ 2026-12-16\n3. 제출서류: 응시원서"
+        row = pipeline.program_to_row(
+            program(name="2027학년도 ○○초 시간강사 채용", attachment_text="", extra={"body_text": body})
+        )
+        self.assertEqual(row.get("body_text"), body)
+
+    def test_row_to_program_reads_body_text_column(self):
+        # 칸이 생긴 뒤 DB 에서 읽은 행 → extra.body_text 로 올려 AI 대기열이 쓴다
+        prog = pipeline.row_to_program({"source": "pen_job", "source_id": "1", "name": "글", "body_text": "본문 네 줄"})
+        self.assertEqual(prog.extra.get("body_text"), "본문 네 줄")

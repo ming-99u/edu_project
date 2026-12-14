@@ -4,6 +4,7 @@ import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { isThinListing } from "@/lib/ad-policy";
 import { normalizeSido } from "@/lib/regions";
 import { SITE_URL, SIDO_LIST, CATEGORY_PAGES, TRUST_PAGES } from "@/lib/site";
+import { kstDate } from "@/lib/deadline";
 
 // /sitemap.xml → 이 라우트 (next.config.js rewrites)
 // 배포 때 만든 XML 을 그대로 보낸다 — 시간 갱신(ISR) 없음. 색인 목록은 재배포(매일 수집 뒤)에서 갱신된다.
@@ -13,7 +14,15 @@ export const revalidate = false;
 type Entry = { url: string; priority: string; changefreq: string; lastmod?: string };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const isoDate = (s?: string | null) => (s ? s.slice(0, 10) : undefined);
+/**
+ * lastmod — **한국 시간(KST) 기준 날짜**.
+ *
+ * 2026-12-14 점검: 예전에는 `s.slice(0, 10)` 로 문자열 앞 10자를 그대로 썼는데, DB 시각이
+ * `2026-12-13T21:5x+00:00`(= 12-14 06:5x KST)처럼 UTC 로 저장돼 아침에 반영한 글의 lastmod 가
+ * **하루 전**으로 나왔다. gov·home 은 이미 KST 로 바꿔 표시하므로 세 사이트가 어긋났다.
+ * 날짜만 적힌 값(YYYY-MM-DD)은 그대로 두고, 시각이 있는 값만 +9시간 해서 날짜를 뽑는다.
+ */
+const isoDate = (s?: string | null) => kstDate(s) ?? undefined;
 
 export async function GET() {
   // 분류 건수는 분류 페이지(noindex 판단)와 똑같은 함수로 센다 — 사이트맵과 페이지의 기준이 어긋나면
