@@ -1,6 +1,11 @@
 {
  "schema": "edu-data/refined-ready@1",
  "items": [],
- "skipped": [],
- "note": "ai-apply 가 반영한 뒤 비웠습니다. 결과는 last_apply.json."
+ "skipped": [
+  {
+   "id": "cbe_labor:546255",
+   "content_hash": "8720af2cdc53a25078481d0c72169cc9",
+   "reason": "같은 교육공무직원 노무관리 매뉴얼의 2019년판(구판) — 오늘 공개한 2021년 7월 2차 개정판과 내용이 겹치고 임금·수당 기준이 더 오래되어, 최신 개정판 글로 안내합니다"
+  }
+ ]
 }
