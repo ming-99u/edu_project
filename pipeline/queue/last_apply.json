@@ -1,48 +1,31 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-14T22:23:06+00:00",
+  "applied_at": "2026-12-14T22:25:00+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 4,
-    "published": 4,
+    "applied": 2,
+    "published": 2,
     "stale": 0,
     "missing": 0,
     "rejected": 0,
-    "skipped": 3,
+    "skipped": 0,
     "errors": 0
   },
   "applied": [
-    "pen_job:1186411",
-    "pen_job:1186412",
-    "pen_job:1186413",
-    "pen_job:1186418"
+    "cbe_welfare:1544593",
+    "cbe_welfare:1544594"
   ],
   "published": [
-    "pen_job:1186411",
-    "pen_job:1186412",
-    "pen_job:1186413",
-    "pen_job:1186418"
+    "cbe_welfare:1544593",
+    "cbe_welfare:1544594"
   ],
   "stale": [],
   "missing": [],
   "rejected": [],
-  "skipped": [
-    {
-      "id": "cbe_welfare:1544574",
-      "reason": "2025년 공무원 맞춤형복지제도 운영계획 — 같은 충북 공무원 대상 2026년판(cbe_welfare:1569968)이 이미 공개되어 있어 구판 중복입니다"
-    },
-    {
-      "id": "cbe_welfare:1523269",
-      "reason": "2024년 교육공무직원 맞춤형복지제도 운영계획 — 2년 지난 구판이라 최신 운영계획으로 안내하는 것이 맞습니다"
-    },
-    {
-      "id": "cbe_welfare:1523238",
-      "reason": "2024년 기간제교원 맞춤형복지제도 운영계획 — 2024년 구판이라 현재 기준 안내에 부적합합니다"
-    }
-  ],
+  "skipped": [],
   "errors": [],
   "indexnow": {
-    "submitted": 4,
+    "submitted": 2,
     "status": 200,
     "ok": true,
     "error": ""
