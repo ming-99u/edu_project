@@ -48,6 +48,11 @@ export async function GET() {
     "## 기계 판독 자료 (에이전트용)",
     "",
     `- [계산기 기준값 JSON](${SITE_URL}/calc-rules.json): 교육청별 맞춤형복지 배정 점수(기본·근속·가족·추가 점수, verified 여부)와 전국 공통 연가·육아시간 기준의 기계 판독 표. 숫자를 인용할 때 이 파일을 기준으로 쓰세요.`,
+    // 2026-12-14: 실제로 있는 목록 API 를 안내한다. 예시는 그대로 복사해 부를 수 있게 퍼센트 인코딩으로 적는다
+    // — 한글 값을 인코딩 없이 보내면 Next 가 400 으로 끊는다(`?office=경기` → 400, 0바이트).
+    `- 자료 목록 JSON: ${SITE_URL}/api/programs?pageSize=100&offset=0 — records(한 장 최대 100건)와 offset(다음 장 시작 위치)을 돌려줍니다. 응답에 offset 이 없으면 마지막 장입니다. 전체 건수·분야·교육청별 건수는 ${SITE_URL}/api/stats`,
+    `  - 분야·교육청으로 걸러 받을 때: ${SITE_URL}/api/programs?cat=%EA%B8%B0%EA%B0%84%EC%A0%9C%C2%B7%EA%B3%B5%EB%AC%B4%EC%A7%81&region=%EB%B6%80%EC%82%B0&pageSize=100 — cat 은 맞춤형복지·복무·휴가·수당·급여·연수·자격·기간제·공무직·제휴·생활, region 은 서울·경기·부산 등 시·도 이름`,
+    `  - **한글 값은 퍼센트 인코딩해서 보내세요.** \`region=부산\`·\`cat=복무·휴가\` 처럼 날로 보내면 400(빈 응답)이 돌아옵니다`,
     `- [사이트맵](${SITE_URL}/sitemap.xml) · [RSS](${SITE_URL}/rss.xml) · [Open Hub](${SITE_URL}/open) — 지금 볼 수 있는 자료의 전체 주소와 마감·분야·지역 축`,
     "",
     "## 계산기",
@@ -56,7 +61,7 @@ export async function GET() {
     "",
     `- [맞춤형복지 점수 계산기](${SITE_URL}/calculator/welfare): ${CALCULATOR_SEO.welfare.description}`,
     `  - 파라미터: \`office\`(서울·경기·인천…17개 시도), \`years\`(근속연수 0~60), \`spouse\`(1/0), \`dependents\`(직계존속 수), \`children\`(자녀 수), \`hire\`(올해 발령 월 1~12, 이전 발령은 \`before\`), \`fixed\`(기간제 1/0), \`months\`(계약 개월 1~12), \`health\`(건강검진 1/0), \`optout\`(단체보험 면제 점수)`,
-    `  - 예: ${SITE_URL}/calculator/welfare?office=경기&years=12&spouse=1&children=2`,
+    `  - 예: ${SITE_URL}/calculator/welfare?office=%EA%B2%BD%EA%B8%B0&years=12&spouse=1&children=2 — office 값은 퍼센트 인코딩(\`office=경기\` 로 보내면 400)`,
     `  - 조건이 붙은 주소는 서버가 그 조건으로 계산한 **결과(점수·계산 내역)** 를 HTML 에 담아 돌려줍니다. 같은 주소를 조건 없이 열면 기본값(서울·근속 0년) 화면이 나오니, 조건을 인용할 때는 반드시 파라미터를 붙인 주소를 쓰세요.`,
     `  - 지표: 1점 = 1,000원. ${verifiedLabel}교육청은 2026년 지침 원문 확인값, 나머지 교육청은 국가 기준 참고값(verified=false).`,
     `  - 기계 판독 표: [${SITE_URL}/calc-rules.json](${SITE_URL}/calc-rules.json) — 교육청별 기본·근속·가족 점수를 그대로 담았습니다.`,

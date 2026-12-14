@@ -346,6 +346,20 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
         except SupabaseError as error:
             # 마감 내림이 실패해도 반영 결과는 버리지 않는다 — 화면은 날짜로도 거르고 있다
             print(f"  ! 마감 내림 생략: {error}", file=sys.stderr)
+    # 취소·철회·무기한 연기된 공고도 내린다 (2026-12-14) — 마감과 같은 처리(status='expired'),
+    # 상세 주소는 그대로 열린다. 공개 글의 제목·요약만 훑어 찾는다(첨부 전문은 다시 읽지 않는다).
+    if db is not None and not args.dry_run and not args.no_cancel:
+        try:
+            cancelled = pipeline.expire_cancelled_programs(db)
+            if cancelled.get("cancelled"):
+                print(f"취소·철회 자료 {cancelled['cancelled']}건 내림(status=expired)")
+                for program_id, hint in cancelled.get("hits") or []:
+                    print(f"  · {program_id} — {hint}")
+            if cancelled.get("skipped"):
+                print(f"  ! 취소 글 내리기 건너뜀 — {cancelled['skipped']}", file=sys.stderr)
+        except SupabaseError as error:
+            # 취소 내림이 실패해도 반영 결과는 버리지 않는다
+            print(f"  ! 취소 내림 생략: {error}", file=sys.stderr)
     # 수집 목록에서 뺀(은퇴한) 소스의 기존 공개 글도 내린다 — 소스를 빼도 그 소스 글이
     # 홈·`/open`·`/latest` 에 남아 있던 일이 없도록(2026-12-05). 판단 기준은 오늘 수집
     # 건수가 아니라 `sources.SOURCES` 레지스트리다(pipeline.retire_orphan_sources).
@@ -803,6 +817,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-retire",
         action="store_true",
         help="반영 뒤 은퇴한 수집 소스의 글 내림(status=retired)을 하지 않는다",
+    )
+    apply_cmd.add_argument(
+        "--no-cancel",
+        action="store_true",
+        help="반영 뒤 취소·철회된 자료 내림(status=expired)을 하지 않는다",
     )
     apply_cmd.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
     apply_cmd.set_defaults(func=cmd_apply_refined)

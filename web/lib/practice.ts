@@ -118,15 +118,48 @@ function parseSteps(raw: unknown): PracticeStep[] {
 function parseDocs(raw: unknown): PracticeDoc[] {
   const out: (PracticeDoc | null)[] = arr(raw).map((x) => {
     if (typeof x === "string") {
-      const name = line(x, 80);
-      return name ? { name, form: "", when: "" } : null;
+      const tidied = tidyDocName(line(x, 80), "");
+      return tidied.name ? { name: tidied.name, form: tidied.form, when: "" } : null;
     }
     const o = obj(x);
-    const name = line(o.name ?? o.doc ?? o.title, 80);
-    if (!name) return null;
-    return { name, form: line(o.form, 20), when: line(o.when, 12) };
+    const tidied = tidyDocName(line(o.name ?? o.doc ?? o.title, 80), line(o.form, 20));
+    if (!tidied.name) return null;
+    return { name: tidied.name, form: tidied.form, when: line(o.when, 12) };
   });
   return out.filter((d): d is PracticeDoc => !!d).slice(0, LIMITS.docs);
+}
+
+/** 붙임·서식 번호 — `붙임 1-4`, `[붙임2]`, `서식 3`, `별지 제1호 서식` */
+const DOC_FORM_NO = /(?:\[\s*)?(?:붙임\s*\d+(?:\s*-\s*\d+)?|서식\s*\d+|별지\s*제?\s*\d+\s*호?\s*서식)(?:\s*\])?/;
+
+/**
+ * 서류 이름·서식 번호를 화면에 쓰기 좋게 나눈다 (2026-12-14).
+ *
+ * 원문 표·목록에서 이름과 번호가 붙어 나오는 경우가 있다 — `채용서류 반환청구서붙임 1-4`,
+ * `1.응시원서`, `[붙임2]자기소개서`. 그대로 그리면 화면에서 이름과 배지가 한 단어처럼 붙어 읽힌다.
+ * 이름 안에 섞인 번호는 떼어 `form` 으로 옮기고, 앞에 붙은 번호(1. · ①)는 지운다.
+ */
+export function tidyDocName(rawName: string, rawForm: string): { name: string; form: string } {
+  let name = (rawName ?? "").trim();
+  let form = (rawForm ?? "").trim();
+  if (!name) return { name: "", form: form.replace(/[\[\]]/g, "").trim() };
+
+  // 이름 앞의 줄번호·원문자 번호 — "1.응시원서", "① 신청서"
+  name = name.replace(/^(?:\d{1,2}\s*[.)]|[\u2460-\u2473])\s*/, "").trim();
+
+  const inName = name.match(DOC_FORM_NO);
+  if (inName && inName.index !== undefined) {
+    const rest = `${name.slice(0, inName.index)} ${name.slice(inName.index + inName[0].length)}`
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^[\-·,:]+|[\-·,:]+$/g, "")
+      .trim();
+    if (rest.length >= 2) {
+      name = rest;
+      if (!form) form = inName[0].replace(/[\[\]]/g, "").trim();
+    }
+  }
+  return { name, form: form.replace(/[\[\]]/g, "").trim() };
 }
 
 function parseSeason(raw: unknown): PracticeSeason | null {

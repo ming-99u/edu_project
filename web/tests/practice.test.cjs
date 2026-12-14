@@ -108,3 +108,27 @@ assert.equal(P.isThinPractice(P.parsePractice({ confidence: 'low', neis: [{ syst
 assert.equal(P.isThinPractice(P.parsePractice({ confidence: 'low', steps: [{ action: '신청서 제출' }] })), false, '단계가 있으면 내용');
 assert.equal(P.parsePractice({ confidence: 'high', approvalPath: 'school' }), null, '결재선 배지만 있고 절차가 없으면 블록 자체를 그리지 않는다');
 console.log('thin practice passed');
+
+// ── 서류 이름·서식 번호 분리 (2026-12-14) ─────────────────────
+// 원문 표에서 이름과 붙임 번호가 붙어 나와도 화면에서는 "이름 + 배지"로 갈라 보이게 한다.
+const glued = P.parsePractice({
+  confidence: 'high',
+  steps: [{ action: '신청서를 제출한다' }],
+  docs: [
+    { name: '채용서류 반환청구서붙임 1-4', form: '', when: '항상' },
+    { name: '1.응시원서', form: '', when: '항상' },
+    { name: '[붙임2]자기소개서', form: '', when: '항상' },
+    { name: '재직증명서', form: '[붙임 3]', when: '항상' },
+  ],
+});
+const docs = glued.docs;
+assert.equal(docs[0].name, '채용서류 반환청구서', '이름에 붙은 붙임 번호는 떼어 낸다');
+assert.equal(docs[0].form, '붙임 1-4', '떼어 낸 번호는 서식 배지로 옮긴다');
+assert.equal(docs[1].name, '응시원서', '앞의 줄번호는 지운다');
+assert.equal(docs[2].name, '자기소개서', '대괄호로 감싼 붙임 번호도 떼어 낸다');
+assert.equal(docs[2].form, '붙임2');
+assert.equal(docs[3].name, '재직증명서', '번호가 없으면 이름은 그대로');
+assert.equal(docs[3].form, '붙임 3', '서식 배지의 대괄호는 벗긴다');
+assert.equal(P.tidyDocName('1. 서식', '').name, '서식');
+assert.equal(P.tidyDocName('', '배지만').name, '');
+console.log('doc form number passed');

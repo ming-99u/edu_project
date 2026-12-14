@@ -155,6 +155,11 @@ export default function PracticeCheckpoint({ practice, color, source }: Props) {
                 </li>
               ))}
             </ul>
+            {/* 2026-12-14: 공고문 원문에 연도 오기(예: 면접일 2025)처럼 틀린 값이 있어도 인용은 그대로 둔다.
+                위 요약·FAQ 는 바로잡은 값이라 서로 다를 수 있다는 것을 한 줄로 밝혀 둔다. */}
+            <p className="mt-2 text-[12px] text-[var(--text-subtle)]">
+              공고문 원문 문장을 그대로 옮겼습니다. 원문에 적힌 오기(연도·요일 등)도 그대로 남아 있을 수 있어요.
+            </p>
           </Collapsible>
         )}
 

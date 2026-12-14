@@ -221,6 +221,13 @@ class ApplyRefinedExpireTest(unittest.TestCase):
                 self.retired.append(list(ids))
                 return len(ids)
 
+            # 2026-12-14: 반영 뒤 취소·철회 글도 내린다 — 이 테스트 대역은 취소 글 0건으로 답한다
+            def published_program_titles(self):
+                return []
+
+            def mark_cancelled(self, ids):
+                return len(ids)
+
         return FakeDb()
 
     def _apply(self, extra: list[str], db) -> tuple[int, str]:
