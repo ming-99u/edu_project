@@ -1,16 +1,6 @@
 {
  "schema": "edu-data/refined-ready@1",
  "items": [],
- "skipped": [
-  {
-   "id": "cbe_labor:566843",
-   "content_hash": "426becb0c5912902f7b452a5039db19e",
-   "reason": "노무관리 매뉴얼 2021년 1차 개정판(2021.1.) — 오늘 공개한 같은 매뉴얼 2021년 7월 2차 개정판의 이전 판본이라 중복됩니다"
-  },
-  {
-   "id": "cbe_labor:534820",
-   "content_hash": "7edd1084bfe2863a974178f4eec0c739",
-   "reason": "2019년 2월 용역근로자 처우개선 계획 — 학교 계약담당자용 내부 지침이고 최저임금·노임 기준이 2019년 값이라 현재 교직원 안내용으로 쓰기 어렵습니다"
-  }
- ]
+ "skipped": [],
+ "note": "ai-apply 가 반영한 뒤 비웠습니다. 결과는 last_apply.json."
 }
