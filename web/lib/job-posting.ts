@@ -15,6 +15,8 @@
  *  4) 원문에 없는 값(급여·고용형태·직무 내용)은 만들지 않는다. 아는 것만 채운다.
  *  5) hiringOrganization 은 제목·본문에 적힌 **채용 학교**를 먼저 쓴다 — 교육청을 고용주로 내보내면
  *     채용 검색에서 "부산광역시교육청이 이 학교 교사를 뽑는다"로 읽힌다(2026-12-12 점검).
+ *  6) 급여·고용형태·근무시간도 페이지에 보이는 문장에서만 읽어 넣는다(2026-12-15) — 없으면 뺀다.
+ *     구글 채용 rich result 와 AI 답변이 "얼마 받고 어떻게 일하는지"를 구조화 데이터에서 바로 읽는다.
  */
 
 export interface JobPostingInput {
@@ -38,6 +40,16 @@ export interface JobPostingInput {
   url: string;
   /** 수집 소스 코드 — 채용 게시판이면 직종만 적은 제목도 채용 공고로 본다 */
   sourceCode?: string | null;
+  /**
+   * 화면 '얼마' 칸(programs.amount) — 급여 문구. `baseSalary` 로 옮긴다 (2026-12-15).
+   * 값은 페이지에 보이는 그 문장에서만 읽는다 — 없는 급여를 만들지 않는다.
+   */
+  amount?: string | null;
+  /**
+   * 화면 '누가' 칸(programs.target) — 고용형태·근무시간 낱말이 여기 붙는 공고가 많다
+   * ("단시간 근로자", "주 20시간(1일 4시간)"). employmentType·workHours 의 첫 후보다.
+   */
+  target?: string | null;
 }
 
 /**
@@ -99,6 +111,91 @@ export function hiringOrgName(title: string, body?: string | null, fallback?: st
 }
 
 /**
+ * 급여(baseSalary) — 페이지 '얼마' 문구에서 읽는다.
+ *
+ *   "월 기본급 2,144,500원 + 급식비 160,000원"        → 2,144,500 MONTH
+ *   "월급 1,200,000원(주휴 등 모든 수당 포함)"        → 1,200,000 MONTH
+ *   "주당 수업시수 × 17주 × 시간당 36,000원"          → 36,000 HOUR
+ *   "연봉 3,600만원" 처럼 만·억 단위는 숫자로 풀지 않는다(원 단위 금액만 읽는다)
+ *
+ * 읽는 순서: 연봉 → 월/기본급 → 일급 → 시급. 처음 걸린 것 하나만 쓴다(급여가 여럿이면 대표값).
+ */
+const SALARY_UNITS: { unit: "YEAR" | "MONTH" | "DAY" | "HOUR"; re: RegExp }[] = [
+  { unit: "YEAR", re: /(?:연봉|연\s*급여|연\s*보수)\s*[:：]?\s*([\d,]{4,})\s*원/ },
+  { unit: "MONTH", re: /(?:월급|월\s*기본급|월\s*급여|월\s*보수|기본급|매월|월)\s*[:：]?\s*([\d,]{4,})\s*원/ },
+  { unit: "DAY", re: /(?:일급|일\s*보수|하루)\s*[:：]?\s*([\d,]{4,})\s*원/ },
+  { unit: "HOUR", re: /(?:시급|시간당|시간\s*급)\s*[:：]?\s*([\d,]{4,})\s*원/ },
+];
+
+export function baseSalaryOf(text?: string | null): Record<string, unknown> | null {
+  const raw = String(text ?? "").replace(/<[^>]+>/g, " ");
+  if (!raw.trim()) return null;
+  for (const { unit, re } of SALARY_UNITS) {
+    const match = raw.match(re);
+    if (!match) continue;
+    const value = Number(match[1].replace(/,/g, ""));
+    // 너무 작은 값(수당·교통비)은 급여가 아니다 — 단위마다 하한을 다르게 둔다
+    const floor = unit === "HOUR" ? 5_000 : unit === "DAY" ? 30_000 : 100_000;
+    if (!Number.isFinite(value) || value < floor) continue;
+    return {
+      "@type": "MonetaryAmount",
+      currency: "KRW",
+      value: { "@type": "QuantitativeValue", value, unitText: unit },
+    };
+  }
+  return null;
+}
+
+/**
+ * 고용형태(employmentType) — 제목·대상·급여 문구의 낱말로만 정한다.
+ *   시간선택제·단시간·시간강사·주 N시간  → PART_TIME  (기간제라도 근무시간이 짧으면 이쪽이 먼저다)
+ *   기간제·계약직·공무직·임기제·결원 대체 → TEMPORARY
+ *   정규직·전일제                        → FULL_TIME
+ * 어느 낱말도 없으면 넣지 않는다(없는 고용형태를 만들지 않는다).
+ */
+const PART_TIME_WORDS = /(시간\s*선택제|시간제|단시간|시간\s*강사|파트\s*타임|방과후\s*강사|초단시간)/;
+/** 주당 근무시간 — 36시간 미만이면 시간제(시간선택제)로 본다. "주 40시간"은 전일제 기준이라 해당 없음 */
+const WEEKLY_HOURS = /주\s*(\d{1,3})\s*시간/;
+const TEMPORARY_WORDS = /(기간제|계약제|계약직|공무직|임기제|결원\s*대체|대체\s*근무|한시적|촉탁|기간의\s*정함)/;
+const FULL_TIME_WORDS = /(정규직|전일제|full[- ]?time)/i;
+
+export function employmentTypeOf(...texts: (string | null | undefined)[]): string | null {
+  const text = texts.map((value) => String(value ?? "")).join(" ");
+  if (!text.trim()) return null;
+  if (PART_TIME_WORDS.test(text)) return "PART_TIME";
+  const weekly = Number(text.match(WEEKLY_HOURS)?.[1] ?? 0);
+  if (weekly && weekly < 36) return "PART_TIME";
+  if (TEMPORARY_WORDS.test(text)) return "TEMPORARY";
+  if (FULL_TIME_WORDS.test(text)) return "FULL_TIME";
+  return null;
+}
+
+/**
+ * 근무시간(workHours) — "주 20시간(1일 4시간)", "주 5일" 같은 **근무 분량** 표기만 옮긴다.
+ * 시각 범위(09:00~16:00)는 접수 창구 시간인 경우가 많아 넣지 않는다 — 틀린 근무시간보다 빈 칸이 낫다.
+ */
+const HOURS_PATTERNS = [
+  /주\s*\d{1,3}\s*시간/g,
+  /1일\s*\d{1,2}\s*시간/g,
+  /주\s*\d\s*일/g,
+];
+
+export function workHoursOf(text?: string | null): string | null {
+  const raw = String(text ?? "").replace(/<[^>]+>/g, " ");
+  if (!raw.trim()) return null;
+  const found: string[] = [];
+  for (const re of HOURS_PATTERNS) {
+    // 같은 꼴은 첫 값만 — "영어 주 7시간, 수학 주 4시간"을 근무시간 두 개로 옮기면 읽는 쪽이 혼란스럽다
+    const match = raw.match(re);
+    if (!match) continue;
+    const value = match[0].replace(/\s+/g, " ").trim();
+    if (!found.includes(value)) found.push(value);
+    if (found.length >= 2) break;
+  }
+  return found.length ? found.join(", ") : null;
+}
+
+/**
  * JobPosting 노드 — 채용 글이 아니거나, 마감일이 없거나, 마감이 지났으면 null.
  *   `today` 는 테스트용 (기본: 오늘, KST).
  */
@@ -136,6 +233,20 @@ export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToda
         ...(area[1] ? { addressLocality: area[1] } : {}),
       },
     },
+    // 급여·고용형태·근무시간 — 페이지에 있는 문장에서만 (2026-12-15). 없으면 칸 자체를 넣지 않는다.
+    ...(() => {
+      const salary = baseSalaryOf(input.amount);
+      return salary ? { baseSalary: salary } : {};
+    })(),
+    ...(() => {
+      const type = employmentTypeOf(title, input.target, input.amount);
+      return type ? { employmentType: type } : {};
+    })(),
+    ...(() => {
+      // 근무시간은 '얼마'·'누가' 칸에서 먼저 — 본문은 공고문 전체라 더 멀리서 찾는다
+      const hours = workHoursOf(input.amount) ?? workHoursOf(input.target) ?? workHoursOf(input.body);
+      return hours ? { workHours: hours } : {};
+    })(),
   };
 }
 

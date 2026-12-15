@@ -692,6 +692,78 @@ def expire_cancelled_programs(db: Supabase, *, dry_run: bool = False) -> dict[st
     return result
 
 
+# ── 본문 없는 글 다시 읽기(detail-refill) ─────────────────
+# 매일 수집은 게시판 1쪽만 본다. 그 회차에 상세 조회가 실패하면 본문 0자로 저장되고, 글이 1쪽에서
+# 밀려나면 영영 다시 읽히지 않는다 — 2026-12-15 pen_job:1186295 가 그랬다(원문엔 본문이 살아 있는데
+# 라이브 404, status='pending' 영구 대기). 저장된 글 주소로 상세만 다시 읽어 채운다.
+DETAIL_REFILL_TRIES = 3  # 세 번 실패하면 다음 수집·리필을 기다린다(매일 같은 글에 요청을 쓰지 않게)
+
+
+def detail_refill(
+    db: Supabase,
+    *,
+    limit: int = 3,
+    fetch: Callable[[str, str, str], dict[str, Any] | None] | None = None,
+    dry_run: bool = False,
+    progress: Callable[[str, int], None] | None = None,
+) -> dict[str, Any]:
+    """본문이 빈 대기·공개 글을 저장된 주소로 다시 읽어 본문·대상·기간을 채운다 (2026-12-15).
+
+    fetch(source, source_id, name) 는 게시판 상세를 다시 읽어 DB 칸(dict)을 돌려주는 함수다
+    (cli 가 어댑터로 만든다 — pipeline 은 수집 소스를 모른 채로 둔다). None 이면 못 읽은 것이다.
+    한 번에 limit 건까지만 시도하고, 실패는 extra.detail_refill_tries 에 남겨 DETAIL_REFILL_TRIES 번에서 그만둔다.
+    """
+    report: dict[str, Any] = {"filled": [], "failed": [], "skipped": [], "errors": [], "dry_run": dry_run}
+    if fetch is None:
+        return report
+    try:
+        rows = db.rows_without_source_text(limit=limit * 4)
+    except Exception as error:  # noqa: BLE001 - 칸이 없는 DB(005 이전)·일시 오류면 이번 회차는 건너뛴다
+        report["errors"].append({"id": "", "error": f"{type(error).__name__}: {error}"})
+        return report
+    attempts = 0
+    for row in rows:
+        if attempts >= limit:
+            break
+        program_id = str(row.get("id") or "")
+        extra = row.get("extra") if isinstance(row.get("extra"), dict) else {}
+        tries = int(extra.get("detail_refill_tries") or 0)
+        if tries >= DETAIL_REFILL_TRIES:
+            report["skipped"].append(program_id)
+            continue
+        attempts += 1
+        fields: dict[str, Any] | None = None
+        try:
+            fields = fetch(str(row.get("source") or ""), str(row.get("source_id") or ""), str(row.get("name") or ""))
+        except Exception as error:  # noqa: BLE001 - 한 글의 상세가 막혀도 나머지는 본다
+            report["errors"].append({"id": program_id, "error": f"{type(error).__name__}: {error}"})
+        sentinel = {**extra, "detail_refill_tries": tries + 1}
+        if not fields:
+            if not dry_run:
+                try:
+                    db.patch_program(program_id, {"extra": sentinel}, content_hash=str(row.get("content_hash") or ""))
+                except Exception as error:  # noqa: BLE001 - 한 건이 실패해도 나머지는 본다
+                    report["errors"].append({"id": program_id, "error": f"{type(error).__name__}: {error}"})
+            report["failed"].append(program_id)
+            continue
+        patch = {key: value for key, value in fields.items() if key != "extra" and value not in (None, "")}
+        patch["extra"] = {**sentinel, **(fields.get("extra") or {})}
+        if not dry_run:
+            try:
+                saved = db.patch_program(program_id, patch, content_hash=str(row.get("content_hash") or ""))
+            except Exception as error:  # noqa: BLE001 - 칸이 없는 DB(005 이전) 등
+                report["errors"].append({"id": program_id, "error": f"{type(error).__name__}: {error}"})
+                continue
+            if not saved:
+                report["skipped"].append(program_id)  # 그사이 원문이 바뀐 글 — 다음 수집이 맡는다
+                continue
+        report["filled"].append(program_id)
+        if progress:
+            progress(program_id, len(str(patch.get("body_text") or "")))
+    report["remaining"] = max(0, len(rows) - len(report["filled"]) - len(report["failed"]) - len(report["skipped"]))
+    return report
+
+
 # ── 원문 전문 다시 채우기(source-refill) ───────────────────
 def refill_targets(states: Iterable[dict[str, Any]], *, today: dt.date | None = None) -> list[dict[str, Any]]:
     """전문이 아직 안 채워진 글(source.is_full 아님) — 대기(pending) 먼저, 그다음 조회수 많은 순.

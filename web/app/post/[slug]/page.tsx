@@ -339,6 +339,9 @@ function jsonLd(post: PostData, source: string) {
     url: pageUrl,
     // 채용 게시판(pen_job·gne_job) 글은 직종만 적은 제목도 채용 공고로 본다 (2026-12-11)
     sourceCode: post.출처코드,
+    // 급여·고용형태·근무시간 — 페이지 '얼마'·'누가' 칸에 보이는 문장에서만 읽는다 (2026-12-15)
+    amount: post.지원금액,
+    target: post.지원대상,
   });
   if (job) graph.push(job);
   return { "@context": "https://schema.org", "@graph": graph };

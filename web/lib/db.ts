@@ -180,9 +180,23 @@ export function toProgramRecord(row: ProgramRow): ProgramRecord {
  * 검색 대상 필드.
  * 사업명·지원대상만 보면 "서울", "창업" 같은 자연스러운 검색어가 걸리지 않는다.
  * 지역·카테고리·신청방법까지 넓혀 체감 적중률을 올린다.
+ *
+ * 2026-12-15 점검: "연가" 검색이 0건인데 관련 지침은 사이트에 있었다 — 제목·요약·대상에 '연가'가 없고
+ * **본문**에만 있어서다("휴가"는 8건). 본문 칸(body_text)을 검색 대상에 넣는다.
+ * (hashtags 는 text[] 라 ilike 가 되지 않는다. body_text 는 where 조건에만 쓰고 select 하지 않으므로
+ *  전송량(egress)은 그대로다 — 005 로 칸이 생긴 뒤의 DB 가 전제다.)
  */
 // summary: 카드에 보이는 한 줄 요약 — 흔히 부르는 이름이 여기 있다 ("구직급여(실업급여)")
-const SEARCH_FIELDS = ["name", "summary", "target", "category", "region", "district", "apply_method"];
+const SEARCH_FIELDS = [
+  "name",
+  "summary",
+  "target",
+  "category",
+  "region",
+  "district",
+  "apply_method",
+  "body_text",
+];
 
 /** 검색어를 낱말로 분해. 너무 많으면 쿼리가 길어지므로 4개까지만 쓴다. */
 function searchTerms(raw: string | null | undefined): string[] {

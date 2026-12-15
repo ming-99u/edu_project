@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import urllib.parse
 from typing import Any
 
@@ -31,6 +32,10 @@ VISIBLE = ("published", "draft")
 #   goegn_help:1413770·1413768(2026-12-08) 은 첨부에서 글자를 하나도 읽지 못한 글이라
 #   AI 가 쓸 재료가 없다. 그대로 올리면 하루 두 칸이 빈 채로 날아가고, 쓴 글도 공개 검사를 못 넘는다.
 MIN_QUEUE_ATTACHMENT_CHARS = 50
+
+# 한 글의 원문이 이보다 크면(약관·규정·매뉴얼 전문) 묶음의 **마지막 한 칸**으로만 싣는다 (2026-12-15).
+# 15만 자짜리 한 글이 300k 예산의 절반을 먼저 쓰고 뒤의 짧은 공고들을 밀어내면, 그날 새 공고가 공개되지 못한다.
+MAX_ITEM_CHARS = 120_000
 
 BUDGET_CHARS = 300_000  # 한 묶음에 싣는 원문 글자 수 예산
 INLINE_CHARS = 20_000  # MCP 응답 하나에 바로 싣는 원문 글자 수 — 나머지 조각은 source_part 로 받는다
@@ -107,6 +112,53 @@ def pick(states: list[dict[str, Any]], limit: int, *, today: dt.date | None = No
     return found[:limit] if limit else found
 
 
+# ── 구판 지침 (2026-12-15) ──────────────────────────────────
+_EDITION_YEAR = re.compile(r"(20\d{2})")
+
+
+def edition_key(name: str | None) -> tuple[str, int] | None:
+    """제목의 '판' — (연도를 뺀 제목, 가장 최근 연도). 연도가 없거나 제목이 너무 짧으면 None."""
+    text = normalize.clean(name or "")
+    years = _EDITION_YEAR.findall(text)
+    if not years:
+        return None
+    year = max(int(value) for value in years)
+    key = re.sub(r"[^0-9A-Za-z가-힣]+", "", _EDITION_YEAR.sub(" ", text))
+    return (key, year) if len(key) >= 6 else None
+
+
+def stale_editions(states: list[dict[str, Any]]) -> set[str]:
+    """지난 연도판 — **같은 소스**에서 연도만 다른 같은 제목의 최신판이 이미 보이는 대기 글 (2026-12-15).
+
+    매일 수집은 게시판 1쪽을 읽는다. 2025년판과 2026년판이 함께 올라와 있으면 둘 다 pending 이 되고,
+    AI 가 2025년판(점수 650점 같은 구 기준)까지 써서 공개하면 최신판과 어긋난 글이 사이트에 남는다.
+    사람이 매번 내리지 않아도 되게, 최신판이 **이미 보이는** 과거 연도판은 대기열에서 빼고 status='skipped' 로 남긴다.
+    (제목에 연도가 없거나, 소스를 알 수 없으면 건드리지 않는다 — 다른 교육청의 같은 제목을 구판으로 보지 않게.)
+    """
+    newest: dict[tuple[str, str], int] = {}
+    for state in states:
+        if str(state.get("status") or "") not in VISIBLE:
+            continue
+        source = str(state.get("source") or "")
+        key = edition_key(state.get("name"))
+        if not source or not key:
+            continue
+        slot = (source, key[0])
+        newest[slot] = max(newest.get(slot, 0), key[1])
+    stale: set[str] = set()
+    for state in states:
+        if str(state.get("status") or "") != PENDING_STATUS:
+            continue
+        source = str(state.get("source") or "")
+        key = edition_key(state.get("name"))
+        if not source or not key:
+            continue
+        best = newest.get((source, key[0]))
+        if best and best > key[1]:
+            stale.add(str(state.get("id") or ""))
+    return stale
+
+
 def source_text(row: dict[str, Any]) -> str:
     """AI 에 넘길 원문 — 첨부 전문, 첨부가 사실상 없으면 게시판 본문.
 
@@ -180,10 +232,24 @@ def queue(
     대신 그 뒤 순번의 글을 당겨 채운다. 걸러 낸 수는 counts.short 에 남긴다.
     """
     states = db.program_states()
+    # 같은 소스의 최신 연도판이 이미 보이는 과거 연도판은 올리지 않는다 — pending 에 쌓이지만 공개되지 않게 내린다
+    stale = stale_editions(states)
+    if stale:
+        for state in states:
+            if str(state.get("id") or "") not in stale:
+                continue
+            try:
+                db.patch_program(
+                    str(state.get("id")), {"status": SKIPPED_STATUS}, content_hash=str(state.get("content_hash") or "")
+                )
+            except Exception:  # noqa: BLE001, S112 — 한 건이 실패해도 대기열은 계속 만든다
+                continue
+        states = [state for state in states if str(state.get("id") or "") not in stale]
     found = pick(states, 0, today=today)
     items: list[dict[str, Any]] = []
     used = 0
     short: list[str] = []
+    big: list[tuple[dict[str, Any], str]] = []
     for state, why in found:
         if limit and len(items) >= limit:
             break
@@ -196,10 +262,19 @@ def queue(
         if len(text.strip()) < MIN_QUEUE_ATTACHMENT_CHARS:
             short.append(str(state["id"]))
             continue
+        if chars > MAX_ITEM_CHARS:
+            big.append((rows[0], why))  # 큰 원문은 뒤에서 마지막 한 칸으로만
+            continue
         if items and used + chars > budget_chars:
             break
         used += chars
         items.append(queue_item(rows[0], why))
+    # 약관·규정 전문처럼 한 글이 큰 경우 — 묶음의 **마지막 한 칸**으로만, 한 묶음에 하나까지만 (2026-12-15).
+    # 앞의 짧은 글들이 먼저 자리를 잡으므로 큰 글이 그날 공개될 새 공고를 밀어내지 않고,
+    # 예산을 넘더라도 이 묶음 끝에서 한 번은 읽혀 영영 차례가 오지 않는 일도 없다.
+    if big and not (limit and len(items) >= limit):
+        row, why = big[0]
+        items.append(queue_item(row, why))
     if inline_chars is not None:
         room = inline_chars
         for item in items:
@@ -218,7 +293,7 @@ def queue(
     return {
         "schema": QUEUE_SCHEMA,
         "generated_at": _now().isoformat(timespec="seconds"),
-        "counts": {"exported": len(items), **counts, "short": len(short)},
+        "counts": {"exported": len(items), **counts, "short": len(short), "stale_edition": len(stale)},
         "rules": {"version": str(current.get("version") or ""), "text": str(current.get("body") or "")},
         "spec": SPEC,
         "items": items,

@@ -86,6 +86,23 @@ class Supabase:
         result = self._request("POST", "rpc/edu_apply_refined", {"payload": payload})
         return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
 
+    def rows_without_source_text(self, *, limit: int = 20) -> list[dict[str, Any]]:
+        """게시판 상세를 못 읽어 **원문이 빈** 글 — 저장된 주소로 다시 읽을 대상 (2026-12-15).
+
+        본문 칸(body_text)과 첨부 전문(attachment_text)이 모두 비어 있는 대기·공개 글만 본다.
+        큰 칸은 select 하지 않는다(주소·이름·지문만) — 다시 읽을 글을 고르는 데는 그걸로 충분하다.
+        """
+        params = [
+            ("select", "id,source,source_id,name,url,status,content_hash,extra,posted_at"),
+            ("status", "in.(pending,published,draft)"),
+            ("deleted_at", "is.null"),
+            ("or", "(body_text.is.null,body_text.eq.)"),
+            ("or", "(attachment_text.is.null,attachment_text.eq.)"),
+            ("limit", str(int(limit))),
+        ]
+        rows = self._request("GET", f"edu_programs?{urllib.parse.urlencode(params)}")
+        return [row for row in rows or [] if isinstance(row, dict)]
+
     def expire_programs(self, today: str, *, dry_run: bool = False) -> int:
         """신청 기간이 지난 글을 status='expired' 로 내린다(deleted_at 은 건드리지 않는다 — 상세 주소는 남는다).
 
@@ -329,8 +346,9 @@ class Supabase:
 
     # ── AI 2차 가공(ai_refine) ────────────────────────────
     # attachments·attachment_meta — 전문이 채워진 글인지(source.is_full) 보는 데 쓴다. 무거운 attachment_text 는 넣지 않는다.
+    # name·source — 같은 소스의 지난 연도판(구판)을 가려내는 데 쓴다(2026-12-15). 제목은 짧다.
     STATE_SELECT = (
-        "id,slug,status,views,apply_end,category,content_hash,attachment_hash,attachments,attachment_meta,"
+        "id,slug,status,views,apply_end,category,name,source,content_hash,attachment_hash,attachments,attachment_meta,"
         "refined_by:guide->>refined_by,ai_content_hash:guide->>content_hash,ai_attachment_hash:guide->>attachment_hash"
     )
 

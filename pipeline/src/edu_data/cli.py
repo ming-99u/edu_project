@@ -41,6 +41,7 @@ import os
 import sys
 import urllib.parse
 from pathlib import Path
+from typing import Any
 
 from . import ai_refine, attachments, calc_rules, collect_guard, enrich, indexnow, pipeline, quality, refine, reviews
 from . import noise
@@ -394,8 +395,78 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
     return 0 if counts["errors"] == 0 else 1
 
 
+def _detail_fetcher():
+    """게시판 상세 재조회 — 본문이 빈 글을 저장된 글번호로 다시 읽어 DB 칸을 만든다 (2026-12-15).
+
+    수집과 같은 어댑터·같은 파서를 쓴다(to_program) — 기간·대상·금액이 수집과 다른 규칙으로 만들어지지 않게.
+    게시판(EgovBoard) 소스만 다시 읽는다. 나머지 CMS 는 목록 주소 규칙이 달라 글번호만으로 상세를 못 연다.
+    """
+    from .sources.egov_board import EgovBoard, ListEntry
+
+    boards: dict[str, Any] = {}
+
+    def fetch(source: str, source_id: str, name: str) -> dict[str, Any] | None:
+        if not source or not source_id:
+            return None
+        board = boards.get(source)
+        if board is None:
+            try:
+                candidate = adapter(source)
+            except Exception:  # noqa: BLE001 - 모르는 소스는 다시 읽지 않는다
+                candidate = None
+            board = candidate if isinstance(candidate, EgovBoard) else None
+            boards[source] = board
+        if board is None:
+            return None
+        detail = board.detail(source_id)
+        body = str(detail.body_text or "").strip()
+        if not body:
+            return None
+        program = board.to_program(ListEntry(ntt_sn=source_id, title=name or detail.title), detail)
+        fields: dict[str, Any] = {
+            "body_text": body[:30000],
+            "extra": {"body_text": body[:4000]},
+        }
+        if len(body) >= quality.MIN_BODY_CHARS:
+            fields["content_html"] = pipeline.notice_body_html(body)
+        for key, value in (
+            ("summary", program.summary),
+            ("target", program.target),
+            ("amount", program.amount),
+            ("apply_method", program.apply_method),
+            ("deadline", program.deadline),
+            ("apply_start", program.apply_start or ""),
+            ("apply_end", program.apply_end or ""),
+        ):
+            if str(value or "").strip():
+                fields[key] = value
+        return fields
+
+    return fetch
+
+
 def cmd_source_refill(args: argparse.Namespace) -> int:
     """옛 한도로 잘려 저장된 글의 첨부를 다시 받아 전문으로 채운다 — 한 번에 조금씩, 나머지는 다음 실행이."""
+    # ① 본문이 빈 글의 상세를 저장된 주소로 다시 읽는다 (2026-12-15) — 수집 회차에 상세가 실패한 글
+    detail_report = (
+        pipeline.detail_refill(
+            _require_db(),
+            limit=args.detail,
+            fetch=_detail_fetcher(),
+            dry_run=args.dry_run,
+            progress=lambda program_id, chars: print(f"  · 본문 다시 읽음 {program_id} — {chars}자"),
+        )
+        if args.detail > 0
+        else {"filled": [], "failed": [], "skipped": [], "errors": []}
+    )
+    if detail_report["filled"] or detail_report["failed"] or detail_report["errors"]:
+        label = " (dry-run)" if args.dry_run else ""
+        print(
+            f"본문 다시 읽기{label}: filled={len(detail_report['filled'])} failed={len(detail_report['failed'])} "
+            f"skipped={len(detail_report['skipped'])}"
+        )
+        for item in detail_report["errors"]:
+            print(f"  ! 상세 재조회 실패 {item['id']} — {item['error']}", file=sys.stderr)
     report = pipeline.source_refill(
         _require_db(),
         limit=args.limit,
@@ -847,6 +918,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     refill_cmd = sub.add_parser("source-refill", help="옛 한도로 잘린 글의 첨부를 다시 받아 전문으로 채운다(나눠 돈다)")
     refill_cmd.add_argument("--limit", type=int, default=10, help="한 번에 다시 받을 글 수")
+    refill_cmd.add_argument("--detail", type=int, default=3, help="본문이 빈 글의 상세를 다시 읽을 건수 (0 이면 생략)")
     refill_cmd.add_argument("--budget", type=float, default=240, help="시간 예산(초) — 넘으면 남은 글은 다음 실행이")
     refill_cmd.add_argument("--cache-dir", default="")
     refill_cmd.add_argument("--dry-run", action="store_true", help="받아서 읽어 보기만 하고 DB 에 쓰지 않는다")
