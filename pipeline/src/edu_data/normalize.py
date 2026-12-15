@@ -106,7 +106,13 @@ _AMEND_AFTER = re.compile(r"(?:변경|정정|수정)\s*후(?![가-힣])")
 #   2026-12-10 유아놀이상담사 공고: "가. 계약 기간: 2027. 1. 1. ~ 2027. 12. 31." 이 먼저 나와,
 #   첫 구간을 그대로 집으면 접수(12. 9.~12. 15.) 대신 계약 기간이 신청 기간이 된다.
 _PERIOD_HINTS = (("접수", 2), ("신청", 2), ("원서", 1), ("모집", 1), ("응모", 1), ("공모", 1), ("청구", 1))
-_PERIOD_NOT = ("계약", "사업", "채용", "근로", "활동", "보장")
+_PERIOD_NOT = ("계약", "사업", "채용", "근로", "활동", "보장", "임용", "근무")
+# 신청을 가리키는 라벨 — 이 중 하나가 붙은 구간이 하나라도 있으면 그것이 신청 기간이다 (2026-12-15).
+#   2026-12-15 pen_job:1186413(부산삼육초 과학실무원): "가. 계약(근무)기간: 2027. 3. 2. ~ 12. 30." 이 먼저 나오고
+#   "나. 접수기간: 2026. 12. 14. ~ 12. 18." 이 뒤에 있어, 점수 차(-3 vs +2)로도 갈렸어야 하는데 라벨을 14자 창으로
+#   잘라 보는 탓에 앞 줄 '계약'이 뒤 줄 라벨을 덮었다. 라벨은 **같은 줄**에서 읽고, 신청 라벨이 있으면 그것을 먼저 본다.
+_APPLY_LABEL = ("접수", "신청", "원서", "모집", "응모", "공모", "청구")
+_LABEL_WORDS = _APPLY_LABEL + _PERIOD_NOT + ("기간", "공고", "일정", "제출")
 _DEADLINE = re.compile(
     _DATE_PART
     + rf"\s*{_WEEKDAY}\s*{_TIME}\s*시?\s*(?:까지|마감)"
@@ -270,17 +276,33 @@ def _inherit_year(body: str, position: int, default_year: object = None) -> str:
     return after.group(1) if after else ""
 
 
+def _period_label(body: str, match: re.Match[str]) -> str:
+    """매치에 붙은 라벨 — 같은 줄의 앞 토막과 매치 첫머리를 함께 본다("접수기간"/"계약 기간")."""
+    line_start = body.rfind("\n", 0, match.start())
+    same_line = body[(line_start + 1 if line_start >= 0 else 0): match.start() + 12]
+    if any(word in same_line for word in _LABEL_WORDS):
+        return same_line
+    # 라벨이 윗줄에 따로 있는 표(라벨 줄 + 날짜 줄)는 앞 토막을 넓게 본다
+    return body[max(0, match.start() - 14): match.start() + 12]
+
+
 def _best_period(body: str) -> re.Match[str] | None:
-    """본문의 기간 표기 중 '신청 기간'다운 것 — 라벨 낱말로 점수를 매기고, 같으면 앞에 있는 것."""
+    """본문의 기간 표기 중 '신청 기간'다운 것 — 라벨 낱말로 점수를 매기고, 같으면 앞에 있는 것.
+
+    신청 라벨(접수·원서·모집…)이 붙은 구간이 하나라도 있으면, 계약·임용·근무 라벨 구간은 고르지 않는다 (2026-12-15).
+    """
     best: re.Match[str] | None = None
     best_score = -99
+    best_apply = False
     for match in _PERIOD.finditer(body):
-        # 라벨은 매치 앞 토막과 매치 첫머리(라벨 낱말 자체)를 함께 본다 — "접수기간"/"계약 기간"
-        label = body[max(0, match.start() - 14):match.start() + 14]
+        label = _period_label(body, match)
         score = sum(weight for word, weight in _PERIOD_HINTS if word in label)
         if any(word in label for word in _PERIOD_NOT):
             score -= 3
-        if score > best_score:
+        is_apply = any(word in label for word in _APPLY_LABEL)
+        if is_apply and not best_apply:
+            best, best_score, best_apply = match, score, True
+        elif is_apply == best_apply and score > best_score:
             best, best_score = match, score
     return best
 

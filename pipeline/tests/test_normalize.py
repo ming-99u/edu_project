@@ -116,6 +116,24 @@ class BusanRecruitPeriodTest(unittest.TestCase):
     def test_business_period_is_not_application_period(self):
         self.assertEqual(normalize.parse_period("사업기간: 2026. 1. 1. ~ 12. 31. (추진일정)"), (None, None))
 
+    def test_apply_label_beats_term_label_in_same_body(self):
+        """2026-12-15 pen_job:1186413 — 계약(근무)기간이 먼저 나와도 접수기간이 신청 기간이다."""
+        text = (
+            "가. 계약(근무)기간: 2027. 3. 2. ~ 2027. 12. 30.(계약직, 단시간 근로자) "
+            "나. 접수기간: 2026. 12. 14.(월) ~ 2026. 12. 18.(금) 10:00"
+        )
+        self.assertEqual(normalize.parse_period(text), ("2026-12-14", "2026-12-18"))
+
+    def test_apply_label_on_next_line_of_table(self):
+        # 라벨과 날짜가 표에서 줄을 나눠 적힌 글
+        text = "근무기간\n2027. 3. 1. ~ 2028. 2. 29.\n접수기간\n2026. 12. 10. ~ 12. 18. 18:00"
+        self.assertEqual(normalize.parse_period(text, posted_at="2026-12-15"), ("2026-12-10", "2026-12-18"))
+
+    def test_appointment_period_is_not_application_period(self):
+        # 임용기간(2027~)이 앞에 있어도 서류접수가 신청 기간이다
+        text = "1. 임용기간: 2027. 3. 1. ~ 2028. 2. 29. 2. 서류접수: 2026. 12. 11. ~ 12. 16."
+        self.assertEqual(normalize.parse_period(text), ("2026-12-11", "2026-12-16"))
+
 
 class AmendedNoticeTest(unittest.TestCase):
     """정정 공고 — '변경 전'과 '변경 후'가 함께 있으면 변경 후가 지금 기준 (2026-12-10 부산알로이시오초)."""

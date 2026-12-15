@@ -61,6 +61,9 @@ class FakeDb:
             {
                 "id": row["id"],
                 "status": row["status"],
+                # 2026-12-15: 구판 판정은 제목 연도 + 소스로 한다
+                "name": row.get("name"),
+                "source": row.get("source"),
                 "views": row.get("views", 0),
                 "apply_end": row.get("apply_end"),
                 "content_hash": row.get("content_hash"),
@@ -343,11 +346,21 @@ class SourcePartsTest(unittest.TestCase):
         self.assertEqual([part["n"] for part in item["source_parts"]], list(range(1, len(item["source_parts"]) + 1)))
         self.assertIn("receipts", payload["spec"])
 
-    def test_budget_long_row_goes_alone(self):
+    def test_budget_long_row_goes_last_and_alone(self):
+        # 2026-12-15: 예산을 넘는 큰 원문(약관·규정)은 **마지막 한 칸**으로만 — 짧은 글을 먼저 채운다
         payload = ai_refine.queue(self._db(400_000, 1_000, 1_000), limit=20, today=TODAY)
-        self.assertEqual([item["id"] for item in payload["items"]], ["s:0"], "예산을 넘는 긴 글은 1건만 담는다")
-        self.assertEqual(payload["counts"]["exported"], 1)
-        self.assertEqual(payload["counts"]["new"], 3, "남은 글은 다음 묶음이 이어서 한다")
+        self.assertEqual([item["id"] for item in payload["items"]], ["s:1", "s:2", "s:0"])
+        self.assertEqual(payload["counts"]["exported"], 3)
+        self.assertEqual(payload["counts"]["new"], 3)
+
+    def test_long_row_does_not_crowd_out_short_ones(self):
+        # 15만 자짜리 한 글이 예산 절반을 먼저 쓰지 않는다 — 짧은 글이 앞, 큰 글은 끝 한 칸
+        payload = ai_refine.queue(self._db(150_000, 30_000, 30_000, 30_000), limit=20, today=TODAY)
+        self.assertEqual([item["id"] for item in payload["items"]], ["s:1", "s:2", "s:3", "s:0"])
+
+    def test_only_one_long_row_per_batch(self):
+        payload = ai_refine.queue(self._db(150_000, 150_000, 1_000), limit=20, today=TODAY)
+        self.assertEqual([item["id"] for item in payload["items"]], ["s:2", "s:0"], "큰 글은 한 묶음에 하나까지만")
 
     def test_budget_always_carries_at_least_one(self):
         payload = ai_refine.queue(self._db(50_000, 50_000), budget_chars=10, today=TODAY)
@@ -436,6 +449,41 @@ class RefillEligibilityTest(unittest.TestCase):
                          [("s:new", "new"), ("s:changed-full", "changed"), ("s:upgrade-full", "upgrade")])
         self.assertEqual(payload["counts"]["source_pending"], 3, "마감된 글은 리필 대상이 아니다")
         self.assertEqual(payload["counts"]["upgrade"], 1)
+
+
+class StaleEditionTest(unittest.TestCase):
+    """지난 연도판 — 같은 소스에서 연도만 다른 같은 제목의 최신판이 이미 보이면 대기열에서 빼고 skipped (2026-12-15).
+
+    2026-12-15 실제: 충북 `cbe_welfare:1544593·1544594`(2025년판)가 공개된 뒤 2026년판(`1569969`·`1569970`)이
+    이미 공개돼 있어 사람이 손으로 내렸다. 다음 수집에도 같은 일이 생기지 않게 규칙으로 옮긴다.
+    """
+
+    def _db(self):
+        return FakeDb([
+            {**_row("pub-2026", status="published"), "name": "2026년 교육공무직원 맞춤형복지 운영계획", "source": "cbe_welfare"},
+            {**_row("pending-2025"), "name": "2025년 교육공무직원 맞춤형복지 운영계획", "source": "cbe_welfare"},
+            {**_row("pending-2027"), "name": "2027년 교육공무직원 맞춤형복지 운영계획", "source": "cbe_welfare"},
+            # 다른 교육청의 같은 제목 — 구판으로 보지 않는다
+            {**_row("pending-other-office"), "name": "2024년 교육공무직원 맞춤형복지 운영계획", "source": "sen_welfare"},
+        ])
+
+    def test_stale_edition_detected(self):
+        db = self._db()
+        self.assertEqual(ai_refine.stale_editions(db.program_states()), {"pending-2025"})
+
+    def test_stale_edition_is_skipped_and_not_queued(self):
+        db = self._db()
+        payload = ai_refine.queue(db, today=TODAY)
+        queued = [item["id"] for item in payload["items"]]
+        self.assertIn("pending-2027", queued, "최신판은 대기열에 남는다")
+        self.assertNotIn("pending-2025", queued, "지난 연도판은 대기열에서 빠진다")
+        self.assertEqual(db.rows["pending-2025"]["status"], "skipped", "지난 연도판은 내린다")
+        self.assertEqual(payload["counts"]["stale_edition"], 1)
+
+    def test_edition_key_needs_year_and_title(self):
+        self.assertIsNone(ai_refine.edition_key("맞춤형복지 운영계획"))
+        self.assertIsNone(ai_refine.edition_key("2026년 지침"))
+        self.assertEqual(ai_refine.edition_key("2026년 교육공무직원 맞춤형복지 운영계획")[1], 2026)
 
 
 if __name__ == "__main__":

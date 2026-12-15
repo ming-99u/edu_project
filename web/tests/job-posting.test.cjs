@@ -135,4 +135,53 @@ assert.equal(
   '이미 저장된 깨진 값도 화면에서 걸러진다',
 );
 
+// ── 2026-12-15: 급여·고용형태·근무시간(baseSalary·employmentType·workHours) ────────────
+// 라이브: 페이지엔 "월급 1,200,000원 · 주 20시간(1일 4시간)" 이 보이는데 JSON-LD 엔 없었다.
+const pay = J.baseSalaryOf('월 기본급 2,144,500원 + 급식비 160,000원 + 명절휴가비 연 2회 각 1,072,250원');
+assert.deepEqual(pay, { '@type': 'MonetaryAmount', currency: 'KRW', value: { '@type': 'QuantitativeValue', value: 2144500, unitText: 'MONTH' } });
+assert.equal(J.baseSalaryOf('월급 1,200,000원(주휴 등 모든 수당 포함)').value.value, 1200000);
+assert.deepEqual(J.baseSalaryOf('주당 수업시수 × 17주 × 시간당 36,000원 (영어 주 7시간)').value, {
+  '@type': 'QuantitativeValue',
+  value: 36000,
+  unitText: 'HOUR',
+});
+// 원 단위가 아닌 금액(만원)·수당은 급여로 만들지 않는다
+assert.equal(J.baseSalaryOf('연봉 3,600만원'), null);
+assert.equal(J.baseSalaryOf('교통비 5만원 지원'), null);
+assert.equal(J.baseSalaryOf('2026년 12월 31일까지 500,000원 상당'), null);
+assert.equal(J.baseSalaryOf(''), null);
+
+assert.equal(J.employmentTypeOf('2027년 부산혜남학교 기간제 시설관리실무원(공무원 결원 대체) 채용'), 'TEMPORARY');
+assert.equal(J.employmentTypeOf('2027학년도 남성여자고등학교 시간강사 채용'), 'PART_TIME');
+assert.equal(J.employmentTypeOf('2027년 부산삼육초 과학실무원 채용', '월급 1,200,000원. 주 20시간(1일 4시간)'), 'PART_TIME', '주 20시간은 시간제');
+assert.equal(J.employmentTypeOf('2027년 기간제 교원 채용', '주 40시간 근무'), 'TEMPORARY', '주 40시간은 전일제 기준 — 시간제가 아니다');
+assert.equal(J.employmentTypeOf('정규직 교사 채용'), 'FULL_TIME');
+assert.equal(J.employmentTypeOf('2027년 부산체육고등학교 수영장 안내원, 안전요원'), null, '낱말이 없으면 비운다');
+
+assert.equal(J.workHoursOf('주 20시간(1일 4시간), 방학 중 비근무'), '주 20시간, 1일 4시간');
+assert.equal(J.workHoursOf('주 5일 근무, 주 40시간'), '주 40시간, 주 5일');
+assert.equal(J.workHoursOf('평일 09:00~16:00 방문 접수'), null, '접수 창구 시각은 근무시간이 아니다');
+
+const payJob = J.jobPostingJsonLd(
+  {
+    ...base,
+    title: '2027년 부산혜남학교 기간제 시설관리실무원(공무원 결원 대체) 채용',
+    sourceCode: 'pen_job',
+    amount: '월 기본급 2,144,500원 + 급식비 160,000원',
+    target: '주 40시간 근무, 만 50세 이상 우선',
+  },
+  TODAY,
+);
+assert.equal(payJob.baseSalary.value.value, 2144500);
+assert.equal(payJob.employmentType, 'TEMPORARY');
+assert.equal(payJob.workHours, '주 40시간');
+// 값이 없으면 칸 자체가 없다 — 없는 급여·고용형태를 만들지 않는다
+const plainJob = J.jobPostingJsonLd(
+  { ...base, title: '2027년 부산체육고등학교 수영장 안내원, 안전요원', sourceCode: 'pen_job' },
+  TODAY,
+);
+assert.equal('baseSalary' in plainJob, false);
+assert.equal('employmentType' in plainJob, false);
+assert.equal('workHours' in plainJob, false);
+
 console.log('job-posting: ok');
