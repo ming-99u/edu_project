@@ -1,10 +1,10 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-14T22:25:00+00:00",
+  "applied_at": "2026-12-15T22:11:36+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 2,
-    "published": 2,
+    "applied": 6,
+    "published": 6,
     "stale": 0,
     "missing": 0,
     "rejected": 0,
@@ -12,12 +12,20 @@
     "errors": 0
   },
   "applied": [
-    "cbe_welfare:1544593",
-    "cbe_welfare:1544594"
+    "pen_job:1186295",
+    "pen_job:1186556",
+    "pen_job:1186533",
+    "pen_job:1186537",
+    "pen_job:1186534",
+    "pen_job:1186569"
   ],
   "published": [
-    "cbe_welfare:1544593",
-    "cbe_welfare:1544594"
+    "pen_job:1186295",
+    "pen_job:1186556",
+    "pen_job:1186533",
+    "pen_job:1186537",
+    "pen_job:1186534",
+    "pen_job:1186569"
   ],
   "stale": [],
   "missing": [],
@@ -25,7 +33,7 @@
   "skipped": [],
   "errors": [],
   "indexnow": {
-    "submitted": 2,
+    "submitted": 6,
     "status": 200,
     "ok": true,
     "error": ""
