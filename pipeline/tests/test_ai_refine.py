@@ -182,6 +182,59 @@ class QueueTest(unittest.TestCase):
         self.assertGreaterEqual(guide["quality"]["body_chars"], 100)
         self.assertEqual(ai_refine.apply(db, {"items": [written]})["published"], ["s:body"])
 
+    def test_form_only_attachment_uses_board_body_too(self):
+        """첨부가 서식(응시원서 양식)뿐이면 게시판 본문을 **함께** 원문으로 쓴다 (2026-12-16).
+
+        pen_job:1186537 은 첨부가 「응시원서 양식」(1,973자) 하나라 첨부만 원문이 됐고,
+        게시판 본문(접수 기간·강사료·접수처)을 잃었다. 사람이 DB 로 본문을 다시 메워야 했다.
+        """
+        body = "남문초등학교 기간제 강사 채용 공고입니다. 접수 기간은 12월 15일부터 12월 18일까지이며 강사료는 시간당 25,000원입니다. " * 3
+        form = "응시원서\n성명: ______\n생년월일: ______\n주소: ______\n" * 40
+        row = {
+            **_row("pen_job:1186537"),
+            "attachment_text": form,
+            "attachments": [{"name": "응시원서(양식).hwp", "url": "https://example.go.kr/form.hwp"}],
+            "attachment_meta": [{"name": "응시원서(양식).hwp", "chars": len(form), "full": True, "ok": True}],
+            "extra": {"body_text": body},
+            "guide": {"headline": "규칙 초안", "quick": {"who": "강사"}, "quality": {"ok": False, "attachment_chars": len(form)}},
+        }
+        db = FakeDb([row])
+        payload = ai_refine.queue(db, limit=5, today=TODAY)
+        self.assertEqual([item["id"] for item in payload["items"]], ["pen_job:1186537"])
+        item = payload["items"][0]
+        text = "".join(part["text"] for part in item["source_parts"])
+        self.assertIn("12월 18일까지", text)  # 본문 — 예전에는 잃었다
+        self.assertIn("시간당 25,000원", text)
+        self.assertIn("응시원서", text)  # 첨부도 남는다
+        # 서식 파일 목록은 그대로 보여 준다 — 서류 목록을 확인하는 데 쓴다
+        self.assertEqual([f["name"] for f in item["source"]["files"]], ["응시원서(양식).hwp"])
+        # 본문과 첨부를 합친 원문으로 확인표를 검증한다
+        self.assertIsNone(ai_refine.receipt_problem(_item("pen_job:1186537", text=text), db.rows["pen_job:1186537"]))
+        self.assertEqual(ai_refine.source_part(db, "pen_job:1186537", 1)["receipt"], item["source_parts"][0]["receipt"])
+
+    def test_attachment_with_notice_document_is_not_doubled(self):
+        """공고문처럼 내용이 듬뿍 담긴 첨부는 그대로 쓴다 — 본문을 덧붙이지 않는다."""
+        body = "남문초등학교 기간제 강사 채용 공고입니다. 접수 기간은 12월 15일부터 12월 18일까지입니다. " * 3
+        row = {
+            **_row("pen_job:1186413"),
+            "attachment_text": "가" * 800,
+            "attachments": [{"name": "채용공고문.hwp", "url": "https://example.go.kr/notice.hwp"}],
+            "attachment_meta": [{"name": "채용공고문.hwp", "chars": 800, "full": True, "ok": True}],
+            "extra": {"body_text": body},
+        }
+        self.assertEqual(ai_refine.source_text(row), row["attachment_text"])
+
+    def test_form_only_without_board_body_keeps_attachment(self):
+        """본문이 없거나 상투어뿐이면 첨부만 쓴다(공백만 붙지 않게)."""
+        form = "응시원서\n성명: ______\n" * 20
+        row = {
+            **_row("pen_job:1186538"),
+            "attachment_text": form,
+            "attachments": [{"name": "응시원서.hwp", "url": "https://example.go.kr/f.hwp"}],
+            "extra": {"body_text": "붙임 참고"},
+        }
+        self.assertEqual(ai_refine.source_text(row), form)
+
 
 class ApplyTest(unittest.TestCase):
     def test_new_row_is_published_only_after_ai_guide_passes(self):

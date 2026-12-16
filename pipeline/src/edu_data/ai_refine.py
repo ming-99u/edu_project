@@ -160,20 +160,59 @@ def stale_editions(states: list[dict[str, Any]]) -> set[str]:
 
 
 def source_text(row: dict[str, Any]) -> str:
-    """AI 에 넘길 원문 — 첨부 전문, 첨부가 사실상 없으면 게시판 본문.
+    """AI 에 넘길 원문 — 첨부 전문, 첨부가 사실상 없으면 게시판 본문, 서식만 붙은 글이면 둘 다.
 
     본문 네 줄이 전부인 공고(초등 시간강사·기간제 채용 등)는 첨부가 비어 있어 예전에는 대기열에서
     빠졌고, 그래서 pending 에 영영 머물렀다(2026-12-13 점검). 첨부가 MIN_QUEUE_ATTACHMENT_CHARS 미만이고
     게시판 본문(extra.body_text)이 상투어를 걷고도 quality.MIN_BODY_CHARS 이상이면 본문을 원문으로 쓴다.
+
+    **서식만 붙은 글**은 본문을 함께 쓴다(2026-12-16 점검). 첨부가 `응시원서 양식` 하나면 첨부 글자가
+    50자를 늘 넘어 위 규칙에 걸리지 않고, 그래서 게시판 본문(접수 기간·강사료·접수처)을 통째로 잃었다
+    (`pen_job:1186537` — 사람이 DB 로 본문을 다시 메워야 했다). 서식은 빈칸이지 공고 내용이 아니므로,
+    읽을 수 있는 첨부가 **모두** 서식류면 본문을 앞에, 첨부를 뒤에 붙여 넘긴다.
     queue_item·source_part·receipt_problem 이 모두 이 함수를 써야 확인표가 어긋나지 않는다.
     """
     text = str(row.get("attachment_text") or "")
+    body = _body_text(row)
+    if form_only(row) and len(normalize.strip_filler(body)) >= quality.MIN_BODY_CHARS:
+        # 본문을 앞에 둔다 — AI 가 기간·금액·접수처를 먼저 읽고, 서식은 서류 목록을 확인하는 데 쓴다
+        return f"{body.strip()}\n\n{text.strip()}"
     if len(text.strip()) >= MIN_QUEUE_ATTACHMENT_CHARS:
         return text
-    body = _body_text(row)
     if len(normalize.strip_filler(body)) >= quality.MIN_BODY_CHARS:
         return body
     return text
+
+
+# 서식(양식) 파일 이름 — 빈칸을 채우는 서류이지 공고 내용이 아니다 (2026-12-16).
+#   넓게 잡으면 본문이 필요 없는 글까지 원문이 길어지므로 서식임이 분명한 낱말만 둔다
+#   (`계획서`·`보고서` 처럼 내용인 문서는 넣지 않는다).
+_FORM_FILE = re.compile(
+    r"응시원서|지원서|신청서|신청서식|신청\s*양식|서식|양식|동의서|위임장|이력서|자기소개서|추천서|확인서|신청표|접수표|개인정보"
+)
+
+
+def _attachment_names(row: dict[str, Any]) -> list[str]:
+    """첨부 파일 이름 — attachments(원문 목록) 먼저, 없으면 attachment_meta."""
+    names: list[str] = []
+    for key in ("attachments", "attachment_meta"):
+        for item in row.get(key) or []:
+            if isinstance(item, dict):
+                name = str(item.get("name") or "").strip()
+                if name:
+                    names.append(name)
+        if names:
+            return names
+    return names
+
+
+def form_only(row: dict[str, Any]) -> bool:
+    """읽을 수 있는 첨부가 모두 서식류인가 — 본문을 함께 원문으로 써야 하는 글.
+
+    첨부 이름을 모르면(파일이 없거나 이름이 비면) False — 모르는 채로 규칙을 넓히지 않는다.
+    """
+    names = _attachment_names(row)
+    return bool(names) and all(_FORM_FILE.search(name) for name in names)
 
 
 def _body_text(row: dict[str, Any]) -> str:
@@ -189,8 +228,10 @@ def _body_text(row: dict[str, Any]) -> str:
 def queue_item(row: dict[str, Any], why: str) -> dict[str, Any]:
     draft = {key: value for key, value in dict(row.get("guide") or {}).items() if key != "quality"}
     text = source_text(row)
-    # 본문을 원문으로 쓸 때는 첨부 파일 목록이 원문을 설명하지 않는다
-    meta = (row.get("attachment_meta") or []) if text == str(row.get("attachment_text") or "") else []
+    # 본문을 원문으로 쓸 때는 첨부 파일 목록이 원문을 설명하지 않는다. 첨부가 원문에 들어 있으면
+    # (서식만 붙은 글은 본문과 함께 들어간다) 파일 목록을 그대로 보여 준다.
+    attachment = str(row.get("attachment_text") or "").strip()
+    meta = (row.get("attachment_meta") or []) if attachment and attachment in text else []
     return {
         "id": row.get("id"),
         "content_hash": row.get("content_hash") or "",
