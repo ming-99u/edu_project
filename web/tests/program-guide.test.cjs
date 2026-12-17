@@ -17,7 +17,7 @@ function load(rel) {
   return mod.exports;
 }
 
-const { parseGuide, isFormUrl, isPlaceholderFormName, displayFormName } = load('../lib/program-guide.ts');
+const { parseGuide, isFormUrl, isPlaceholderFormName, displayFormName, guideHeadline } = load('../lib/program-guide.ts');
 
 // ── 주소 검증 ────────────────────────────────────────────────
 assert.equal(isFormUrl('https://www.bokjiro.go.kr/ssis-tbu/CmmFileUtil/a.do?atcflId=1'), true);
@@ -56,6 +56,16 @@ assert.equal(many.forms.length, 8);
 
 // 배열이 아니면 버린다
 assert.equal(parseGuide({ forms: '신청서 https://example.go.kr/a.hwp' }), null);
+
+// ── 2026-12-17: 한 줄 요약 제목(guide.headline) ────────────────────
+const withHeadline = parseGuide({
+  headline: '2027학년도 대동고등학교 기간제 교사 채용',
+  checklist: ['기간제 교사 자격이 있나요?', '2027학년도 임용 가능한가요?'],
+});
+assert.equal(withHeadline.headline, '2027학년도 대동고등학교 기간제 교사 채용', 'parseGuide 가 headline 을 살린다');
+assert.equal(guideHeadline({ headline: '  <b>요약</b> 제목  ' }), '요약 제목', 'guideHeadline 은 HTML 을 걷고 다듬는다');
+assert.equal(guideHeadline({}), '');
+assert.equal(guideHeadline(null), '');
 
 // 이름이 길면 100자에서 자른다
 const longName = parseGuide({ forms: [{ name: '가'.repeat(200), url: url2 }] });

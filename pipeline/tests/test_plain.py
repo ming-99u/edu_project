@@ -21,6 +21,17 @@ class PlainTest(unittest.TestCase):
     def test_title_keeps_short(self):
         self.assertEqual(plain.plain_title("안내"), "안내", "꼬리표를 떼면 너무 짧아지는 제목은 원문 그대로")
 
+    def test_title_drops_bracket_enumerations(self):
+        # 2026-12-17: 공고 제목에 붙은 [과목 10개 나열] 이 98자 그대로 메타 제목·H1 이 됐다
+        raw = (
+            "2027학년도 대동고등학교 기간제 교사 채용 공고"
+            "[수학,지리,일반사회·윤리 ·공통사회,화학,지구과학,체육,음악,정보,특수,영어(윈아휴직 대체)]"
+        )
+        self.assertEqual(plain.plain_title(raw), "2027학년도 대동고등학교 기간제 교사 채용")
+        self.assertEqual(plain.plain_title("2026학년도 기간제 교원 채용 [국어·수학·영어]"), "2026학년도 기간제 교원 채용")
+        # 짧은 꼬리표 대괄호는 남긴다
+        self.assertEqual(plain.plain_title("2026년 맞춤형복지 안내 [공고]"), "2026년 맞춤형복지 안내 [공고]")
+
     def test_sentences(self):
         self.assertEqual(plain.plainify("1점은 1천원에 상당하는 것으로 봄"), "1점 = 1천원")
         self.assertEqual(plain.plainify("제출서류를 갖추어 제출하여 주시기 바랍니다."), "제출서류를 갖추어 제출해 주세요.")

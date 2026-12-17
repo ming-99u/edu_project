@@ -35,6 +35,23 @@ _TITLE_TAIL = (
 )
 _TAIL_RE = re.compile(r"(?:\s*[,·]?\s*(?:" + "|".join(_TITLE_TAIL) + r"))+\s*$")
 
+# 제목 뒤에 붙은 과목·직종 나열 대괄호 — `… 채용 공고[수학,지리,일반사회·윤리 …]` (2026-12-17)
+# 공문 원문 제목이 70~98자가 되어 메타 제목·H1·채용 구조화 데이터에 그대로 나갔다.
+# 열거형(구분자·긴 내용)만 걷어 낸다 — `[공고]`·`[붙임1]` 같은 짧은 꼬리표는 남긴다.
+_BRACKET_ENUM = re.compile(r"\s*[\[【〔]\s*[^\[\]【】〔〕]{4,}?\s*[\]】〕]")
+
+
+def _strip_bracket_enumerations(text: str) -> str:
+    """제목 안의 열거형 대괄호 목록을 걷어 낸다 — 남는 제목이 너무 짧으면 plain_title 이 원문을 쓴다."""
+
+    def repl(match: re.Match[str]) -> str:
+        body = match.group(0).strip()[1:-1].strip()
+        if re.search(r"[,，、·ㆍ/|]", body) or len(body) >= 16:
+            return " "
+        return match.group(0)
+
+    return _BRACKET_ENUM.sub(repl, text)
+
 _PHRASES = (
     # 숫자·단위
     (re.compile(r"(\d[\d,.]*\s*점)은\s*(\d[\d,.]*\s*(?:원|만원|천원))에?\s*상당하는\s*것으로\s*(?:봄|본다|합니다)"), r"\1 = \2"),
@@ -92,12 +109,12 @@ def plainify(text: str) -> str:
 
 
 def plain_title(title: str, *, max_chars: int = 120) -> str:
-    """공고 제목에서 '송부·알림·에 관한 건' 꼬리표를 뗀다. 너무 짧아지면 원문을 쓴다."""
+    """공고 제목에서 '송부·알림·에 관한 건' 꼬리표와 [과목 나열] 대괄호를 뗀다. 너무 짧아지면 원문을 쓴다."""
     raw = re.sub(r"\s{2,}", " ", str(title or "")).strip()
     if not raw:
         return ""
     previous = None
-    value = raw
+    value = re.sub(r"\s{2,}", " ", _strip_bracket_enumerations(raw)).strip()
     while previous != value:
         previous = value
         value = _TAIL_RE.sub("", value).strip(" ,·-")

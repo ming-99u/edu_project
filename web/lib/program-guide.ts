@@ -10,6 +10,11 @@ import { guideDeadlineLabel, type DocKind, type GuideDeadline } from "./doc-type
 
 export interface ProgramGuide {
   /**
+   * 한 줄 요약 제목 — 2차 가공이 원문 공문 제목(과목 나열·발췌로 70~98자)을 다듬어 쓴 제목.
+   * 화면 H1·검색 제목(metadata)·채용 구조화 데이터(JobPosting.title)에서 원문 제목보다 먼저 쓴다 (2026-12-17).
+   */
+  headline?: string;
+  /**
    * 글 유형 — 공고형(notice) · 자료형(material) · 서식형(form). 파이프라인 refine.doc_kind 가 판정한다.
    * 화면은 이 값으로 기간 칸 이름·요약 칸 제목·"원문 핵심 요약" 모드를 고른다.
    */
@@ -296,10 +301,13 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   const checklist = list(g.checklist, 8, 150);
   const modeRaw = g.checklist_mode ?? g.checklistMode;
   const checklistMode: "all" | "any" = modeRaw === "any" ? "any" : "all";
+  // 한 줄 요약 제목 — 원문 제목이 길어도 화면·검색에는 이 제목을 먼저 보여 준다 (2026-12-17)
+  const headline = str(g.headline, 160);
 
   // 옛 해설(attachment_summary)은 받지 않는다 — 지침 PDF 의 목차 앞 3줄이 그대로 실려 있었다
   const attachmentExcerpt = str(g.attachment_excerpt, 2000);
   const guide: ProgramGuide = {
+    ...(headline ? { headline } : {}),
     ...(docType ? { docType } : {}),
     ...(summaryMode ? { summaryMode } : {}),
     ...(deadline ? { deadline } : {}),
@@ -321,4 +329,15 @@ export function parseGuide(raw: unknown): ProgramGuide | null {
   const content = [guide.quick, guide.attachmentExcerpt, guide.checklist, guide.documents, guide.mistakes,
     guide.compare, guide.faq, guide.examples, guide.sources, guide.practice, guide.forms].some((v) => v !== undefined);
   return content ? guide : null;
+}
+
+/**
+ * DB guide JSON 에서 한 줄 요약 제목만 꺼낸다 — parseGuide 가 null 을 돌려주는(다른 해설 칸이 없는)
+ * 옛 글에서도 제목은 요약으로 보여 주기 위해서다 (2026-12-17). 없으면 빈 문자열.
+ */
+export function guideHeadline(raw: unknown): string {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "";
+  const value = (raw as Record<string, unknown>).headline;
+  if (typeof value !== "string") return "";
+  return plainText(value.replace(/<[^>]+>/g, " ")).trim().slice(0, 160);
 }

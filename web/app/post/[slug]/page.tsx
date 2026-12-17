@@ -19,7 +19,7 @@ import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
 import { SITE_NAME, SITE_URL, categoryPageByCategory, cleanSummary, metaDescription, plainText, tidyTitle } from "@/lib/site";
 import { agencyLabel, contactText, sourceLabel } from "@/lib/program-contact";
 import { programDescription, programTitle } from "@/lib/seo";
-import { parseGuide, displayAmountText, type ProgramGuide } from "@/lib/program-guide";
+import { parseGuide, displayAmountText, guideHeadline, type ProgramGuide } from "@/lib/program-guide";
 import { jobPostingJsonLd } from "@/lib/job-posting";
 import ProgramGuideSections, { GuideQuick } from "@/components/ProgramGuideSections";
 import PracticeCheckpoint from "@/components/PracticeCheckpoint";
@@ -129,6 +129,10 @@ interface PostData {
   출처?: string;
   /** 수집 소스 코드(pen_job·gne_job …) — 채용 게시판 판별에 쓴다 (화면에 그대로 보이지 않는다) */
   출처코드?: string;
+  /** 출처 공고 번호(programs.source_id) — 채용 구조화 데이터 identifier (2026-12-17) */
+  원문ID?: string;
+  /** 2차 가공 한 줄 요약 제목(guide.headline) — 원문 공문 제목보다 먼저 보여 준다 (2026-12-17) */
+  요약제목?: string;
   담당?: string;
   문의?: string;
   /** 상세 해설 — 체크리스트·서류·실수·비교·FAQ (lib/program-guide.ts) */
@@ -209,6 +213,8 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
         확인시각: checkedAtIso ?? program.source_updated_at ?? undefined,
         출처: sourceLabel(program.source),
         출처코드: program.source ?? undefined,
+        원문ID: program.source_id ?? undefined,
+        요약제목: guideHeadline(program.guide) || undefined,
         // "주택토지과" 처럼 부서만 보이지 않게 상위 기관을 앞에 붙인다 (구조화 데이터 provider 에도 그대로 쓴다)
         담당: agencyLabel(program.provider_name, program.managing_agency),
         문의: program.contact ?? undefined,
@@ -234,8 +240,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { data, source } = result;
   const description = postDescription(data);
   const pageUrl = `${SITE_URL}/post/${encodeURIComponent(data.슬러그)}`;
+  // 한 줄 요약 제목(guide.headline)이 있으면 원문 공문 제목(70~98자) 대신 그것을 먼저 쓴다 (2026-12-17)
+  const displayTitle = data.요약제목 || data.제목;
   // 레이아웃 template 이 "| 교원모아" 를 붙인다. 규칙은 lib/seo.ts
-  const baseTitle = source === "program" ? programTitle(data.제목, data.확인일, data.지원유형, data.해설?.docType) : data.제목;
+  const baseTitle = source === "program" ? programTitle(displayTitle, data.확인일, data.지원유형, data.해설?.docType) : displayTitle;
   // 마감으로 내려간 글은 제목에도 표시한다 — 검색 결과에서 지난 공고를 새 공고로 오해하지 않게
   const title = data.마감 ? `(마감) ${baseTitle}` : baseTitle;
   return {
@@ -249,7 +257,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       siteName: SITE_NAME,
       locale: "ko_KR",
       // 모든 글이 기본 이미지 — 글마다 그리던 /og 는 Worker 번들(약 750KB)이 커서 뺐다 (2026-11-25)
-      images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630, alt: data.제목 }],
+      images: [{ url: `${SITE_URL}/og-default.png`, width: 1200, height: 630, alt: displayTitle }],
     },
     twitter: { card: "summary_large_image", title, description },
     alternates: { canonical: pageUrl },
@@ -260,11 +268,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 /** 검색 결과 설명 — 120~150자 완결 문장 (lib/seo.ts) */
 function postDescription(post: PostData): string {
+  const displayTitle = post.요약제목 || post.제목;
   return (
     programDescription({
-      name: post.제목,
+      name: displayTitle,
       // 제목을 되풀이하는 요약은 빈 문자열 — 검색 결과 설명이 같은 말을 두 번 하지 않게(2026-12-12)
-      summary: cleanSummary(post.요약, post.제목) || post.메타설명,
+      summary: cleanSummary(post.요약, displayTitle) || post.메타설명,
       category: post.카테고리,
       region: post.시도,
       district: post.시군구,
@@ -277,13 +286,14 @@ function postDescription(post: PostData): string {
 /** 검색·AI 검색용 구조화 데이터 */
 function jsonLd(post: PostData, source: string) {
   const pageUrl = `${SITE_URL}/post/${encodeURIComponent(post.슬러그)}`;
+  const displayTitle = post.요약제목 || post.제목;
   const area = [post.시도, post.시군구].filter((v) => v && v !== "전국").join(" ") || "대한민국";
   const catPage = categoryPageByCategory(post.카테고리);
   const graph: Record<string, unknown>[] = [
     {
       "@type": source === "post" ? "Article" : "GovernmentService",
       "@id": `${pageUrl}#service`,
-      name: post.제목,
+      name: displayTitle,
       description: postDescription(post),
       url: pageUrl,
       ...(post.카테고리 && { serviceType: `${post.카테고리} 지원` }),
@@ -308,7 +318,7 @@ function jsonLd(post: PostData, source: string) {
         ...(catPage
           ? [{ "@type": "ListItem", position: 2, name: catPage.label, item: `${SITE_URL}/category/${catPage.slug}` }]
           : []),
-        { "@type": "ListItem", position: catPage ? 3 : 2, name: post.제목, item: pageUrl },
+        { "@type": "ListItem", position: catPage ? 3 : 2, name: displayTitle, item: pageUrl },
       ],
     },
   ];
@@ -327,6 +337,9 @@ function jsonLd(post: PostData, source: string) {
   // 마감이 지난 글·자료형 지침·기간을 못 읽은 글은 넣지 않는다(lib/job-posting.ts)
   const job = jobPostingJsonLd({
     title: post.제목,
+    // 요약 제목(guide.headline)을 먼저 — 원문 공문 제목 98자 대신 읽기 쉬운 채용 제목을 보여 준다 (2026-12-17)
+    headline: post.요약제목,
+    sourceId: post.원문ID,
     docType: post.해설?.docType,
     region: post.시도,
     district: post.시군구,
@@ -353,6 +366,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   if (!result) notFound();
 
   const { data: post, source } = result;
+  const displayTitle = post.요약제목 || post.제목;
   const color = CATEGORY_COLORS[post.카테고리] || "#64748b";
   // 하단의 "같은 지역"·"이런 지원사업도" 카드와 원문 변경 이력, 실무 팁 글 목록은
   // 브라우저가 /api/post/related · /api/community/posts 로 받아 그린다 (DetailPrograms · DetailChanges).
@@ -512,7 +526,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                 ))}
               </div>
               <Heading level={1}>
-                {post.제목}
+                {displayTitle}
               </Heading>
               {cleanSummary(post.요약, post.제목) && (
                 <p className="mt-3 text-base sm:text-lg leading-relaxed text-[var(--text-muted)]">{cleanSummary(post.요약, post.제목)}</p>

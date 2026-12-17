@@ -43,6 +43,8 @@ export interface ProgramRow {
   // MCP(gov-data) 2차 가공 필드 — 옛 데이터에는 없음
   summary?: string | null;
   source?: string | null;
+  /** 출처 게시판의 글 번호 — JobPosting.identifier (2026-12-17) */
+  source_id?: string | null;
   provider_name?: string | null;
   managing_agency?: string | null;
   contact?: string | null;

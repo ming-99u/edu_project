@@ -14,6 +14,7 @@ import contextlib
 import datetime as dt
 import io
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -218,3 +219,44 @@ class CollectOnceTest(unittest.TestCase):
             saved = collect_guard.load(state)
             self.assertIn("RemoteDisconnected", str(saved["sources"][CODE].get("last_error")))
             self.assertFalse(collect_guard.already_collected_today(saved, CODE, TODAY), "실패한 소스는 막지 않는다")
+
+    def test_retry_only_failure_after_skips_is_not_a_failed_run(self):
+        """2026-12-17: 오늘 이미 수집한 소스를 건너뛰고 남은 한 소스(jbe_budget 등)만 재시도해 실패해도
+        하루 수집은 끝났으므로 전체 실행 실패(exit 1)로 남기지 않는다."""
+
+        class BoomBoard:
+            source = type("Source", (), {"label": "전북 재무과"})
+
+            def collect(self, **_kwargs):
+                raise ConnectionError("RemoteDisconnected")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state = pathlib.Path(tmp) / "state.json"
+            collect_guard.save(state, {"version": 1, "sources": {CODE: {"last_success": TODAY_UTC}}})
+            github_output = pathlib.Path(tmp) / "github_output"
+            github_output.write_text("", encoding="utf-8")
+            with (
+                mock.patch("edu_data.cli.adapter", return_value=BoomBoard()),
+                mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(github_output)}),
+            ):
+                buffer = io.StringIO()
+                with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(io.StringIO()):
+                    code = cli.main(
+                        [
+                            "collect",
+                            "--source",
+                            f"{CODE},jbe_budget",
+                            "--out",
+                            str(pathlib.Path(tmp) / "programs.json"),
+                            "--state",
+                            str(state),
+                            "--today",
+                            TODAY.isoformat(),
+                            "--no-refine",
+                        ]
+                    )
+            self.assertEqual(code, 0, "건너뛴 소스가 있으면 남은 재시도 실패만으로 실패로 끝내지 않는다")
+            self.assertIn("전체 실패로 처리하지 않습니다", buffer.getvalue())
+            self.assertIn("collect_result=skipped_retry_failed", github_output.read_text(encoding="utf-8"))
+            saved = collect_guard.load(state)
+            self.assertIn("RemoteDisconnected", str(saved["sources"]["jbe_budget"].get("last_error")))

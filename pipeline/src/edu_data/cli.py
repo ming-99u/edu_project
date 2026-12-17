@@ -55,6 +55,18 @@ def _write(path: Path, payload: object) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _github_output(name: str, value: str) -> None:
+    """GitHub Actions 스텝 출력($GITHUB_OUTPUT)에 판정을 남긴다 — 로컬 실행이면 아무 일도 안 한다."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{name}={value}\n")
+    except OSError:
+        pass
+
+
 def _progress(program, meta) -> None:
     if meta.get("chars"):
         print(f"  · {program.source_id} {str(meta.get('name', ''))[:40]} → {meta.get('method')} {meta['chars']:,}자", flush=True)
@@ -236,9 +248,24 @@ def cmd_collect(args: argparse.Namespace) -> int:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     # 받으려던 게시판이 전부 실패했으면 실패로 끝낸다 — 예전에는 0건을 성공으로 넘겨 Actions 가 초록으로 남았다.
     # 일부만 실패한 날은 성공이다(한 게시판이 죽는 일은 흔하고, 나머지 글은 그대로 반영해야 한다).
-    if attempted and len(failed) == attempted:
+    #
+    # 2026-12-17: 하루 한 번 가드로 **오늘 이미 수집한 소스를 건너뛰고 남은 한두 소스만 다시 받은 실행**
+    # (예: 중복 예약 실행에서 jbe_budget 만 재시도 → RemoteDisconnected)은 전부 실패해도 전체 실행의
+    # 실패가 아니다. 그날 수집은 이미 끝났으므로 0 으로 끝내고, 워크플로가 warning 만 남기게 한다.
+    failed_all = bool(attempted and len(failed) == attempted)
+    if failed_all and skipped:
+        print(
+            f"  ! 다시 시도한 게시판 {attempted}곳이 실패했습니다({', '.join(failed)}) — "
+            f"오늘 이미 수집을 마친 소스 {len(skipped)}곳이 있어 전체 실패로 처리하지 않습니다",
+            flush=True,
+        )
+        _github_output("collect_result", "skipped_retry_failed")
+        return 0
+    if failed_all:
         print(f"! 받으려던 게시판 {attempted}곳이 모두 실패했습니다: {', '.join(failed)}", file=sys.stderr, flush=True)
+        _github_output("collect_result", "failed")
         return 1
+    _github_output("collect_result", "ok")
     return 0
 
 

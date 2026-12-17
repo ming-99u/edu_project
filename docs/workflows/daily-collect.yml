@@ -59,6 +59,8 @@ jobs:
 
       # 게시판이 전부 실패하면 collect 가 1로 끝난다 — 아래 단계(기존 대기 글의 원문 채우기·AI 대기열)는
       # 그래도 돌고, 맨 끝 '수집 실패 알림' 단계가 실행을 실패로 표시한다.
+      # 단, 하루 한 번 가드로 오늘 이미 수집한 소스를 건너뛰고 남은 한두 소스만 재시도한 실행이 실패해도
+      # collect 는 0 으로 끝내고 collect_result=skipped_retry_failed 만 남긴다(2026-12-17).
       - name: 수집 + 첨부 추출 + 2차 가공 + 검증
         id: collect
         continue-on-error: true
@@ -182,7 +184,14 @@ jobs:
           retention-days: 14
 
       - name: 수집 실패 알림
-        if: ${{ steps.collect.outcome == 'failure' }}
+        if: ${{ steps.collect.outcome == 'failure' && steps.collect.outputs.collect_result != 'skipped_retry_failed' }}
         run: |
           echo "::error::게시판 수집이 모두 실패했습니다 — 위 '수집' 단계 로그를 보세요. 다른 단계는 끝까지 돌았습니다."
           exit 1
+
+      # 오늘 이미 수집을 마친 소스를 건너뛰고 남은 한두 소스만 다시 받은 중복·재시도 실행에서 실패가 나도
+      # 전체 실행을 실패로 남기지 않는다 — 원인만 warning 으로 보여 준다 (2026-12-17)
+      - name: 중복 실행 재시도 실패 안내
+        if: ${{ steps.collect.outputs.collect_result == 'skipped_retry_failed' }}
+        run: |
+          echo "::warning::오늘 이미 수집을 마친 소스가 있어 남은 소스 실패만으로 실행을 실패로 처리하지 않았습니다 — 위 '수집' 단계의 '다시 시도한 게시판' 로그를 보세요."

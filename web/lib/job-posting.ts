@@ -21,6 +21,11 @@
 
 export interface JobPostingInput {
   title: string;
+  /**
+   * 한 줄 요약 제목(guide.headline) — 원문 공문 제목이 길고 과목을 나열한 경우 화면·구조화 데이터에
+   * 이 제목을 쓴다. 없으면 title 그대로 (2026-12-17).
+   */
+  headline?: string | null;
   /** 글 유형 — 파이프라인 guide.doc_type. 자료형(material)·서식형(form)은 채용 공고가 아니다 */
   docType?: string | null;
   /** 지역 (시·도·시군구) */
@@ -40,6 +45,8 @@ export interface JobPostingInput {
   url: string;
   /** 수집 소스 코드 — 채용 게시판이면 직종만 적은 제목도 채용 공고로 본다 */
   sourceCode?: string | null;
+  /** 출처의 공고 번호(programs.source_id, 예: pen-job-1186648) — JobPosting.identifier */
+  sourceId?: string | null;
   /**
    * 화면 '얼마' 칸(programs.amount) — 급여 문구. `baseSalary` 로 옮긴다 (2026-12-15).
    * 값은 페이지에 보이는 그 문장에서만 읽는다 — 없는 급여를 만들지 않는다.
@@ -200,17 +207,23 @@ export function workHoursOf(text?: string | null): string | null {
  *   `today` 는 테스트용 (기본: 오늘, KST).
  */
 export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToday()): Record<string, unknown> | null {
-  if (!isJobPosting(input.title, input.docType, { sourceCode: input.sourceCode })) return null;
+  const rawTitle = String(input.title ?? "").replace(/\s+/g, " ").trim();
+  const heading = String(input.headline ?? "").replace(/\s+/g, " ").trim();
+  const title = heading || rawTitle;
+  // 원문 제목으로 채용 글이 아닌 글도, 요약 제목이 채용 낱말을 담으면 채용 공고로 본다(반대 방향도)
+  const jobLike = (text: string) =>
+    isJobPosting(text, input.docType, { sourceCode: input.sourceCode });
+  if (!jobLike(rawTitle) && !jobLike(title)) return null;
   const end = (input.validThrough ?? "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return null;
   if (end < today) return null; // 마감 지난 글은 채용 정보가 아니다
-  const title = String(input.title).replace(/\s+/g, " ").trim();
   const area = [input.region, input.district]
     .map((value) => String(value ?? "").trim())
     .filter((value) => value && value !== "전국");
   const posted = (input.datePosted ?? "").slice(0, 10);
   // datePosted 는 JobPosting 필수값이다 — 모르면 만들지 않고, 이 글에는 마크업을 붙이지 않는다
   if (!/^\d{4}-\d{2}-\d{2}$/.test(posted)) return null;
+  const orgName = hiringOrgName(rawTitle, input.body, input.organization);
   return {
     "@type": "JobPosting",
     "@id": `${input.url}#job`,
@@ -222,8 +235,20 @@ export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToda
     hiringOrganization: {
       "@type": "Organization",
       // 제목·본문에 있는 학교명 우선 — 없으면 담당 교육청(2026-12-12)
-      name: hiringOrgName(title, input.body, input.organization),
+      name: orgName,
     },
+    // 공고 식별자 — 같은 채용 공고가 여러 곳에 실려도 하나로 알아보게 (2026-12-17)
+    ...(input.sourceId
+      ? {
+          identifier: {
+            "@type": "PropertyValue",
+            name: orgName,
+            value: String(input.sourceId),
+          },
+        }
+      : {}),
+    // 이 사이트에서 직접 접수하지 않는다 — 교육청 원문·채용 페이지로 가서 지원한다 (2026-12-17)
+    directApply: false,
     jobLocation: {
       "@type": "Place",
       address: {
