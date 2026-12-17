@@ -1,9 +1,9 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-17T22:24:04+00:00",
+  "applied_at": "2026-12-17T22:26:38+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 1,
+    "applied": 3,
     "published": 0,
     "stale": 0,
     "missing": 0,
@@ -12,6 +12,8 @@
     "errors": 0
   },
   "applied": [
+    "pen_job:1186747",
+    "pen_job:1186770",
     "pen_job:1186781"
   ],
   "published": [],
