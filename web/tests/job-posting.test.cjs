@@ -113,6 +113,22 @@ const schoolJob = J.jobPostingJsonLd(
 );
 assert.equal(schoolJob.hiringOrganization.name, '부산체육고등학교', '구조화 데이터의 고용주가 학교다');
 
+// ── 2026-12-17: 요약 제목(guide.headline)·identifier·directApply ─────────────
+const longTitle =
+  '2027학년도 대동고등학교 기간제 교사 채용 공고[수학,지리,일반사회·윤리 ·공통사회,화학,지구과학,체육,음악,정보,특수,영어(육아휴직 대체)]';
+const headed = J.jobPostingJsonLd(
+  { ...base, title: longTitle, headline: '2027학년도 대동고등학교 기간제 교사 채용', sourceId: 'pen-job-1186648' },
+  TODAY,
+);
+assert.equal(headed.title, '2027학년도 대동고등학교 기간제 교사 채용', 'JobPosting.title 은 guide.headline 을 먼저 쓴다');
+assert.equal(headed.identifier['@type'], 'PropertyValue');
+assert.equal(headed.identifier.value, 'pen-job-1186648', '출처 공고 번호가 identifier.value 에 들어간다');
+assert.equal(headed.identifier.name, '대동고등학교');
+assert.equal(headed.directApply, false, '이 사이트는 직접 접수하지 않는다');
+// headline 이 없으면 예전처럼 원문 제목 그대로
+assert.equal(J.jobPostingJsonLd({ ...base, title: longTitle }, TODAY).title, longTitle);
+assert.equal(J.jobPostingJsonLd({ ...base }, TODAY).identifier, undefined, '원문 ID 가 없으면 identifier 를 지어내지 않는다');
+
 // ── '얼마' 칸 금액 가드 ────────────────────────────────────
 const G = lib('program-guide');
 assert.equal(G.saneAmountText('지원금액 월 30만원'), '지원금액 월 30만원');
