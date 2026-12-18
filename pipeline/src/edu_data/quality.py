@@ -55,6 +55,9 @@ MIN_ATTACHMENT_CHARS = 200
 MIN_BODY_CHARS = 100
 MISTAKES_MAX = 5
 MISTAKE_ITEM_MAX = 250
+# 함정 한 줄의 권장 길이 — 2026-12-18 화면(lib/detail-blocks.ts)이 함정 문자열을 80자에서 잘라
+# “실제 마감은 12.23.(…”처럼 핵심 숫자가 사라졌다. 반영을 막지 않도록 경고(warnings)로만 남긴다.
+PITFALL_ITEM_RECOMMENDED = 80
 DOCUMENTS_MAX = 10
 DOCUMENT_ITEM_MAX = 120
 
@@ -119,6 +122,7 @@ def check(
 ) -> dict[str, Any]:
     """해설 하나를 공개 기준으로 본다 — 고치지 않고 판정만 돌려준다."""
     problems: list[str] = []
+    warnings: list[str] = []
     guide = guide if isinstance(guide, dict) else {}
     previous = guide.get("quality") if isinstance(guide.get("quality"), dict) else {}
     chars = int(
@@ -194,6 +198,10 @@ def check(
                 text = _text(item)
                 if len(text) > MISTAKE_ITEM_MAX:
                     problems.append(f"mistakes 항목이 {len(text)}자 (한 항목 최대 {MISTAKE_ITEM_MAX}자)")
+                elif len(text) > PITFALL_ITEM_RECOMMENDED:
+                    warnings.append(
+                        f"mistakes 항목이 {len(text)}자 (권장 {PITFALL_ITEM_RECOMMENDED}자 이내 — 화면에서 잘리지 않게 한 문장으로 줄인다)"
+                    )
                 if _bad_markup(text):
                     problems.append("mistakes 항목에 HTML·마크다운 기호")
                     break
@@ -212,6 +220,7 @@ def check(
         "version": GUIDE_VERSION,
         "ok": not problems,
         "problems": problems[:12],
+        "warnings": warnings[:12],
         "doc_type": doc_kind,
         "quick_filled": filled,
         "practice": has_practice,

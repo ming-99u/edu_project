@@ -190,6 +190,13 @@ export function isCashBenefit(benefitType?: string | null): boolean {
   return true;
 }
 
+// 한 줄 요약 제목(guide.headline)이 이미 기간·금액을 담고 있으면 꼬리표를 붙이지 않는다 (2026-12-18).
+//   1186747 “대동중 … — 2027.3.1.~2028.2.29., 12.22. 16:00 마감” + “대상·기간·지원내용” = 82자 —
+//   같은 말이 두 번 나오고 검색 결과(60자 안팎)에서 뒤가 잘린다. “2026년” 같은 연도만 있는
+//   자료형 제목은 그대로 꼬리표를 붙인다.
+const HAS_OWN_PERIOD = /\d{1,2}\s*[.\/]\s*\d{1,2}/;
+const HAS_OWN_AMOUNT = /\d[\d,]*(?:\.\d+)?\s*(?:원|만\s*원)/;
+
 export function programTitle(
   name: string,
   checkedAt?: string | null,
@@ -197,6 +204,7 @@ export function programTitle(
   kind?: DocKind | null,
 ): string {
   const n = plainText(name);
+  if (HAS_OWN_PERIOD.test(n) || HAS_OWN_AMOUNT.test(n)) return n;
   // 꼬리표는 글 유형마다 다르다 — 지침은 "언제까지 신청"하는 글이 아니고, 서식은 작성 요령이 핵심이다.
   //   공고형: 대상·기간·지원내용(현금성) / 대상·기간·준비서류 · 자료형: 개정 내용·적용 기준 · 서식형: 서식·작성요령
   const docType = kind ?? docKind(n);

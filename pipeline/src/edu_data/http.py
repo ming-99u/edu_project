@@ -100,6 +100,11 @@ def get_text(
             f"서버가 연결을 끊었습니다({type(last).__name__}"
             f"{' — 응답 없이 종료' if not str(last).strip() else ''}, {retries + 1}회 시도) — {_redact(target)}"
         ) from last
+    if isinstance(last, urllib.error.URLError):
+        # 2026-12-18: URLError 만 적으면 DNS·TLS·타임아웃 중 무엇이었는지 알 수 없었다 — 원인(reason)을 붙인다
+        reason = getattr(last, "reason", None)
+        why = f" — {type(reason).__name__}: {reason}" if reason is not None else ""
+        raise ApiError(f"요청이 실패했습니다({type(last).__name__}{why}) — {_redact(target)}") from last
     raise ApiError(f"요청이 실패했습니다({type(last).__name__}) — {_redact(target)}")
 
 

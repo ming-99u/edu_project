@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .. import http, normalize
+from ..http import ApiError
 from ..models import NormalizedProgram
 from .common import make_program
 
@@ -40,6 +41,17 @@ _VIEW_LINK = re.compile(
     re.S | re.I,
 )
 _DOC_EXT = (".hwp", ".hwpx", ".hml", ".pdf", ".docx", ".xlsx", ".pptx", ".zip", ".alz")
+# 전북(jbe.py)과 같은 이유의 헤더 — 2026-12-18 URLError 로 하루 빠진 뒤 브라우저에 가깝게 보낸다
+_BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
+    # 응답을 잠깐 끊는 서버 — 연결을 재사용(keep-alive)하지 않고 매번 새로 맺는다
+    "Connection": "close",
+}
 
 
 @dataclass(frozen=True)
@@ -129,6 +141,16 @@ def parse_detail(page: str, base_url: str) -> dict[str, Any]:
     return {"title": title, "body_text": body_text, "attachments": attachments}
 
 
+def _alternate_url(url: str) -> str:
+    """jje.go.kr 주소의 www 유무를 바꾼 같은 주소 — 호스트 한쪽이 막힐 때 대비."""
+    parts = urllib.parse.urlsplit(url)
+    host = parts.netloc
+    if host not in ("www.jje.go.kr", "jje.go.kr"):
+        return ""
+    alternate = host[4:] if host.startswith("www.") else "www." + host
+    return urllib.parse.urlunsplit((parts.scheme, alternate, parts.path, parts.query, parts.fragment))
+
+
 class JjeBoard:
     """제주 CMS 게시판 하나 — EgovBoard 와 같은 메서드(entries/detail/to_program/collect)."""
 
@@ -146,12 +168,40 @@ class JjeBoard:
     def detail_url(self, ntt_sn: str) -> str:
         return f"{urllib.parse.urljoin(self.source.base_url, '/board/view.jje')}?{self._query(dataSid=ntt_sn)}"
 
+    def _text(self, url: str) -> str:
+        """제주 게시판 요청 — 간격을 두고 다시 시도하고, 안 되면 www 유무를 바꾼 주소로 한 번 더 본다.
+
+        2026-12-18 `jje_hr` 이 `URLError` 로 하루 빠졌다. `http.get_text` 는 URLError 를 1초·1.5초 간격으로
+        3번까지 다시 시도하지만, 서버가 잠깐 응답을 끊는 순간에는 그 사이에 끝나 버린다.
+        여기서는 시도 사이를 더 쉬고(pause=2초), 같은 호스트가 계속 막히면 다른 호스트 이름으로도 본다.
+        두 주소가 모두 실패하면 그 이유를 함께 올려 로그·상태에 남긴다.
+        """
+        errors: list[str] = []
+        candidates = [(url, 3, 2.0)]
+        alternate = _alternate_url(url)
+        if alternate:
+            candidates.append((alternate, 2, 2.0))
+        headers = {**_BROWSER_HEADERS, "Referer": self.source.base_url or "https://www.jje.go.kr/"}
+        for candidate, retries, pause in candidates:
+            try:
+                return http.get_text(
+                    candidate,
+                    timeout=max(self.timeout, 45),
+                    retries=retries,
+                    pause=pause,
+                    headers=headers,
+                )
+            except Exception as error:  # noqa: BLE001 — 두 주소의 실패 이유를 합쳐서 올린다
+                host = urllib.parse.urlsplit(candidate).netloc
+                errors.append(f"{host}: {type(error).__name__}: {error}")
+        raise ApiError("제주 게시판 요청 실패 — " + " / ".join(errors))
+
     def entries(self, page: int = 1) -> list[JjeEntry]:
-        page_html = http.get_text(self.list_url(page), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        page_html = self._text(self.list_url(page))
         return parse_list(page_html)
 
     def detail(self, ntt_sn: str) -> dict[str, Any]:
-        page_html = http.get_text(self.detail_url(ntt_sn), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        page_html = self._text(self.detail_url(ntt_sn))
         return parse_detail(page_html, self.source.base_url)
 
     def to_program(self, entry: JjeEntry, detail: dict[str, Any] | None = None) -> NormalizedProgram:
