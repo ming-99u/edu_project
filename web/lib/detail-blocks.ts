@@ -47,6 +47,10 @@ export interface DetailBlocks {
 }
 
 const LIMITS = { pitfalls: 3, yearChanges: 5, selfChecks: 6, docs: 12 };
+// 문자열 함정 한 줄의 표시 상한 — 예전에는 80자에서 잘라 “실제 마감은 12.23.(…”처럼 핵심 숫자가 사라졌다
+// (2026-12-18). quality 의 mistakes 한 항목 상한(250자)과 같은 값으로 두고, 길이 규칙(80자 이내)은
+// AI 지침·검증 경고가 맡는다. 여기서는 있던 문장을 잘라 버리지 않는다.
+const PITFALL_TEXT_MAX = 250;
 
 /** 태그·엔티티를 걷어내고 한 줄로. 길면 자른다 (문장이 끊기면 … 를 붙인다) */
 function line(raw: unknown, max: number): string {
@@ -73,7 +77,7 @@ const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export function parsePitfalls(raw: unknown, limit = LIMITS.pitfalls): Pitfall[] {
   const out: (Pitfall | null)[] = asArray(raw).map((x) => {
     if (typeof x === "string") {
-      const title = line(x, 80);
+      const title = line(x, PITFALL_TEXT_MAX);
       return title ? { title, detail: "" } : null;
     }
     if (!x || typeof x !== "object") return null;
@@ -81,7 +85,7 @@ export function parsePitfalls(raw: unknown, limit = LIMITS.pitfalls): Pitfall[] 
     const title = line(o.title ?? o.name ?? o.reason, 80);
     const detail = line(o.detail ?? o.body ?? o.how, 220);
     if (title) return { title, detail };
-    return detail ? { title: detail.slice(0, 80), detail: "" } : null;
+    return detail ? { title: line(detail, PITFALL_TEXT_MAX), detail: "" } : null;
   });
   return out.filter((p): p is Pitfall => !!p).slice(0, limit);
 }

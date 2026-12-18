@@ -882,9 +882,26 @@ export interface StatRow {
 }
 
 export async function fetchProgramStats(): Promise<StatRow[]> {
-  const { data, error } = await publicDb().rpc("edu_program_stats");
-  if (error) throw new Error(`program_stats RPC 실패: ${error.message}`);
-  return (data ?? []) as StatRow[];
+  // 2026-12-18: edu_program_stats RPC 는 status 만 보고 마감일이 지난 글(status 가 아직 expired 로 안 내려간 2건)까지
+  // 세어 /api/stats(66) 가 목록·API(64)보다 2건 많았다. llms.txt 가 이 숫자를 인용하므로
+  // 목록과 같은 조건(VISIBLE_STATUS + openEndFilter + isPastEnd)으로 직접 세어 기준을 하나로 둔다.
+  const today = kstToday();
+  const { data, error } = await publicDb()
+    .from("edu_programs")
+    .select("category,region,apply_end,deadline")
+    .in("status", VISIBLE_STATUS)
+    .or(openEndFilter(today));
+  if (error) throw new Error(`program_stats 조회 실패: ${error.message}`);
+  type Row = { category: string | null; region: string | null; apply_end: string | null; deadline: string | null };
+  const counts = new Map<string, StatRow>();
+  for (const row of (data ?? []) as Row[]) {
+    if (isPastEnd(row.apply_end, row.deadline)) continue;
+    const key = `${row.category ?? ""}\u0000${row.region ?? ""}`;
+    const current = counts.get(key);
+    if (current) current.cnt += 1;
+    else counts.set(key, { category: row.category, region: row.region, cnt: 1 });
+  }
+  return Array.from(counts.values());
 }
 
 // ── blog_posts 조회 ─────────────────────────────────────────
