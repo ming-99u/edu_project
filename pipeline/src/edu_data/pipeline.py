@@ -272,6 +272,12 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
             row["deadline"] = (
                 normalize.parse_deadline(program.attachment_text, posted_at=program.posted_at) or end
             )
+            # 요일로 확인하지 못해 1년 이상 미래로 남은 날짜 — 연도 오기 후보를 기록한다(2026-12-19)
+            if any(
+                normalize.future_date_suspect(value, posted_at=program.posted_at)
+                for value in (row["apply_start"], row["apply_end"], row["deadline"])
+            ):
+                row["extra"] = {**(row.get("extra") or {}), "date_suspect": True}
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))

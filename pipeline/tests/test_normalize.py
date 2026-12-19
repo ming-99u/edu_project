@@ -347,3 +347,55 @@ class TitleAndAlwaysPeriodTest(unittest.TestCase):
         self.assertEqual(normalize.always_period_phrase("2026. 12. 9. ~ 12. 11. 18:00"), "")
         # '상시근로자'는 상시 접수가 아니다
         self.assertEqual(normalize.always_period_phrase("상시근로자 5인 미만 사업장"), "")
+
+
+class FutureYearTypoTest(unittest.TestCase):
+    """공고문 연도 오기 — 게시일보다 1년 이상 뒤 날짜를 요일 표기와 대조해 1년 앞당긴다 (2026-12-19 장평중)."""
+
+    # `pen-job-1186897` 공고문 그대로 — 계약기간(2027.3.1.~2028.2.28.)과 시험 일정(2027년 12월 23(수) 등),
+    # 그리고 접수 기간(2027년 12월 18일∼ 12월 22일)이 한 문서에 있다. 요일은 2026년과 맞는다.
+    JANGPYEONG = (
+        "장평중학교 공고 제2026 - 58호 "
+        "다. 계약기간: 2027. 3. 1.~ 2028. 2. 28. "
+        "1) 서류심사: 2027년 12월 23(수) (면접대상자 개별통보) "
+        "2) 면접심사: 2027년 12월 24일(목) 15:20, 체육관 "
+        "나. 합격자 발표: 2027년 12월 24일(목) (합격자 개별 통보) "
+        "5 | | 응시원서 접수 가. 기간: 2027년 12월 18일∼ 12월 22일[5일간], 12:00까지 "
+        "나. 접수방법: 장평중학교 2층 교무실, 이메일 접수"
+    )
+
+    def test_jangpyeong_period_is_corrected_by_weekday(self):
+        self.assertEqual(
+            normalize.parse_period(self.JANGPYEONG, posted_at="2026-12-18"),
+            ("2026-12-18", "2026-12-22"),
+        )
+        self.assertEqual(
+            normalize.parse_application_period(self.JANGPYEONG, posted_at="2026-12-18"),
+            ("2026-12-18", "2026-12-22"),
+        )
+
+    def test_deadline_typo_is_corrected(self):
+        # 2026-12-18(금) · 2026-12-22(화) — 적힌 요일이 1년 전 해와 맞는다
+        text = "접수기간: 2027. 12. 18.(금) ~ 2027. 12. 22.(화) 12:00까지"
+        self.assertEqual(normalize.parse_period(text, posted_at="2026-12-18"), ("2026-12-18", "2026-12-22"))
+        self.assertEqual(normalize.parse_deadline(text, posted_at="2026-12-18"), "2026-12-22")
+
+    def test_genuine_next_year_kept_when_weekday_matches(self):
+        # 2027-12-20(월)·2027-12-24(금) — 적힌 해와 요일이 맞으므로 고치지 않는다
+        text = "접수기간: 2027. 12. 20.(월) ~ 2027. 12. 24.(금) 18:00까지"
+        self.assertEqual(normalize.parse_period(text, posted_at="2026-12-18"), ("2027-12-20", "2027-12-24"))
+
+    def test_no_weekday_evidence_keeps_date_and_flags_suspect(self):
+        text = "접수기간: 2027. 12. 18. ~ 2027. 12. 22."
+        self.assertEqual(normalize.parse_period(text, posted_at="2026-12-18"), ("2027-12-18", "2027-12-22"))
+        self.assertTrue(normalize.future_date_suspect("2027-12-22", posted_at="2026-12-18"))
+        # 1년이 안 되는 내년 초 날짜(게시일 2026-12-28 → 2027-01-05)는 오기 후보가 아니다
+        self.assertFalse(normalize.future_date_suspect("2027-01-05", posted_at="2026-12-28"))
+
+    def test_contract_period_and_cross_year_range_untouched(self):
+        text = "가. 계약기간: 2027. 3. 1. ~ 2028. 2. 28.\n나. 서류접수: 2026. 12. 11. ~ 12. 16."
+        self.assertEqual(normalize.parse_period(text, posted_at="2026-12-09"), ("2026-12-11", "2026-12-16"))
+        self.assertEqual(
+            normalize.parse_period("접수기간: 12. 30. ~ 2027. 1. 5.", posted_at="2026-12-28"),
+            ("2026-12-30", "2027-01-05"),
+        )

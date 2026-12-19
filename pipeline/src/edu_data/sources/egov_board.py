@@ -289,6 +289,10 @@ class EgovBoard:
         target = extract_target(body_text)
         contact = extract_contact(body_text)
         apply_method = extract_apply_method(body_text)
+        extra: dict[str, Any] = {"board": self.source.label, "site": urllib.parse.urlsplit(self.source.base_url).netloc, "body_text": body_text[:4000]}
+        # 게시일보다 1년 이상 뒤인 날짜 — 요일로 확인하지 못한 연도 오기 후보(2026-12-19)
+        if any(normalize.future_date_suspect(value, posted_at=posted_iso) for value in (start, end, deadline)):
+            extra["date_suspect"] = True
         return NormalizedProgram(
             source=self.source.code,
             source_id=entry.ntt_sn,
@@ -312,7 +316,7 @@ class EgovBoard:
             author=detail.author or entry.author,
             attachments=[{"name": a.name, "url": a.url} for a in detail.attachments],
             updated_at=posted_iso,
-            extra={"board": self.source.label, "site": urllib.parse.urlsplit(self.source.base_url).netloc, "body_text": body_text[:4000]},
+            extra=extra,
         )
 
     def collect(

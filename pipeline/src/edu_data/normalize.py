@@ -307,6 +307,117 @@ def _best_period(body: str) -> re.Match[str] | None:
     return best
 
 
+# ── 공고문 연도 오기 보정 (2026-12-19) ─────────────────────
+#
+# 2026-12-19 점검: 장평중 `pen-job-1186897` 공고문이 "2027년 12월 18일∼ 12월 22일" 처럼
+# 공고 연도를 1년 뒤로 잘못 적어, 오늘 공고의 마감일이 2027-12-22(D-368)로 저장됐다.
+# 같은 문서의 시험 일정은 "2027년 12월 23(수)"·"2027년 12월 24일(목)" 인데,
+# 요일은 2026년 12월 23일(수)·24일(목)과 맞는다 — 원문의 요일 표기를 대조해 연도를 1년 앞당긴다.
+_WEEKDAY_CHARS = "월화수목금토일"
+_DATED_WEEKDAY = re.compile(
+    r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*\.?\s*일?\s*"
+    r"(?:\(\s*([월화수목금토일])\s*\)|([월화수목금토일])\s*요일)"
+)
+
+
+def _as_date(value: object) -> dt.date | None:
+    """게시일 문자열('2026-12-18'·'2026.12.18') → date. 해만 있어도 받는다."""
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    if not value:
+        return None
+    m = re.search(r"(20\d{2})\s*[.\-/년]?\s*(\d{1,2})?\s*[.\-/월]?\s*(\d{1,2})?", str(value))
+    if not m:
+        return None
+    try:
+        return dt.date(int(m.group(1)), int(m.group(2) or 1), int(m.group(3) or 1))
+    except ValueError:
+        return None
+
+
+def _shift_year(date: dt.date, delta: int) -> dt.date | None:
+    try:
+        return date.replace(year=date.year + delta)
+    except ValueError:  # 2월 29일
+        return None
+
+
+def _weekday_char(date: dt.date) -> str:
+    return _WEEKDAY_CHARS[date.weekday()]
+
+
+def _year_is_future(date: dt.date, posted: dt.date | None) -> bool:
+    """게시일보다 1년 이상 뒤 날짜 — 신청 기간으로는 연도 오기 후보다."""
+    if posted is None:
+        return False
+    if date.year >= posted.year + 2:
+        return True
+    return date.year == posted.year + 1 and (date.month, date.day) >= (posted.month, posted.day)
+
+
+def _dated_weekdays(body: str) -> list[tuple[dt.date, str]]:
+    """본문에서 '날짜 + 요일' 표기를 읽는다 — 연도 오기를 판정하는 증거."""
+    out: list[tuple[dt.date, str]] = []
+    for m in _DATED_WEEKDAY.finditer(body):
+        try:
+            date = dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            continue
+        weekday = m.group(4) or m.group(5)
+        if weekday:
+            out.append((date, weekday))
+    return out
+
+
+def _correct_typo_year(value: str | None, body: str, posted: dt.date | None) -> str | None:
+    """1년 이상 미래인 날짜를 요일 표기와 대조해 1년 앞당긴다 — 증거가 없으면 그대로 둔다."""
+    if not value or posted is None:
+        return value
+    try:
+        date = dt.date.fromisoformat(value)
+    except ValueError:
+        return value
+    if not _year_is_future(date, posted):
+        return value
+    prev = _shift_year(date, -1)
+    if prev is None:
+        return value
+    evidence = _dated_weekdays(body)
+    # 1) 같은 월·일의 요일 표기가 있으면 그것으로 판정한다
+    same_day = [(d, w) for d, w in evidence if (d.month, d.day) == (date.month, date.day) and d.year == date.year]
+    for _, weekday in same_day:
+        if _weekday_char(date) == weekday:
+            return value  # 적힌 해와 요일이 맞는다 — 오기가 아니다
+        if _weekday_char(prev) == weekday:
+            return prev.isoformat()
+    # 2) 같은 해의 다른 날짜 요일로 그 해 전체가 오기인지 본다(장평중 12.23(수)·12.24(목) 사례)
+    same_year = [(d, w) for d, w in evidence if d.year == date.year]
+    if same_year:
+        written_ok = sum(1 for d, w in same_year if _weekday_char(d) == w)
+        prev_ok = sum(
+            1
+            for d, w in same_year
+            if (shifted := _shift_year(d, -1)) is not None and _weekday_char(shifted) == w and _weekday_char(d) != w
+        )
+        if prev_ok and not written_ok:
+            return prev.isoformat()
+    return value
+
+
+def future_date_suspect(value: object, *, posted_at: object = None) -> bool:
+    """날짜가 게시일보다 1년 이상 뒤 — 공고문 연도 오기 후보(요일로 확인하지 못한 경우 포함)."""
+    posted = _as_date(posted_at)
+    if posted is None or not value:
+        return False
+    try:
+        date = dt.date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return False
+    return _year_is_future(date, posted)
+
+
 def _period_bounds(
     match: re.Match[str], *, body: str = "", default_year: object = None
 ) -> tuple[str | None, str | None]:
@@ -315,6 +426,7 @@ def _period_bounds(
     * 시작 날짜에 해가 없으면 끝 날짜의 해 → 게시일/문서의 해 순으로 물려받는다.
     * 해를 어디에서도 찾지 못하면 날짜를 만들지 않는다 — 부르는 쪽이 '기간 확인'으로 둔다.
     * 끝이 시작보다 앞서면 해를 넘긴 구간이다(12. 30. ~ 1. 5.).
+    * 게시일보다 1년 이상 뒤인 날짜는 요일 표기와 대조해 1년 앞당긴다(공고문 연도 오기, 2026-12-19).
     """
     start_year = match.group(1)
     end_year = match.group(4)
@@ -336,6 +448,10 @@ def _period_bounds(
                 end = dt.date.fromisoformat(end).replace(year=dt.date.fromisoformat(end).year + 1).isoformat()
         except ValueError:
             pass
+    posted = _as_date(default_year)
+    if posted is not None:
+        start = _correct_typo_year(start, body, posted)
+        end = _correct_typo_year(end, body, posted)
     return start, end
 
 
@@ -369,8 +485,10 @@ def parse_deadline(text: object, *, posted_at: object = None, default_year: obje
         match = _DEADLINE.search(target)
         if match:
             if match.group(1):
-                return ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")
-            return ymd(f"{match.group(4)}.{match.group(5)}.{match.group(6)}")
+                iso = ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")
+            else:
+                iso = ymd(f"{match.group(4)}.{match.group(5)}.{match.group(6)}")
+            return _correct_typo_year(iso, target, _as_date(year))
         # 구간이 "까지"로 닫히면 그 끝이 마감이다 — 부일전자디자인고 "채용공고: 2026. 12. 4.(금) ~ 12.10.(목) 16:00까지"
         period = _best_period(target)
         if period and _UNTIL_AFTER_PERIOD.match(target[period.end():]):

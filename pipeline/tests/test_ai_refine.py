@@ -66,6 +66,7 @@ class FakeDb:
                 "source": row.get("source"),
                 "views": row.get("views", 0),
                 "apply_end": row.get("apply_end"),
+                "posted_at": row.get("posted_at"),
                 "content_hash": row.get("content_hash"),
                 "attachment_hash": row.get("attachment_hash"),
                 "attachments": row.get("attachments") or [],
@@ -537,6 +538,73 @@ class StaleEditionTest(unittest.TestCase):
         self.assertIsNone(ai_refine.edition_key("맞춤형복지 운영계획"))
         self.assertIsNone(ai_refine.edition_key("2026년 지침"))
         self.assertEqual(ai_refine.edition_key("2026년 교육공무직원 맞춤형복지 운영계획")[1], 2026)
+
+
+class AmendedNoticeTest(unittest.TestCase):
+    """수정·재공고가 새로 보이면 같은 학교·직무·마감일의 옛 공고를 내린다 (2026-12-19 상당중 사례)."""
+
+    OLD = "2027학년도 상당중학교 자유학기제 주제선택 프로그램 개인위탁 운영자 채용"
+    NEW = "2027학년도 상당중학교 자유학기 개인위탁 운영자 모집 공고(수정)"
+
+    def _states_db(self):
+        return FakeDb([
+            {**_row("pen_job:1186789", status="published"), "name": self.OLD, "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-16"},
+            {**_row("pen_job:1186907", status="published"), "name": self.NEW, "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-17"},
+            # 같은 학교라도 마감일이 다르면 다른 모집이다
+            {**_row("pen_job:1187000", status="published"), "name": self.OLD, "source": "pen_job",
+             "apply_end": "2026-12-26", "posted_at": "2026-12-15"},
+            # 다른 학교의 같은 직무·마감일은 건드리지 않는다
+            {**_row("pen_job:1187001", status="published"),
+             "name": "2027학년도 장평중학교 자유학기제 주제선택 프로그램 개인위탁 운영자 채용", "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-15"},
+            # 같은 학교·마감일이라도 직무가 겹치지 않으면 다른 공고다
+            {**_row("pen_job:1187002", status="published"),
+             "name": "2027학년도 상당중학교 조리실무사 채용", "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-15"},
+            # 다른 소스는 건드리지 않는다
+            {**_row("sen_welfare:1187003", status="published"), "name": self.OLD, "source": "sen_welfare",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-15"},
+        ])
+
+    def test_old_notice_is_marked_stale_and_expired(self):
+        db = self._states_db()
+        states = db.program_states()
+        self.assertEqual(ai_refine.superseded_editions(states), {"pen_job:1186789": "pen_job:1186907"})
+        self.assertIn("pen_job:1186789", ai_refine.stale_editions(states))
+        payload = ai_refine.queue(db, today=TODAY)
+        self.assertEqual(db.rows["pen_job:1186789"]["status"], "expired", "옛 공개 글은 expired 로 내린다")
+        self.assertEqual(payload["counts"]["superseded"], 1)
+        for untouched in ("pen_job:1186907", "pen_job:1187000", "pen_job:1187001", "pen_job:1187002", "sen_welfare:1187003"):
+            self.assertEqual(db.rows[untouched]["status"], "published", untouched)
+
+    def test_publishing_amendment_expires_old_notice(self):
+        old = {**_row("pen_job:1186789", status="published"), "name": self.OLD, "source": "pen_job",
+               "apply_end": "2026-12-24", "posted_at": "2026-12-16"}
+        new = {**_row("pen_job:1186907", status="pending"), "name": self.NEW, "source": "pen_job",
+               "apply_end": "2026-12-24", "posted_at": "2026-12-17"}
+        db = FakeDb([old, new])
+        report = ai_refine.apply(db, {"items": [_item("pen_job:1186907")]})
+        self.assertEqual(report["published"], ["pen_job:1186907"])
+        self.assertEqual(report["superseded"], ["pen_job:1186789"])
+        self.assertEqual(db.rows["pen_job:1186789"]["status"], "expired")
+        self.assertEqual(db.rows["pen_job:1186907"]["status"], "published")
+
+    def test_single_job_token_title_still_matches(self):
+        # 'OO고등학교 기간제교사 채용' ↔ '… 채용 공고(수정)' — 직무 낱말이 하나뿐이어도 같은 공고다
+        states = [
+            {**_row("pen_job:1", status="published"), "name": "2027학년도 상당고등학교 기간제교사 채용", "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-16"},
+            {**_row("pen_job:2", status="published"), "name": "2027학년도 상당고등학교 기간제교사 채용 공고(수정)", "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-17"},
+            # 직무가 다른 공고·다른 학교 공고는 건드리지 않는다
+            {**_row("pen_job:3", status="published"), "name": "2027학년도 상당고등학교 조리실무사 채용", "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-15"},
+            {**_row("pen_job:4", status="published"), "name": "2027학년도 다른고등학교 기간제교사 채용 공고(수정)", "source": "pen_job",
+             "apply_end": "2026-12-24", "posted_at": "2026-12-17"},
+        ]
+        self.assertEqual(ai_refine.superseded_editions(states), {"pen_job:1": "pen_job:2"})
 
 
 if __name__ == "__main__":
