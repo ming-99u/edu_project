@@ -103,7 +103,7 @@ class JbeParseTest(unittest.TestCase):
         self.assertIsInstance(adapter("jbe_budget"), JbeBoard)
 
     def test_request_is_retried_with_browser_headers(self):
-        """전북교육청이 응답 없이 끊는 동안 — 재시도·타임아웃·브라우저 헤더로 한 번 더 기회를 준다(2026-12-09)."""
+        """전북교육청이 응답 없이 끊는 동안 — 짧은 타임아웃·재시도·브라우저 헤더로 빨리 포기한다(2026-12-19)."""
         from unittest import mock
 
         from edu_data import http
@@ -119,8 +119,8 @@ class JbeParseTest(unittest.TestCase):
         with mock.patch.object(http, "get_text", fake_get):
             entries = board.entries(1)
         self.assertEqual(len(entries), 2)
-        self.assertEqual(seen["retries"], 3)
-        self.assertGreaterEqual(seen["timeout"], 45)
+        self.assertEqual(seen["retries"], 2, "재시도 2회(총 3번 시도)로 단축 — 13일 연속 실패에도 수집이 멈추지 않는다")
+        self.assertEqual(seen["timeout"], 20, "타임아웃 20초로 단축(예전 45초)")
         self.assertGreater(seen["pause"], 0)
         headers = seen["headers"]
         self.assertEqual(headers["Connection"], "close", "끊기는 서버라 연결을 재사용하지 않는다")

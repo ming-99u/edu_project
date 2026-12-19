@@ -145,22 +145,28 @@ _BROWSER_HEADERS = {
 class JbeBoard:
     """전북 CMS 게시판 하나 — EgovBoard 와 같은 메서드(entries/detail/to_program/collect)."""
 
-    def __init__(self, source: JbeSource, *, timeout: float = 30, retries: int = 3):
+    # 2026-12-19: 13일 연속 TLS 연결 끊김(TLS unexpected eof)으로 재시도가 45초×3회에 가까운 시간을 쓰고
+    # 아침 수집 전체를 붙들었다. 타임아웃 20초·재시도 2회(총 3번 시도)로 줄여 최악의 대기를 1분 안쪽으로 묶는다.
+    # 헤더·HTTP/1.0·HTTP/2·TLS1.2 어느 방법으로도 연결이 끊겼다(curl 실측) — 방법을 바꾸기보다 빨리 포기한다.
+    MAX_TIMEOUT = 20
+    DEFAULT_RETRIES = 2
+
+    def __init__(self, source: JbeSource, *, timeout: float = 20, retries: int = 2):
         self.source = source
-        self.timeout = timeout
+        self.timeout = min(float(timeout or self.MAX_TIMEOUT), self.MAX_TIMEOUT)
         self.retries = retries
 
     def _headers(self) -> dict[str, str]:
         return {**_BROWSER_HEADERS, "Referer": self.source.base_url or "https://www.jbe.go.kr/"}
 
     def _get(self, url: str) -> str:
-        # 타임아웃을 넉넉히(기본 30 → 45초), 시도 사이 2초·4초·6초 쉬어 한 번 더 기회를 준다
+        # 타임아웃 20초·재시도 2회, 시도 사이 1초씩 쉬어 한 번 더 기회를 준다
         return http.get_text(
             url,
-            timeout=max(self.timeout, 45),
+            timeout=self.timeout,
             retries=self.retries,
             headers=self._headers(),
-            pause=2.0,
+            pause=1.0,
         )
 
     def _query(self, **extra: Any) -> str:

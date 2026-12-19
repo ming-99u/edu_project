@@ -130,12 +130,15 @@ def edition_key(name: str | None) -> tuple[str, int] | None:
 
 
 def stale_editions(states: list[dict[str, Any]]) -> set[str]:
-    """지난 연도판 — **같은 소스**에서 연도만 다른 같은 제목의 최신판이 이미 보이는 대기 글 (2026-12-15).
+    """대기열에서 내릴 지난판 — **같은 소스**에서 연도만 다른 같은 제목의 최신판이 이미 보이는 대기 글 (2026-12-15)
+    과, 수정·재공고 새 글이 보이는 더 오래된 같은 공고 (2026-12-19).
 
     매일 수집은 게시판 1쪽을 읽는다. 2025년판과 2026년판이 함께 올라와 있으면 둘 다 pending 이 되고,
     AI 가 2025년판(점수 650점 같은 구 기준)까지 써서 공개하면 최신판과 어긋난 글이 사이트에 남는다.
     사람이 매번 내리지 않아도 되게, 최신판이 **이미 보이는** 과거 연도판은 대기열에서 빼고 status='skipped' 로 남긴다.
     (제목에 연도가 없거나, 소스를 알 수 없으면 건드리지 않는다 — 다른 교육청의 같은 제목을 구판으로 보지 않게.)
+    수정·재공고로 대체된 옛 글은 `superseded_editions` 가 찾고, 대기 중이면 skipped,
+    이미 공개된 글이면 expired 로 내린다(queue 가 처리).
     """
     newest: dict[tuple[str, str], int] = {}
     for state in states:
@@ -158,7 +161,145 @@ def stale_editions(states: list[dict[str, Any]]) -> set[str]:
         best = newest.get((source, key[0]))
         if best and best > key[1]:
             stale.add(str(state.get("id") or ""))
+    stale.update(superseded_editions(states))
     return stale
+
+
+# ── 수정·재공고 중복 (2026-12-19) ─────────────────────────────
+#   2026-12-19 점검: 상당중학교 `pen_job:1186789`(12-16 공고, 면접 15:30) 와
+#   `pen_job:1186907`(12-17 수정, 면접 13:00)이 같은 마감일(12-24)로 둘 다 공개돼,
+#   검색·에이전트가 옛 면접 시간을 인용할 수 있었다. 같은 소스·기관·직무·마감일의
+#   수정·재공고 새 글이 보이면 그보다 오래된 같은 공고를 내린다.
+_AMEND_MARK = re.compile(
+    r"\(\s*(?:수정|정정|재공고|재안내)(?:\s*(?:공고|안내))?\s*\)"
+    r"|\[\s*(?:수정|정정|재공고|재안내)(?:\s*(?:공고|안내))?\s*\]"
+    r"|(?:수정|정정|재공고|재안내)\s*(?:공고|안내)"
+)
+_ORG_SUFFIXES = ("초등학교", "중학교", "고등학교", "학교", "교육청", "교육지원청", "교육부", "연수원", "도서관")
+_JOB_STOP = frozenset(
+    "공고 모집 채용 안내 계획 시행 공지 알림 자료 내용 관련 공모 선발 접수 신청 수정 정정 재공고 재안내 "
+    "학년도 년도 차 호 제 기타 위 건 등 및 명".split()
+)
+
+
+def _org_tokens(name: str) -> set[str]:
+    """제목의 기관 이름 — '상당중학교'·'부산광역시교육청' 처럼 기관 접미로 끝나는 낱말."""
+    out: set[str] = set()
+    for token in re.findall(r"[가-힣]+", normalize.clean(name or "")):
+        if len(token) >= 3 and token.endswith(_ORG_SUFFIXES) and token not in _ORG_SUFFIXES:
+            out.add(token)
+    return out
+
+
+def _job_tokens(name: str) -> set[str]:
+    """제목에서 기관·일반 공고 낱말을 뺀 직무 낱말."""
+    text = _AMEND_MARK.sub(" ", normalize.clean(name or ""))
+    org = _org_tokens(text)
+    return {
+        token
+        for token in re.findall(r"[가-힣A-Za-z]+", text)
+        if len(token) >= 2 and token not in _JOB_STOP and token not in org
+    }
+
+
+def _similar_job(a: set[str], b: set[str]) -> bool:
+    """직무 낱말이 절반 이상 겹치는가 — '자유학기제'~'자유학기' 같은 꼬리 차이도 같은 말로 본다.
+
+    '기간제교사' 하나만 있는 제목도 같은 직무로 보고, '기간제교사(국어)'↔'기간제교사(수학)' 처럼
+    과목이 갈리는 별개 공고는 절반 미만으로 걸러 낸다.
+    """
+    used: set[str] = set()
+    matched = 0
+    for left in a:
+        for right in b:
+            if right in used:
+                continue
+            if left == right or (
+                len(left) >= 3 and len(right) >= 3 and (left.startswith(right) or right.startswith(left))
+            ):
+                matched += 1
+                used.add(right)
+                break
+    if not matched:
+        return False
+    union = len(a) + len(b) - matched
+    return matched * 2 >= union
+
+
+def _id_number(state: dict[str, Any]) -> int:
+    match = re.search(r"(\d+)$", str(state.get("id") or ""))
+    return int(match.group(1)) if match else 0
+
+
+def _is_newer(new: dict[str, Any], old: dict[str, Any]) -> bool:
+    new_posted = str(new.get("posted_at") or "")
+    old_posted = str(old.get("posted_at") or "")
+    if new_posted and old_posted and new_posted != old_posted:
+        return new_posted > old_posted
+    return _id_number(new) > _id_number(old)
+
+
+def superseded_editions(states: list[dict[str, Any]]) -> dict[str, str]:
+    """수정·재공고 새 글이 보이면 그보다 오래된 같은 공고 — {내릴 글 id: 새 글 id}."""
+    visible = [state for state in states if str(state.get("status") or "") in VISIBLE]
+    amended = [state for state in visible if _AMEND_MARK.search(str(state.get("name") or ""))]
+    if not amended:
+        return {}
+    superseded: dict[str, str] = {}
+    for old in states:
+        old_id = str(old.get("id") or "")
+        if not old_id or str(old.get("status") or "") not in (*VISIBLE, PENDING_STATUS):
+            continue
+        old_name = str(old.get("name") or "")
+        old_source = str(old.get("source") or "")
+        old_end = str(old.get("apply_end") or "")
+        old_org = _org_tokens(old_name)
+        old_jobs = _job_tokens(old_name)
+        if not old_source or not old_end or not old_org or not old_jobs:
+            continue
+        for new in amended:
+            new_id = str(new.get("id") or "")
+            if new_id == old_id:
+                continue
+            if str(new.get("source") or "") != old_source:
+                continue
+            if str(new.get("apply_end") or "") != old_end:
+                continue
+            new_name = str(new.get("name") or "")
+            if not (_org_tokens(new_name) & old_org):
+                continue
+            if not _similar_job(_job_tokens(new_name), old_jobs):
+                continue
+            if not _is_newer(new, old):
+                continue
+            superseded[old_id] = new_id
+            break
+    return superseded
+
+
+def _retire_superseded(db: Any, published_rows: list[dict[str, Any]]) -> list[str]:
+    """방금 공개한 수정·재공고가 있으면 그보다 오래된 같은 공개 글을 expired 로 내린다."""
+    amended = {str(row.get("id") or "") for row in published_rows if _AMEND_MARK.search(str(row.get("name") or ""))}
+    if not amended:
+        return []
+    try:
+        states = db.program_states()
+    except Exception:  # noqa: BLE001 - 내리지 못해도 반영 결과는 그대로 돌려준다
+        return []
+    by_id = {str(state.get("id") or ""): state for state in states}
+    retired: list[str] = []
+    for old_id, new_id in superseded_editions(states).items():
+        if new_id not in amended:
+            continue
+        state = by_id.get(old_id) or {}
+        if str(state.get("status") or "") not in VISIBLE:
+            continue
+        try:
+            if db.patch_program(old_id, {"status": "expired"}, content_hash=str(state.get("content_hash") or "")):
+                retired.append(old_id)
+        except Exception:  # noqa: BLE001
+            continue
+    return retired
 
 
 def source_text(row: dict[str, Any]) -> str:
@@ -275,15 +416,19 @@ def queue(
     대신 그 뒤 순번의 글을 당겨 채운다. 걸러 낸 수는 counts.short 에 남긴다.
     """
     states = db.program_states()
-    # 같은 소스의 최신 연도판이 이미 보이는 과거 연도판은 올리지 않는다 — pending 에 쌓이지만 공개되지 않게 내린다
+    # 같은 소스의 최신 연도판이 이미 보이는 과거 연도판은 올리지 않는다 — pending 에 쌓이지만 공개되지 않게 내린다.
+    # 수정·재공고로 대체된 옛 공개 글은 목록에서 빠지도록 expired 로 내린다(2026-12-19).
+    superseded = superseded_editions(states)
     stale = stale_editions(states)
     if stale:
         for state in states:
-            if str(state.get("id") or "") not in stale:
+            program_id = str(state.get("id") or "")
+            if program_id not in stale:
                 continue
+            target = SKIPPED_STATUS if str(state.get("status") or "") == PENDING_STATUS else "expired"
             try:
                 db.patch_program(
-                    str(state.get("id")), {"status": SKIPPED_STATUS}, content_hash=str(state.get("content_hash") or "")
+                    program_id, {"status": target}, content_hash=str(state.get("content_hash") or "")
                 )
             except Exception:  # noqa: BLE001, S112 — 한 건이 실패해도 대기열은 계속 만든다
                 continue
@@ -336,7 +481,7 @@ def queue(
     return {
         "schema": QUEUE_SCHEMA,
         "generated_at": _now().isoformat(timespec="seconds"),
-        "counts": {"exported": len(items), **counts, "short": len(short), "stale_edition": len(stale)},
+        "counts": {"exported": len(items), **counts, "short": len(short), "stale_edition": len(stale), "superseded": len(superseded)},
         "rules": {"version": str(current.get("version") or ""), "text": str(current.get("body") or "")},
         "spec": SPEC,
         "items": items,
@@ -409,7 +554,7 @@ def apply(db: Any, payload: dict[str, Any], *, dry_run: bool = False, now: dt.da
     ids = [str(item.get("id") or "") for item in items + skips if item.get("id")]
     rows = {str(row.get("id")): row for row in db.programs_by_ids(ids)} if ids else {}
     report: dict[str, list[Any]] = {
-        "applied": [], "published": [], "stale": [], "missing": [], "rejected": [], "skipped": [], "errors": [],
+        "applied": [], "published": [], "stale": [], "missing": [], "rejected": [], "skipped": [], "errors": [], "superseded": [],
     }
     published_rows: list[dict[str, Any]] = []
 
@@ -487,6 +632,9 @@ def apply(db: Any, payload: dict[str, Any], *, dry_run: bool = False, now: dt.da
         **report,
     }
     if published_rows and not dry_run:
+        report["superseded"] = _retire_superseded(db, published_rows)
+        result["superseded"] = report["superseded"]
+        result["counts"]["superseded"] = len(report["superseded"])
         result["indexnow"] = _notify(published_rows)
     return result
 

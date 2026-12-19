@@ -16,9 +16,13 @@
  *  · RSC·prefetch 요청 (클라이언트 이동용 응답은 모양이 다르다)
  *  · Set-Cookie 가 붙은 응답, 200 이 아닌 응답
  *
+ * 2026-12-19: `?cat=`·`?q=` 같은 필터·검색 주소는 서버가 거르지 않고 같은 목록 HTML 을 주므로,
+ * 응답에 `X-Robots-Tag: noindex, follow` 를 붙여 중복 색인을 막는다(판단은 edge-cache-rules.mjs).
+ *
  * 이 파일은 wrangler.jsonc 의 main 이다. .open-next/worker.js(OpenNext 산출물)를 감싼다.
  */
 import worker from "./.open-next/worker.js";
+import { duplicateQueryHeader } from "./edge-cache-rules.mjs";
 
 // wrangler.jsonc 의 Durable Object 바인딩(NEXT_CACHE_DO_QUEUE — ISR 재생성 큐)은
 // 엔트리포인트에서 그 클래스를 내보내야 배포된다. OpenNext 산출물의 것을 그대로 다시 내보낸다.
@@ -112,8 +116,20 @@ const edgeCacheWorker = {
     }
 
     const kind = cacheKind(request, url);
+    /** 필터·검색 주소는 같은 내용이 여러 주소로 색인되지 않게 noindex 를 붙인다(색인에서만 빼고 링크는 따라가게) */
+    const noindex = duplicateQueryHeader(url);
+    const withNoindex = (response) => {
+      if (!noindex) return response;
+      try {
+        const copy = new Response(response.body, response);
+        copy.headers.set("X-Robots-Tag", noindex);
+        return copy;
+      } catch {
+        return response;
+      }
+    };
     if (!kind) {
-      return worker.fetch(request, env, ctx);
+      return withNoindex(await worker.fetch(request, env, ctx));
     }
 
     // 캐시 키 — 쿠키·헤더를 빼고 주소와 배포 버전만. 버전이 바뀌면 새 키라 옛 화면이 나오지 않는다.
@@ -127,7 +143,7 @@ const edgeCacheWorker = {
     if (hit) {
       const res = new Response(hit.body, hit);
       res.headers.set("X-Edge-Cache", "HIT");
-      return res;
+      return withNoindex(res);
     }
 
     const response = await worker.fetch(request, env, ctx);
@@ -141,7 +157,7 @@ const edgeCacheWorker = {
     const noStore = (response.headers.get("cache-control") || "").includes("no-store");
     // 개인화 응답(Set-Cookie)·오류·종류가 다른 응답은 캐시하지 않는다
     if (response.status !== 200 || !typeOk || noStore || response.headers.has("set-cookie")) {
-      return response;
+      return withNoindex(response);
     }
 
     const headers = new Headers(response.headers);
@@ -158,7 +174,7 @@ const edgeCacheWorker = {
     headers.set("X-Edge-Cache", "MISS");
     const out = new Response(response.body, { status: response.status, headers });
     ctx.waitUntil(cache.put(key, out.clone()));
-    return out;
+    return withNoindex(out);
   },
 };
 

@@ -24,6 +24,8 @@
 - 담는 것: `GET` · 문서 요청(`Accept: text/html`) · 공개 경로 · 쿼리스트링 없음 · 200 · `Set-Cookie` 없음
 - 담지 않는 것: `/admin` `/api` `/auth` `/me` `/mypage` `/community` (개인·회원 데이터), RSC·prefetch 요청,
   오류 응답
+- 쿼리스트링이 붙은 `?cat=`·`?q=`·`?sort=` **필터·검색 주소**는 서버가 같은 목록 HTML 을 주므로
+  응답에 `X-Robots-Tag: noindex, follow` 를 붙인다(2026-12-19, `web/edge-cache-rules.mjs` — 중복 색인 방지)
 - 캐시 키: `https://edge-cache.internal/{배포 버전}{경로}` — 배포가 바뀌면 새 키라 **묵은 화면이 나오지 않는다**
 - TTL: 엣지 1시간(`s-maxage=3600`), 브라우저 5분(`max-age=300`)
 

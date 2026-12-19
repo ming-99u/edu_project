@@ -43,6 +43,9 @@ def make_program(
         "site": urllib.parse.urlsplit(url).netloc,
         "body_text": body_text[:4000],
     }
+    # 게시일보다 1년 이상 뒤인 날짜 — 요일로 확인하지 못한 연도 오기 후보를 남긴다(2026-12-19)
+    if any(normalize.future_date_suspect(value, posted_at=posted_iso) for value in (start, end, deadline)):
+        extras["date_suspect"] = True
     # 1차로 본문에서 라벨 뒤 값을 뽑는다 — 2차 가공(refine)이 없을 때 화면이 쓰는 값
     from .egov_board import extract_amount, extract_apply_method, extract_contact, extract_target
 

@@ -348,7 +348,7 @@ class Supabase:
     # attachments·attachment_meta — 전문이 채워진 글인지(source.is_full) 보는 데 쓴다. 무거운 attachment_text 는 넣지 않는다.
     # name·source — 같은 소스의 지난 연도판(구판)을 가려내는 데 쓴다(2026-12-15). 제목은 짧다.
     STATE_SELECT = (
-        "id,slug,status,views,apply_end,category,name,source,content_hash,attachment_hash,attachments,attachment_meta,"
+        "id,slug,status,views,apply_end,posted_at,category,name,source,content_hash,attachment_hash,attachments,attachment_meta,"
         "refined_by:guide->>refined_by,ai_content_hash:guide->>content_hash,ai_attachment_hash:guide->>attachment_hash"
     )
 
