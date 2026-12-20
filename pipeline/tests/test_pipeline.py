@@ -224,6 +224,7 @@ class ExpireSweepTest(unittest.TestCase):
         self.assertFalse(db.dry_run)
 
     def test_supabase_patch_shape(self):
+        """apply_end 가 지난 글과 deadline 만 지난 글을 둘 다 내린다 (2026-12-20)."""
         from edu_data.supabase import Supabase
 
         calls: list[tuple[str, str, dict, str | None]] = []
@@ -235,19 +236,35 @@ class ExpireSweepTest(unittest.TestCase):
             def _request(self, method, path, payload=None, *, prefer=None):  # type: ignore[override]
                 calls.append((method, path, payload or {}, prefer))
                 if method == "GET":
+                    if "deadline=not.is.null" in path:
+                        return [
+                            {"id": "cbe-welfare-old", "deadline": "2026-12-01"},
+                            {"id": "cbe-welfare-always", "deadline": "상시"},
+                        ]
                     return [{"id": "cbe-welfare-1"}]
                 return None
 
-        self.assertEqual(Fake().expire_programs("2026-12-04"), 1)
+        self.assertEqual(Fake().expire_programs("2026-12-04"), 2, "apply_end 1건 + deadline 만 지난 1건")
         self.assertEqual(calls[0][0], "GET")
         self.assertIn("apply_end=lt.2026-12-04", calls[0][1])
         self.assertIn("status=eq.published", calls[0][1], "초안은 건드리지 않는다")
-        method, path, payload, prefer = calls[1]
+        self.assertIn("order=id", calls[0][1])
+        self.assertEqual(calls[1][0], "GET")
+        self.assertIn("apply_end=is.null", calls[1][1], "apply_end 가 비고 deadline 만 있는 행도 본다")
+        self.assertIn("deadline=not.is.null", calls[1][1])
+        method, path, payload, prefer = calls[2]
         self.assertEqual(method, "PATCH")
         self.assertIn("edu_programs?", path)
         self.assertEqual(payload["status"], "expired")
         self.assertEqual(prefer, "return=minimal")
-        self.assertEqual(Fake().expire_programs("2026-12-04", dry_run=True), 1, "드라이런이면 PATCH 를 안 보낸다")
+        # deadline 만 지난 행은 id 로 내린다 — "상시" 같은 문구 행은 건드리지 않는다
+        self.assertEqual(calls[3][0], "PATCH")
+        self.assertIn("id=in.(cbe-welfare-old)", calls[3][1])
+        self.assertNotIn("cbe-welfare-always", calls[3][1])
+        self.assertEqual(calls[3][2]["status"], "expired")
+        before = len(calls)
+        self.assertEqual(Fake().expire_programs("2026-12-04", dry_run=True), 2, "드라이런이면 PATCH 를 안 보낸다")
+        self.assertEqual([c[0] for c in calls[before:]], ["GET", "GET"])
 
 
 class BalanceTest(unittest.TestCase):

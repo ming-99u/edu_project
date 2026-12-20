@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -107,18 +108,68 @@ class Supabase:
         """신청 기간이 지난 글을 status='expired' 로 내린다(deleted_at 은 건드리지 않는다 — 상세 주소는 남는다).
 
         돌려주는 값: 내린(드라이런이면 내릴) 건수. 초안(draft)은 건드리지 않고 공개(published) 글만 본다.
+        2026-12-20: apply_end 가 비고 deadline(YYYY-MM-DD)만 있는 글도 마감일이 지났으면 내린다 —
+        그 두 행이 published 로 남아 목록 API(61)와 /admin(63) 이 어긋났다.
         """
         filters = {"apply_end": f"lt.{today}", "status": "eq.published", "deleted_at": "is.null"}
         ids = self._ids_where(filters, cap=5000)
-        if not ids or dry_run:
-            return len(ids)
-        self._request(
-            "PATCH",
-            f"edu_programs?{urllib.parse.urlencode(filters)}",
-            {"status": "expired"},
-            prefer="return=minimal",
-        )
-        return len(ids)
+        deadline_ids = self._expired_deadline_ids(today)
+        total = ids + deadline_ids
+        if not total or dry_run:
+            return len(total)
+        if ids:
+            self._request(
+                "PATCH",
+                f"edu_programs?{urllib.parse.urlencode(filters)}",
+                {"status": "expired"},
+                prefer="return=minimal",
+            )
+        if deadline_ids:
+            self._expire_ids(deadline_ids)
+        return len(total)
+
+    def _expired_deadline_ids(self, today: str, *, cap: int = 5000) -> list[str]:
+        """apply_end 가 비고 deadline 만 있는 공개 글 중 마감일이 지난 것.
+
+        deadline 은 수집·가공이 적는 YYYY-MM-DD 꼴만 본다("상시"·문구는 건드리지 않는다).
+        화면의 isPastEnd(apply_end, deadline) 와 같은 기준을 DB 정리에도 맞춘 것이다.
+        """
+        filters = {"apply_end": "is.null", "deadline": "not.is.null", "status": "eq.published", "deleted_at": "is.null"}
+        out: list[str] = []
+        scanned = 0
+        while len(out) < cap:
+            page = min(1000, cap - len(out))
+            query = dict(filters)
+            query.update({"select": "id,deadline", "order": "id", "limit": str(page), "offset": str(scanned)})
+            rows = self._request("GET", f"edu_programs?{urllib.parse.urlencode(query)}")
+            if not isinstance(rows, list):
+                break
+            scanned += len(rows)
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                value = str(row.get("deadline") or "").strip()[:10]
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) and value < today:
+                    out.append(str(row["id"]))
+            if len(rows) < page:
+                break
+        return out
+
+    def _expire_ids(self, ids: list[str], *, chunk: int = 100) -> int:
+        """id 목록을 status='expired' 로 내린다 — 공개(published) 상태인 행만 건드린다."""
+        clean = [str(value) for value in (ids or []) if value]
+        total = 0
+        for start in range(0, len(clean), max(1, chunk)):
+            part = clean[start : start + chunk]
+            query = "id=in.(" + ",".join(urllib.parse.quote(value, safe="") for value in part) + ")"
+            self._request(
+                "PATCH",
+                f"edu_programs?{query}&status=eq.published&deleted_at=is.null",
+                {"status": "expired"},
+                prefer="return=minimal",
+            )
+            total += len(part)
+        return total
 
     def published_program_titles(self, *, cap: int = 5000) -> list[dict[str, Any]]:
         """공개(published) 글의 id·제목·요약만 — 취소·철회 글을 찾는 데 쓴다(2026-12-14).
@@ -300,6 +351,37 @@ class Supabase:
             self._request("POST", "edu_collect_runs", row, prefer="return=minimal")
         except SupabaseError:
             pass  # 실행 기록은 없어도 수집을 막지 않는다
+
+    # ── 소스별 상태 (006_source_status.sql) ─────────────────
+    def upsert_source_status(self, row: dict[str, Any]) -> None:
+        """소스별 수집 상태 한 줄 — source 가 PK 라 upsert(merge-duplicates)로 덮는다.
+
+        006 SQL 전이면 표가 없어 실패하지만 수집을 막지 않는다(/api/stats·/admin 은 빈 목록으로 처리).
+        """
+        try:
+            self._request(
+                "POST",
+                "edu_source_status",
+                row,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+        except SupabaseError:
+            pass
+
+    def source_status_of(self, source: str) -> dict[str, Any]:
+        """한 소스의 지금 상태 — 실패를 기록할 때 마지막 성공 시각·건수를 지우지 않으려고 먼저 읽는다."""
+        query = urllib.parse.urlencode(
+            {
+                "select": "source,status,last_success,last_count,consecutive_failures",
+                "source": f"eq.{source}",
+                "limit": "1",
+            }
+        )
+        try:
+            rows = self._request("GET", f"edu_source_status?{query}")
+        except SupabaseError:
+            return {}
+        return rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
 
     # ── 읽기 ──────────────────────────────────────────────
     def pending(self, limit: int = 50) -> list[dict[str, Any]]:

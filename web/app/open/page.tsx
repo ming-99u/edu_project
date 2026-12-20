@@ -17,6 +17,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import AdGate from "@/components/AdGate";
 import NoAds from "@/components/NoAds";
+import OpenSearch from "@/components/OpenSearch";
 import { isThinListing } from "@/lib/ad-policy";
 import { listOpenHubPrograms } from "@/lib/db";
 import { buildOpenHub, type OpenHubItem } from "@/lib/open-hub";
@@ -114,6 +115,10 @@ export default async function OpenPage() {
             .join(" · ")}
           . 매일 새로 수집해 반영합니다.
         </Text>
+        {/* 목록 화면에서도 검색 — 결과는 홈이 그리므로 이 상자는 주소(`/?q=`)만 넘긴다 (2026-12-20) */}
+        <div className="mt-5 max-w-xl">
+          <OpenSearch />
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Link href="/?sort=deadline" className="text-sm font-semibold text-[var(--accent-dark)] underline underline-offset-2">
             전체 목록에서 조건으로 찾기 →

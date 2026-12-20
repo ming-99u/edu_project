@@ -103,10 +103,13 @@ def mark(
     if ok:
         entry["last_success"] = moment.isoformat(timespec="seconds")
         entry["last_error"] = None
+        entry["fail_count"] = 0
         if count is not None:
             entry["last_count"] = int(count)
     else:
         entry["last_error"] = str(error or "실패")[:300]
         entry["last_attempt"] = moment.isoformat(timespec="seconds")
+        # 연속 실패 횟수 — /admin·/api/stats 의 source_status 에 그대로 남는다 (2026-12-20)
+        entry["fail_count"] = int(entry.get("fail_count") or 0) + 1
     state.setdefault("sources", {})[source] = entry
     return state

@@ -41,6 +41,14 @@ class ApiError(RuntimeError):
     pass
 
 
+class BlockedError(ApiError):
+    """게시판이 막힌 응답을 돌려준 경우 — 0건으로 조용히 넘기지 않고 source_status='blocked' 로 남긴다.
+
+    2026-12-20: 인천 ice_labor 가 해외 러너에서 77바이트 메타 리프레시만 반환해 0건 '성공'으로
+    처리됐다. 한국 출구에서는 같은 주소가 198KB 정상 HTML 이다 — 해외 IP 차단으로 보인다.
+    """
+
+
 def _redact(url: str) -> str:
     parts = urllib.parse.urlsplit(url)
     query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)

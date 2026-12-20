@@ -105,6 +105,10 @@ SOURCES: dict[str, Any] = {
         default_category="기간제·공무직",
         notes="교육공무직원 보수·복무·특별휴가, 인사노무관리 연수 자료, 교섭·협의 합의서",
         title_keywords=("복무", "보수", "급여", "휴가", "휴직", "노무", "인사", "복지", "단체협약", "교섭", "건강검진", "연수"),
+        # 2026-12-20: 해외 러너에서 77바이트 메타 리프레시만 받고 0건 '성공'으로 넘어갔다.
+        # 브라우저 헤더를 보강하고, 한 번에 5건 미만이면 차단·0건으로 올려 source_status='blocked' 로 남긴다.
+        use_browser_headers=True,
+        min_expected=5,
     ),
     "pen_hr": BoardSource(
         code="pen_hr",
