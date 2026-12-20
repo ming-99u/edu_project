@@ -200,4 +200,54 @@ assert.equal('baseSalary' in plainJob, false);
 assert.equal('employmentType' in plainJob, false);
 assert.equal('workHours' in plainJob, false);
 
+// ── 2026-12-20: 1186920 — 본문에는 기관명이 없고 요약문(description)에만 있는 경우 ──────
+// 라이브: 본문(content_html 282자)에는 '놀이마루'만 있고, "부산광역시교육청학생예술문화회관 놀이마루가 …"
+// 문장은 화면 요약문에만 있어 hiringOrganization 이 "부산광역시교육청"(fallback)으로 떨어졌다.
+const bodyNoOrg = [
+  '<p>2027년 놀이마루 주차관리 자원봉사자를 다음과 같이 모집합니다.</p>',
+  '<p>가. 원서접수: 2026.12. 22.(화) 10:00~ 12. 26.(토) 10:00</p>',
+  '<p>나. 서류심사(예정): 2026. 12. 26.(토) 14:00 놀이마루 1층 운영실</p>',
+  '<p>다. 면접심사(예정): 2026. 12. 29.(화) 10:00 놀이마루 1층 회의실</p>',
+  '<p>라. 최종합격자발표(예정): 2026. 12. 31.(목) 10:00(예정)</p>',
+  '<p>마. 세부내용: 공고문 참조</p>',
+].join('\n');
+const summary1186920 =
+  '부산광역시교육청학생예술문화회관 놀이마루가 2027년 주차장 차량 관리를 맡을 자원봉사자 1명을 모집합니다. ' +
+  '2027.1.1.~12.31. 매주 화~토 08:30~12:30 무보수로 활동하고 봉사활동실비로 소정의 교통비 등을 지원합니다.';
+assert.equal(
+  J.hiringOrgName('2027년 놀이마루 주차관리 자원봉사자 모집', bodyNoOrg, '부산광역시교육청', summary1186920),
+  '부산광역시교육청학생예술문화회관',
+  '본문에 기관명이 없으면 요약문에서 채용 기관을 찾는다',
+);
+// 본문에 학교가 있으면 요약문보다 본문을 먼저 쓴다
+assert.equal(
+  J.hiringOrgName('2026학년도 기간제 교원 채용 공고', '<p>채용권자는 지산고등학교장입니다.</p>', '부산광역시교육청', summary1186920),
+  '지산고등학교',
+  '요약문보다 본문의 학교명이 먼저다',
+);
+// 제목·본문·요약문 어디에도 없으면 지금처럼 담당 기관
+assert.equal(
+  J.hiringOrgName('2027년 놀이마루 주차관리 자원봉사자 모집', bodyNoOrg, '부산광역시교육청', '주차장 차량 관리를 맡을 봉사자 1명을 모집합니다.'),
+  '부산광역시교육청',
+  '요약문에도 기관명이 없으면 fallback',
+);
+const ld1186920 = J.jobPostingJsonLd(
+  {
+    title: '2027년 놀이마루 주차관리 자원봉사자 모집',
+    headline: '2027년 놀이마루 주차관리 자원봉사자 모집',
+    sourceId: 'pen-job-1186920',
+    region: '부산',
+    organization: '부산광역시교육청',
+    body: bodyNoOrg,
+    description: summary1186920,
+    validThrough: '2026-12-26',
+    datePosted: '2026-12-19T22:08:35+00:00',
+    url: 'https://edu.mmooaa.com/post/pen-job-1186920',
+    sourceCode: 'pen_job',
+  },
+  TODAY,
+);
+assert.equal(ld1186920.hiringOrganization.name, '부산광역시교육청학생예술문화회관', '1186920 고용주가 요약문의 기관명으로 채워진다');
+assert.equal(ld1186920.identifier.name, '부산광역시교육청학생예술문화회관');
+
 console.log('job-posting: ok');

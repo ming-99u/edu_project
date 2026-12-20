@@ -107,9 +107,20 @@ const ORG_NAME = new RegExp(`([가-힣]{2,12}${ORG_SUFFIX})`);
 /** 이름 앞에 붙은 연도 표기 — "2026학년도부산맹학교" 처럼 띄어쓰기 없이 붙은 경우를 걷어 낸다 */
 const ORG_YEAR_PREFIX = /^(?:\d{4}\s*)?(?:학년도|년도|년)\s*/;
 
-/** 글에서 채용 기관(학교) 이름 하나 — 없으면 빈 문자열 */
-export function hiringOrgName(title: string, body?: string | null, fallback?: string | null): string {
-  for (const text of [title, body ?? ""]) {
+/**
+ * 글에서 채용 기관(학교) 이름 하나 — 없으면 빈 문자열.
+ *
+ * 2026-12-20: 1186920(놀이마루 주차관리 자원봉사자)은 본문(content_html, 282자)에 기관명이 없고
+ * 화면 요약문(description/summary) "부산광역시교육청학생예술문화회관 놀이마루가 …" 에만 있었다.
+ * 그래서 요약문에서도 찾는다 — 제목 → 본문 → 요약문 → 담당 기관(fallback) 순.
+ */
+export function hiringOrgName(
+  title: string,
+  body?: string | null,
+  fallback?: string | null,
+  description?: string | null,
+): string {
+  for (const text of [title, body ?? "", description ?? ""]) {
     const raw = String(text ?? "").replace(/<[^>]+>/g, " ");
     if (!raw.trim()) continue;
     const match = raw.match(ORG_NAME);
@@ -226,7 +237,8 @@ export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToda
   const posted = (input.datePosted ?? "").slice(0, 10);
   // datePosted 는 JobPosting 필수값이다 — 모르면 만들지 않고, 이 글에는 마크업을 붙이지 않는다
   if (!/^\d{4}-\d{2}-\d{2}$/.test(posted)) return null;
-  const orgName = hiringOrgName(rawTitle, input.body, input.organization);
+  // 제목 → 본문 → 요약문(description) 순으로 채용 기관을 찾는다 (2026-12-20: 1186920)
+  const orgName = hiringOrgName(rawTitle, input.body, input.organization, input.description);
   return {
     "@type": "JobPosting",
     "@id": `${input.url}#job`,
