@@ -278,11 +278,21 @@ export async function listPrograms(
     return q;
   };
   // 정렬 — 기본은 마감임박순. 마감 없는(상시) 건은 뒤로 보낸다.
+  // 2026-12-20: 같은 apply_end·created_at 인 행이 있어도 페이지 경계에서 순서가 흔들리지 않게
+  // 마지막 키로 id 를 붙인다 — goegn_help:1413769 가 offset 30·60 경계에 중복으로 겹쳤다.
   const ordered = <Q extends { order: (c: string, o: { ascending: boolean; nullsFirst?: boolean }) => Q }>(q: Q, key: ProgramSort): Q => {
-    if (key === "name") return q.order("name", { ascending: true });
-    if (key === "latest") return q.order("created_at", { ascending: false });
-    if (key === "views") return q.order("views", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false });
-    return q.order("apply_end", { ascending: true, nullsFirst: false }).order("created_at", { ascending: false });
+    if (key === "name") return q.order("name", { ascending: true }).order("id", { ascending: true });
+    if (key === "latest") return q.order("created_at", { ascending: false }).order("id", { ascending: true });
+    if (key === "views") {
+      return q
+        .order("views", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true });
+    }
+    return q
+      .order("apply_end", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true });
   };
 
   // 한 번의 조회 — 정렬 키를 바꿔 다시 부를 수 있게 함수로 둔다(views 컬럼 없는 DB 대비)
@@ -315,7 +325,9 @@ export async function listPrograms(
     }
     let query = base();
     if (params.region) query = query.in("region", sidoAliases(params.region));
-    const { data, error } = await ordered(query, key).range(from, from + pageSize);
+    // 다음 페이지 존재 여부를 알려면 한 건 더 받는다 — range 는 끝점을 포함한다
+    const want = pageSize + 1;
+    const { data, error } = await ordered(query, key).range(from, from + want - 1);
     if (error) throw new Error(`programs 조회 실패: ${error.message}`);
     return (data ?? []) as unknown as ProgramRow[];
   };
@@ -1164,30 +1176,67 @@ export async function saveRules(body: string, version: string, note: string, cre
 
 // ── 운영자 화면용 집계 (쓰기 없음, 캐시 없는 db() — 운영자는 최신 숫자를 봐야 한다) ──
 
+export interface CollectRunRow {
+  source: string | null;
+  started_at: string;
+  finished_at: string | null;
+  inserted: number | null;
+  updated: number | null;
+  unchanged: number | null;
+  errors: number | null;
+  note: string | null;
+}
+
+export interface SourceStatusRow {
+  source: string;
+  /** ok | warn | blocked | failed */
+  status: string;
+  last_attempt: string | null;
+  last_success: string | null;
+  last_count: number | null;
+  consecutive_failures: number;
+  min_expected: number | null;
+  note: string | null;
+}
+
 export interface AdminOverview {
   programs: { visible: number; refined: number; withGuide: number; closingSoon: number; byCategory: Record<string, number> };
-  staging: { bySourceStage: Record<string, Record<string, number>>; total: number };
-  sync: { source: string; last_success: string | null; last_error: string | null }[];
+  /** 실제 파이프라인이 기록하는 edu_collect_runs — 옛 staging/sync_state 는 아무도 쓰지 않았다 */
+  collectRuns: CollectRunRow[];
+  sourceStatus: SourceStatusRow[];
   members: { total: number; withProfile: number; emailNotify: number };
   rules: { version: string; created_at: string } | null;
   recentChanges: { program_id: string; name: string | null; field: string; changed_at: string }[];
 }
 
+/** 소스별 수집 상태 — /api/stats 의 source_status 와 /admin 이 같이 쓴다 (2026-12-20) */
+export async function listSourceStatus(): Promise<SourceStatusRow[]> {
+  const { data, error } = await db()
+    .from("edu_source_status")
+    .select("source,status,last_attempt,last_success,last_count,consecutive_failures,min_expected,note")
+    .order("source", { ascending: true });
+  if (error) return []; // 006 SQL 전이면 표가 없다 — 화면은 빈 목록으로 처리
+  return (data ?? []) as SourceStatusRow[];
+}
+
 export async function getAdminOverview(): Promise<AdminOverview> {
   const d = db();
-  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const today = kstToday();
   const weekLater = new Date(Date.now() + 9 * 3600e3 + 7 * 864e5).toISOString().slice(0, 10);
-  const [programs, staging, sync, members, profiles, notify, rules, changes] = await Promise.all([
-    d.from("edu_programs").select("category,summary,guide,apply_end,deadline").in("status", VISIBLE_STATUS).limit(5000),
-    d.from("edu_program_staging").select("source,stage").limit(20000),
-    d.from("edu_sync_state").select("source,last_success,last_error"),
+  const [programs, runs, sources, members, profiles, notify, rules, changes] = await Promise.all([
+    // 2026-12-20: 라이브 목록과 같은 조건(VISIBLE_STATUS + openEndFilter + isPastEnd)으로 센다 —
+    // 예전에는 상태만 세어 마감 지난 2행까지 63건으로 보였다(라이브 61건).
+    d.from("edu_programs").select("category,summary,guide,apply_end,deadline").in("status", VISIBLE_STATUS).or(openEndFilter(today)).limit(5000),
+    d.from("edu_collect_runs").select("source,started_at,finished_at,inserted,updated,unchanged,errors,note").order("started_at", { ascending: false }).limit(12),
+    d.from("edu_source_status").select("source,status,last_attempt,last_success,last_count,consecutive_failures,min_expected,note").order("source", { ascending: true }),
     d.from("edu_members").select("id", { count: "exact", head: true }),
     d.from("edu_user_profiles").select("member_id", { count: "exact", head: true }),
     d.from("edu_members").select("id", { count: "exact", head: true }).eq("email_notify", true),
     d.from("edu_refine_rules").select("version,created_at").eq("is_current", true).maybeSingle(),
     d.from("edu_program_changes").select("program_id,field,changed_at,programs:edu_programs(name)").order("changed_at", { ascending: false }).limit(8),
   ]);
-  const rows = (programs.data ?? []) as { category: string | null; summary: string | null; guide: unknown; apply_end: string | null; deadline: string | null }[];
+  const rows = ((programs.data ?? []) as { category: string | null; summary: string | null; guide: unknown; apply_end: string | null; deadline: string | null }[])
+    .filter((r) => !isPastEnd(r.apply_end, r.deadline));
   const byCategory: Record<string, number> = {};
   let closingSoon = 0;
   for (const r of rows) {
@@ -1195,15 +1244,11 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     const end = deadlineEnd(r.apply_end, r.deadline);
     if (end && end >= today && end <= weekLater) closingSoon += 1;
   }
-  const bySourceStage: Record<string, Record<string, number>> = {};
-  for (const s of (staging.data ?? []) as { source: string; stage: string }[]) {
-    (bySourceStage[s.source] ??= {})[s.stage] = (bySourceStage[s.source][s.stage] ?? 0) + 1;
-  }
   type ChangeRow = { program_id: string; field: string; changed_at: string; programs: { name: string | null } | { name: string | null }[] | null };
   return {
     programs: { visible: rows.length, refined: rows.filter((r) => r.summary).length, withGuide: rows.filter((r) => r.guide).length, closingSoon, byCategory },
-    staging: { bySourceStage, total: (staging.data ?? []).length },
-    sync: (sync.data ?? []) as AdminOverview["sync"],
+    collectRuns: (runs.error ? [] : (runs.data ?? [])) as CollectRunRow[],
+    sourceStatus: (sources.error ? [] : (sources.data ?? [])) as SourceStatusRow[],
     members: { total: members.count ?? 0, withProfile: profiles.count ?? 0, emailNotify: notify.count ?? 0 },
     rules: (rules.data as AdminOverview["rules"]) ?? null,
     recentChanges: ((changes.data ?? []) as unknown as ChangeRow[]).map((c) => ({

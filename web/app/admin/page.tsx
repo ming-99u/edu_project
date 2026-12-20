@@ -20,16 +20,15 @@ import BackButton from "@/components/BackButton";
 export const metadata: Metadata = { title: "운영자", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-const STAGE_LABEL: Record<string, string> = {
-  pending_detail: "상세 대기",
-  normalized: "가공 대기",
-  filtered: "걸러짐",
-  skipped: "영구 스킵",
-  refined: "가공 완료",
-  published: "공개됨",
-  error: "오류",
+const STATUS_LABEL: Record<string, string> = { ok: "정상", warn: "주의", blocked: "차단", failed: "실패" };
+const STATUS_CLASS: Record<string, string> = {
+  ok: "text-[var(--text)]",
+  warn: "font-semibold text-[var(--danger)]",
+  blocked: "font-semibold text-[var(--danger)]",
+  failed: "font-semibold text-[var(--danger)]",
 };
 const fmtTs = (s: string | null) => (s ? s.slice(0, 16).replace("T", " ") : "—");
+const fmtNum = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("ko-KR"));
 
 function Stat({ label, value, sub, href }: { label: string; value: string | number; sub?: string; href?: string }) {
   const body = (
@@ -91,48 +90,71 @@ export default async function AdminHome() {
             </Card>
 
             <Card elevation="low" padding={5}>
-              <Heading level={3} accessibilityLevel={2} className="mb-3">수집 창고(staging) — 출처별 단계 <Text size="sm" weight="normal" color="secondary">총 {o.staging.total.toLocaleString()}건</Text></Heading>
-              <div className="overflow-x-auto">
-                <Table className="w-full text-[14px]">
-                  <TableHeader>
-                    <TableRow className="text-left text-[var(--text-subtle)]">
-                      <TableHeaderCell className="py-1 pr-2 font-semibold">출처</TableHeaderCell>
-                      {["normalized", "pending_detail", "filtered", "skipped", "refined", "published"].map((s) => (
-                        <TableHeaderCell key={s} className="py-1 pr-2 text-right font-semibold">{STAGE_LABEL[s]}</TableHeaderCell>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {Object.entries(o.staging.bySourceStage).map(([src, stages]) => (
-                      <TableRow key={src} className="border-t border-[var(--border)]">
-                        <TableCell className="py-1 pr-2 font-mono text-[var(--text)]">{src}</TableCell>
-                        {["normalized", "pending_detail", "filtered", "skipped", "refined", "published"].map((s) => (
-                          <TableCell key={s} className="py-1 pr-2 text-right text-[var(--text-muted)]">{stages[s] ?? 0}</TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <p className="mt-2 text-[13px] text-[var(--text-subtle)]">가공 대기·걸러짐은 리필 후보예요. 영구 스킵은 2차 가공에서 뺀 건(수요 미달·원문 부실)이라 다시 올라오지 않아요. 리필은 PC의 gov-daily 또는 클라우드 Claude Code(&quot;출처별 5건씩 리필해줘&quot;).</p>
-            </Card>
-
-            <Card elevation="low" padding={5}>
-              <Heading level={3} accessibilityLevel={2} className="mb-3">마지막 수집</Heading>
-              {o.sync.length ? (
+              <Heading level={3} accessibilityLevel={2} className="mb-1">소스 상태</Heading>
+              <Text as="p" display="block" size="sm" color="secondary" className="mb-3">
+                최근 수집에서 소스마다 남긴 상태예요. 0건·차단(인천 ice_labor)·연속 실패(전북 jbe_budget)가 여기 보입니다.
+              </Text>
+              {o.sourceStatus.length ? (
                 <ul className="space-y-1.5 text-[14px]">
-                  {o.sync.map((s) => (
-                    <li key={s.source} className="flex items-start justify-between gap-3">
-                      <span className="font-mono text-[var(--text)]">{s.source}</span>
-                      <span className="text-right text-[var(--text-muted)]">
-                        {fmtTs(s.last_success)}
-                        {s.last_error && <span className="block text-[13px] text-[var(--danger)]">오류: {s.last_error.slice(0, 80)}</span>}
+                  {o.sourceStatus.map((s) => (
+                    <li key={s.source} className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-1.5 last:border-b-0 last:pb-0">
+                      <span className="min-w-0">
+                        <span className="font-mono text-[var(--text)]">{s.source}</span>
+                        <span className={`ml-2 text-[13px] ${STATUS_CLASS[s.status] ?? "text-[var(--text)]"}`}>
+                          {STATUS_LABEL[s.status] ?? s.status}
+                          {s.consecutive_failures > 0 ? ` · 연속 ${s.consecutive_failures}회` : ""}
+                        </span>
+                        {s.note && <span className="block break-words text-[12.5px] text-[var(--text-subtle)]">{s.note.slice(0, 140)}</span>}
+                      </span>
+                      <span className="shrink-0 text-right text-[13px] text-[var(--text-muted)]">
+                        {s.last_success ? `성공 ${fmtTs(s.last_success)}` : "성공 기록 없음"}
+                        {s.last_count != null && <span className="block">최근 {fmtNum(s.last_count)}건</span>}
                       </span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <Text as="p" display="block" color="secondary">증분 수집 기록이 없어요 (기간 지정 수집만 했음).</Text>
+                <Text as="p" display="block" color="secondary">
+                  아직 소스 상태 기록이 없어요. 다음 수집부터 표시됩니다(표가 없으면 006_source_status.sql 을 먼저 실행).
+                </Text>
+              )}
+            </Card>
+
+            <Card elevation="low" padding={5}>
+              <Heading level={3} accessibilityLevel={2} className="mb-1">
+                최근 수집 기록 <Text size="sm" weight="normal" color="secondary">edu_collect_runs</Text>
+              </Heading>
+              {o.collectRuns.length ? (
+                <div className="overflow-x-auto">
+                  <Table className="w-full text-[14px]">
+                    <TableHeader>
+                      <TableRow className="text-left text-[var(--text-subtle)]">
+                        <TableHeaderCell className="py-1 pr-2 font-semibold">시각</TableHeaderCell>
+                        <TableHeaderCell className="py-1 pr-2 font-semibold">소스</TableHeaderCell>
+                        <TableHeaderCell className="py-1 pr-2 text-right font-semibold">수집/적재</TableHeaderCell>
+                        <TableHeaderCell className="py-1 pr-2 text-right font-semibold">오류</TableHeaderCell>
+                        <TableHeaderCell className="py-1 pr-2 font-semibold">메모</TableHeaderCell>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {o.collectRuns.map((r, i) => (
+                        <TableRow key={i} className="border-t border-[var(--border)] align-top">
+                          <TableCell className="whitespace-nowrap py-1 pr-2 text-[13px] text-[var(--text-muted)]">{fmtTs(r.started_at)}</TableCell>
+                          <TableCell className="py-1 pr-2 font-mono text-[var(--text)]">{r.source ?? "—"}</TableCell>
+                          <TableCell className="py-1 pr-2 text-right">
+                            {fmtNum(r.inserted)}{r.updated ? ` / ${fmtNum(r.updated)}` : ""}
+                          </TableCell>
+                          <TableCell className={`py-1 pr-2 text-right ${r.errors ? "font-semibold text-[var(--danger)]" : "text-[var(--text-muted)]"}`}>
+                            {fmtNum(r.errors)}
+                          </TableCell>
+                          <TableCell className="py-1 pr-2 text-[12.5px] text-[var(--text-subtle)]">{r.note ? r.note.slice(0, 120) : "—"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <Text as="p" display="block" color="secondary">아직 수집 기록이 없어요. 다음 수집이 끝나면 여기에 남습니다.</Text>
               )}
             </Card>
 
@@ -179,18 +201,15 @@ const nf = (n: number) => n.toLocaleString("ko-KR");
 
 /** Cloudflare 지표 — 무료 플랜 한도와 견준다 (lib/cf-analytics.ts) */
 function CloudflarePanel({ cf }: { cf: CfResult }) {
+  // CLOUDFLARE_ANALYTICS_TOKEN 은 복지모아(gov)에만 있다 — 토큰이 없는 사이트는 죽은 패널을 숨긴다 (2026-12-20)
+  if (!cf.ok && cf.reason === "not_configured") return null;
   return (
     <Card elevation="low" padding={5} className="mt-6" role="region" aria-label="Cloudflare">
       <Heading level={3} accessibilityLevel={2} className="mb-3">
         Cloudflare Workers <Text size="sm" weight="normal" color="secondary">무료 플랜 · 날짜는 UTC(한국 오전 9시에 바뀜) · 5분 캐시</Text>
       </Heading>
       {!cf.ok ? (
-        <Banner
-          status={cf.reason === "not_configured" ? "warning" : "error"}
-          title={cf.reason === "not_configured"
-            ? "CLOUDFLARE_ANALYTICS_TOKEN 이 없어 지표를 못 불러와요 (make env-cf PROD=1)."
-            : `지표를 불러오지 못했어요: ${cf.message ?? ""}`}
-        />
+        <Banner status="error" title={`지표를 불러오지 못했어요: ${cf.message ?? ""}`} />
       ) : (
         <>
           <p className="mb-3 text-[14px] text-[var(--text-muted)]">

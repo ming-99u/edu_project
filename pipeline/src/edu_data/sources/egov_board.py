@@ -39,6 +39,29 @@ _TITLE_ATTR = re.compile(r"title=\"([^\"]*)\"")
 _DATE_TEXT = re.compile(r"(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})")
 _VIEWS = re.compile(r"조회\s*수?\s*:?\s*([\d,]+)")
 _TOTAL = re.compile(r"전체\s*<strong>\s*([\d,]+)")
+# 차단·리다이렉트 응답 — 해외 러너에서 인천교육청이 77바이트 메타 리프레시만 돌려줬다(2026-12-20)
+_META_REFRESH = re.compile(r"<meta[^>]+http-equiv=[\"']?refresh", re.I)
+_BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
+}
+
+
+def blocked_reason(page_html: str) -> str:
+    """목록 응답이 게시판이 아니라 차단·리다이렉트 껍데기인지 본다 — 빈 문자열이면 정상."""
+    text = page_html or ""
+    size = len(text.encode("utf-8"))
+    if _META_REFRESH.search(text) and size < 4000:
+        target = re.search(r"url=([^\"'>\s]+)", text, re.I)
+        suffix = f" → {target.group(1)}" if target else ""
+        return f"메타 리프레시만 반환({size}바이트{suffix})"
+    if size < 600 and "nttInfoBtn" not in text and "nttinfobtn" not in text.lower():
+        return f"게시판 목록이 아닌 짧은 응답({size}바이트)"
+    return ""
 
 
 @dataclass(frozen=True)
@@ -58,6 +81,10 @@ class BoardSource:
     notes: str = ""
     # 제목에 이 낱말이 하나도 없으면 건너뛴다 — 보도자료처럼 게시판 전체가 우리 주제가 아닌 곳에 쓴다
     title_keywords: tuple[str, ...] = ()
+    # 해외 IP·자동 요청을 막는 게시판(인천 ice_labor)은 브라우저 헤더를 함께 보낸다 (2026-12-20)
+    use_browser_headers: bool = False
+    # 한 번 수집에서 이보다 적게 나오면 0건·차단 경고로 올린다(0 이면 검사 안 함) (2026-12-20)
+    min_expected: int = 0
 
 
 @dataclass
@@ -265,12 +292,22 @@ class EgovBoard:
         return http.build_url(urllib.parse.urljoin(self.source.base_url, path), params)
 
     # ── 수집 ──────────────────────────────────────────────
+    def _headers(self) -> dict[str, str]:
+        headers = {"Referer": self.source.base_url}
+        if getattr(self.source, "use_browser_headers", False):
+            headers = {**_BROWSER_HEADERS, **headers}
+        return headers
+
     def entries(self, page: int = 1) -> list[ListEntry]:
-        page_html = http.get_text(self.list_url(page), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        page_html = http.get_text(self.list_url(page), timeout=self.timeout, headers=self._headers())
+        reason = blocked_reason(page_html)
+        if reason:
+            # 0건 성공으로 넘기면 게시판이 비어 버린다 — 차단/리다이렉트는 오류로 올린다
+            raise http.BlockedError(f"게시판 목록이 차단 응답입니다 — {reason}")
         return parse_list(page_html, self.source.base_url)
 
     def detail(self, ntt_sn: str) -> Detail:
-        page_html = http.get_text(self.detail_url(ntt_sn), timeout=self.timeout, headers={"Referer": self.source.base_url})
+        page_html = http.get_text(self.detail_url(ntt_sn), timeout=self.timeout, headers=self._headers())
         return parse_detail(page_html, self.source.base_url)
 
     def to_program(self, entry: ListEntry, detail: Detail | None = None) -> NormalizedProgram:

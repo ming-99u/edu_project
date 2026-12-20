@@ -43,7 +43,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from . import ai_refine, attachments, calc_rules, collect_guard, enrich, indexnow, pipeline, quality, refine, reviews
+from . import ai_refine, attachments, calc_rules, collect_guard, enrich, http, indexnow, pipeline, quality, refine, reviews
 from . import noise
 from .models import MAX_ATTACHMENT_CHARS
 from .sources import SOURCES, adapter, list_sources, list_url_of
@@ -72,6 +72,148 @@ def _progress(program, meta) -> None:
         print(f"  · {program.source_id} {str(meta.get('name', ''))[:40]} → {meta.get('method')} {meta['chars']:,}자", flush=True)
     else:
         print(f"  ! {program.source_id} {str(meta.get('name', ''))[:40]} → {str(meta.get('warning', '실패'))[:80]}", flush=True)
+
+
+def _optional_db() -> Supabase | None:
+    """환경변수가 있을 때만 DB 를 연다 — 없으면 기록만 건너뛰고 수집은 그대로 돈다."""
+    try:
+        return Supabase.from_env()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _log_collect_run(db: object | None, row: dict[str, Any]) -> None:
+    """edu_collect_runs 한 줄 — /admin '최근 수집 기록'이 이 표를 읽는다 (2026-12-20)."""
+    log = getattr(db, "log_run", None)
+    if not callable(log):
+        return
+    try:
+        log(row)
+    except Exception:  # noqa: BLE001 - 실행 기록이 없어도 수집·반영을 막지 않는다
+        pass
+
+
+def _record_source_status(
+    db: object | None,
+    source: str,
+    *,
+    status: str,
+    ok: bool,
+    count: int = 0,
+    failures: int = 0,
+    min_expected: int = 0,
+    note: str = "",
+) -> None:
+    """소스별 수집 상태를 edu_source_status 에 남긴다 — /admin·/api/stats 의 source_status (2026-12-20).
+
+    실패를 적을 때는 last_success·last_count 를 지우지 않으려고 기존 행을 먼저 읽는다.
+    006 SQL 전이라 표가 없으면 upsert 가 오류를 삼키므로 수집을 막지 않는다.
+    """
+    upsert = getattr(db, "upsert_source_status", None)
+    if not callable(upsert):
+        return
+    now = dt.datetime.now(dt.timezone.utc)
+    previous: dict[str, Any] = {}
+    getter = getattr(db, "source_status_of", None)
+    if callable(getter):
+        try:
+            previous = getter(source) or {}
+        except Exception:  # noqa: BLE001
+            previous = {}
+    # 실패 횟수는 상태 파일(actions cache)이 비어도 DB 에 쌓인 연속 실패 수에서 이어 간다
+    keep_failures = max(int(failures or 0), int(previous.get("consecutive_failures") or 0) + 1)
+    row = {
+        "source": source,
+        "status": status,
+        "last_attempt": now.isoformat(timespec="seconds"),
+        "last_success": now.isoformat(timespec="seconds") if ok else previous.get("last_success"),
+        "last_count": int(count) if ok else previous.get("last_count"),
+        "consecutive_failures": 0 if ok else keep_failures,
+        "min_expected": int(min_expected) if min_expected else None,
+        "note": (note or "")[:300],
+        "updated_at": now.isoformat(timespec="seconds"),
+    }
+    try:
+        upsert(row)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _sync_source_status_from_state(
+    db: object | None,
+    state_file: str | Path,
+    *,
+    today: dt.date,
+    started: dt.datetime | None = None,
+    log_collect_summary: bool = False,
+) -> int:
+    """수집 스텝이 남긴 `.collect-state.json` 으로 edu_source_status 를 맞춘다 (2026-12-20).
+
+    워크플로 수집 스텝에는 Supabase 키가 없다(API 키 노출 범위를 넓히지 않으려고). 같은 작업의
+    apply-refined 스텝은 키가 있고 첨부 캐시(tmp/attachments)의 상태 파일을 그대로 볼 수 있어,
+    거기서 오늘(KST) 건드린 소스만 반영한다 — 어제 실패만 남은 소스까지 덮지 않는다.
+    """
+    state = collect_guard.load(state_file)
+    entries = state.get("sources") or {}
+    if not entries:
+        return 0
+    synced = 0
+    ok_count = 0
+    fail_count = 0
+    total_count = 0
+    for code, entry in entries.items():
+        if not isinstance(entry, dict):
+            continue
+        success_date = collect_guard.kst_date(entry.get("last_success"))
+        attempt_date = collect_guard.kst_date(entry.get("last_attempt"))
+        if success_date != today and attempt_date != today:
+            continue
+        error = str(entry.get("last_error") or "").strip()
+        min_expected = int(getattr(SOURCES.get(code), "min_expected", 0) or 0)
+        if error:
+            status = "blocked" if "BlockedError" in error else "failed"
+            _record_source_status(
+                db,
+                code,
+                status=status,
+                ok=False,
+                failures=int(entry.get("fail_count") or 1),
+                min_expected=min_expected,
+                note=error,
+            )
+            fail_count += 1
+        else:
+            count = int(entry.get("last_count") or 0)
+            short = bool(min_expected and count < min_expected)
+            _record_source_status(
+                db,
+                code,
+                status="warn" if short else "ok",
+                ok=True,
+                count=count,
+                failures=0,
+                min_expected=min_expected,
+                note=f"수집 {count}건" + (f" · 기대 최소 {min_expected}건 미달" if short else ""),
+            )
+            ok_count += 1
+            total_count += count
+        synced += 1
+    if log_collect_summary and synced:
+        now = dt.datetime.now(dt.timezone.utc)
+        _log_collect_run(
+            db,
+            {
+                "source": "collect",
+                "started_at": (started or now).isoformat(timespec="seconds"),
+                "finished_at": now.isoformat(timespec="seconds"),
+                "inserted": total_count,
+                "updated": 0,
+                "unchanged": 0,
+                "errors": fail_count,
+                "note": f"소스 {synced}곳 · 정상 {ok_count} · 실패 {fail_count}",
+            },
+        )
+    return synced
 
 
 def _attach_config(args: argparse.Namespace) -> enrich.AttachConfig:
@@ -165,6 +307,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
     # (수동 실행 뒤 예약 크론이 또 돌던 일, 2026-12-06)
     state_file = collect_guard.state_path(args.cache_dir, args.state)
     state = collect_guard.load(state_file)
+    db = _optional_db()
     programs = []
     skipped: list[str] = []
     failed: list[str] = []
@@ -177,12 +320,42 @@ def cmd_collect(args: argparse.Namespace) -> int:
         board = adapter(code, timeout=args.timeout)
         print(f"[{code}] {board.source.label}", flush=True)
         attempted += 1
+        started = dt.datetime.now(dt.timezone.utc)
+        min_expected = int(getattr(board.source, "min_expected", 0) or 0)
         try:
             collected = board.collect(pages=args.pages, limit=args.limit, with_detail=not args.no_detail)
+            # 2026-12-20: 기대 최소 건수가 있는 소스가 0건이면 조용히 '성공'으로 넘기지 않는다
+            if min_expected and len(collected) == 0:
+                raise http.BlockedError(f"0건 — 기대 최소 {min_expected}건인데 아무것도 받지 못했습니다")
         except Exception as error:  # noqa: BLE001 - 한 게시판이 죽어도 나머지는 수집한다
-            collect_guard.mark(state, code, ok=False, error=f"{type(error).__name__}: {error}")
-            print(f"  ! 수집 실패: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            detail = f"{type(error).__name__}: {error}"
+            collect_guard.mark(state, code, ok=False, error=detail)
+            print(f"  ! 수집 실패: {detail}", file=sys.stderr, flush=True)
             failed.append(code)
+            entry = (state.get("sources") or {}).get(code) or {}
+            status = "blocked" if isinstance(error, http.BlockedError) else "failed"
+            _record_source_status(
+                db,
+                code,
+                status=status,
+                ok=False,
+                failures=int(entry.get("fail_count") or 1),
+                min_expected=min_expected,
+                note=detail,
+            )
+            _log_collect_run(
+                db,
+                {
+                    "source": code,
+                    "started_at": started.isoformat(timespec="seconds"),
+                    "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                    "inserted": 0,
+                    "updated": 0,
+                    "unchanged": 0,
+                    "errors": 1,
+                    "note": detail[:500],
+                },
+            )
             continue
         collect_guard.mark(state, code, ok=True, count=len(collected))
         # 행사·보도자료(성료·축제·수상…)는 교직원 복지·복무 자료가 아니다 — 제목으로 거른다 (src/edu_data/noise.py)
@@ -190,6 +363,33 @@ def cmd_collect(args: argparse.Namespace) -> int:
         dropped = len(collected) - len(kept)
         print(f"  → {len(kept)}건" + (f" (행사·보도 {dropped}건 제외)" if dropped else ""), flush=True)
         programs.extend(kept)
+        short = bool(min_expected and len(collected) < min_expected)
+        note = f"수집 {len(collected)}건" + (f" (행사·보도 {dropped}건 제외)" if dropped else "")
+        if short:
+            note += f" · 기대 최소 {min_expected}건 미달"
+        _record_source_status(
+            db,
+            code,
+            status="warn" if short else "ok",
+            ok=True,
+            count=len(kept),
+            failures=0,
+            min_expected=min_expected,
+            note=note,
+        )
+        _log_collect_run(
+            db,
+            {
+                "source": code,
+                "started_at": started.isoformat(timespec="seconds"),
+                "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                "inserted": len(kept),
+                "updated": 0,
+                "unchanged": 0,
+                "errors": 0,
+                "note": note[:500],
+            },
+        )
 
     # 이미 신청이 끝난 글은 여기서 뺀다 — 어차피 목록·검색에 뜨지 않는 글이
     # 첨부 다운로드·최신순 자리(--limit·--per-source)·2차 가공 대기열을 쓰지 않게(2026-12-04)
@@ -355,20 +555,35 @@ def cmd_refine(args: argparse.Namespace) -> int:
 
 def cmd_apply_refined(args: argparse.Namespace) -> int:
     rows = pipeline.load_rows(args.input)
+    started = dt.datetime.now(dt.timezone.utc)
     db = None if args.dry_run else Supabase.from_env()
     if db is None and not args.dry_run:
         raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 없습니다. --dry-run 으로 payload 만 확인할 수 있습니다.")
+    expired_count = 0
     def _report_error(row_id: str, stage: str, error: Exception) -> None:
         # 조용히 삼키면 왜 안 올라갔는지 알 수 없다 — 어느 글의 어느 단계에서 무엇이 났는지 남긴다
         print(f"  ! 실패 {row_id or '(id 없음)'} · {stage}: {type(error).__name__}: {error}", file=sys.stderr)
 
     counts = pipeline.apply_refined(rows, db, dry_run=args.dry_run, on_error=_report_error)
     print(" ".join(f"{key}={value}" for key, value in counts.items()))
+    # 수집 스텝의 상태 파일(.collect-state.json)을 source_status 표에 반영한다 (2026-12-20)
+    if db is not None and not args.dry_run:
+        try:
+            _sync_source_status_from_state(
+                db,
+                collect_guard.state_path(explicit=getattr(args, "state", None)),
+                today=dt.date.fromisoformat(args.today) if args.today else pipeline.today_kst(),
+                started=started,
+                log_collect_summary=Path(args.input).name == "programs.json",
+            )
+        except Exception as error:  # noqa: BLE001 - 상태 기록이 없어도 반영 결과는 버린다
+            print(f"  ! 소스 상태 기록 생략: {error}", file=sys.stderr)
     # 반영이 끝나면 신청 기간이 지난 글을 DB 에서도 내린다 — 수집에서 빠진 오래된 글의 상태를 맞춘다.
     # (상세 페이지의 '마감' 안내·noindex 는 status='expired' 로 켜진다. 초안은 건드리지 않는다.)
     if db is not None and not args.dry_run and not args.no_expire:
         try:
             expired = pipeline.expire_programs(db, today=dt.date.fromisoformat(args.today) if args.today else None)
+            expired_count = int(expired or 0)
             if expired:
                 print(f"마감 지난 자료 {expired}건 내림(status=expired)")
         except SupabaseError as error:
@@ -419,6 +634,24 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
             notify_indexnow([row for row in rows if row.get("id") in visible])
         except SupabaseError as error:
             print(f"  ! 검색 알림 생략: {error}", file=sys.stderr)
+    # 운영자 화면(/admin)의 '최근 수집 기록' — 실제로 DB 에 들어간 결과를 남긴다(2026-12-20)
+    if db is not None and not args.dry_run:
+        _log_collect_run(
+            db,
+            {
+                "source": "apply-refined",
+                "started_at": started.isoformat(timespec="seconds"),
+                "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                "inserted": int(counts.get("uploaded", 0)),
+                "updated": int(counts.get("refined", 0)),
+                "unchanged": int(counts.get("kept_ai", 0)),
+                "errors": int(counts.get("errors", 0)),
+                "note": (
+                    f"{Path(args.input).name} · 적재 {counts.get('uploaded', 0)} · 해설 {counts.get('refined', 0)}"
+                    f" · 검증 미달 {counts.get('rejected', 0)} · 마감 내림 {expired_count}"
+                )[:500],
+            },
+        )
     return 0 if counts["errors"] == 0 else 1
 
 
@@ -905,6 +1138,7 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd = sub.add_parser("apply-refined", help="가공 결과 반영")
     apply_cmd.add_argument("--in", dest="input", required=True)
     apply_cmd.add_argument("--dry-run", action="store_true")
+    apply_cmd.add_argument("--state", help="수집 상태 파일(.collect-state.json) — 있으면 source_status 를 여기서 동기화한다")
     apply_cmd.add_argument("--no-indexnow", action="store_true", help="반영 뒤 검색 엔진 알림(IndexNow)을 보내지 않는다")
     apply_cmd.add_argument(
         "--no-expire",

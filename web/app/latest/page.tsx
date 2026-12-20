@@ -37,7 +37,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function LatestPage() {
   const { fresh, closing, freshTotal, closingTotal } = await listLatestAndClosing(7).catch(() => ({ fresh: [], closing: [], freshTotal: 0, closingTotal: 0 }));
-  const total = fresh.length + closing.length;
+  // 배포 때 그리는 카드 수 — 2026-12-20 점검: 이 화면이 504KB 로 목록 중 가장 컸다(카드 30+30장 → 지금은 19+25장).
+  // 첫 화면은 "마감이 가깝다·새롭다"를 알리는 자리이므로 묶음마다 12장(모바일 4화면)만 그린다.
+  // 나머지는 아래 안내가 가리키는 전체 목록(/?sort=deadline·/?sort=latest)에서 이어진다.
+  const FIRST = 12;
+  const closingShown = closing.slice(0, FIRST);
+  const freshShown = fresh.slice(0, FIRST);
+  const total = freshShown.length + closingShown.length;
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
   return (
@@ -59,22 +65,22 @@ export default async function LatestPage() {
       <section className="mb-10" aria-labelledby="closing">
         <Heading level={2} id="closing" className="mb-1">
           마감 임박 <span className="text-[var(--danger)]">{closingTotal}</span>
-          {closingTotal > closing.length && (
+          {closingTotal > closingShown.length && (
             <Text color="secondary" weight="normal" className="ml-2">
-              7일 안에 신청이 끝나는 {closingTotal}건 중 기한이 가까운 {closing.length}건
+              7일 안에 신청이 끝나는 {closingTotal}건 중 기한이 가까운 {closingShown.length}건
             </Text>
           )}
         </Heading>
-        {closingTotal > closing.length && (
+        {closingTotal > closingShown.length && (
           <Text as="p" display="block" color="secondary" className="mb-3 text-[13.5px]">
-            나머지 {closingTotal - closing.length}건은{" "}
+            나머지 {closingTotal - closingShown.length}건은{" "}
             <Link href="/?sort=deadline" className="underline underline-offset-2 text-[var(--accent-dark)]">마감임박순 전체 목록</Link>
             에서 볼 수 있어요.
           </Text>
         )}
-        {closing.length ? (
+        {closingShown.length ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {closing.map((p) => (
+            {closingShown.map((p) => (
               <ProgramCard key={p.id} data={p} /> /* D-day 는 카드가 이미 보여 준다 */
             ))}
           </div>
@@ -87,20 +93,20 @@ export default async function LatestPage() {
         )}
       </section>
 
-      {closing.length > 0 && fresh.length > 0 && <AdGate surface="grid" slot="list-feed" className="ad-banner-wrap ad-infeed mb-10" />}
+      {closingShown.length > 0 && freshShown.length > 0 && <AdGate surface="grid" slot="list-feed" className="ad-banner-wrap ad-infeed mb-10" />}
 
       <section className="mb-10" aria-labelledby="fresh">
         <Heading level={2} id="fresh" className="mb-1">
           이번 주 새 소식 <span className="text-[var(--accent)]">{freshTotal}</span>
-          {freshTotal > fresh.length && (
+          {freshTotal > freshShown.length && (
             <Text color="secondary" weight="normal" className="ml-2">
-              최근 7일 {freshTotal}건 중 최신 {fresh.length}건
+              최근 7일 {freshTotal}건 중 최신 {freshShown.length}건
             </Text>
           )}
         </Heading>
-        {freshTotal > fresh.length && (
+        {freshTotal > freshShown.length && (
           <Text as="p" display="block" color="secondary" className="mb-2 text-[13.5px]">
-            나머지 {freshTotal - fresh.length}건은{" "}
+            나머지 {freshTotal - freshShown.length}건은{" "}
             <Link href="/?sort=latest" className="underline underline-offset-2 text-[var(--accent-dark)]">최신순 전체 목록</Link>
             에서 볼 수 있어요.
           </Text>
@@ -109,9 +115,9 @@ export default async function LatestPage() {
           <strong className="text-[var(--accent)]">새 자료</strong>는 최근 7일 안에 게시된 글,{" "}
           <strong>새로 정리</strong>는 원문은 전부터 있었지만 이번 주에 내용을 정리해 올린 자료예요.
         </Text>
-        {fresh.length ? (
+        {freshShown.length ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {fresh.map((p) => (
+            {freshShown.map((p) => (
               <div key={p.id} className="relative">
                 <span className="absolute -top-2 right-3 z-10">
                   <Badge variant={p.kind === "new" ? "info" : "neutral"} label={p.kind === "new" ? "새 자료" : "새로 정리"} />
