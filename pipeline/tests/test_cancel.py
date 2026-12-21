@@ -63,6 +63,25 @@ class DetectBodyTest(unittest.TestCase):
     def test_period_extension_is_not_cancel(self):
         self.assertIsNone(cancel.detect("○○고 채용 공고", "접수 기간이 12월 20일까지 연기되었습니다."))
 
+    def test_sanction_clause_is_not_cancel(self):
+        # 2026-12-21: 동성초 사무직원 재공고(pen_job:1186900)가 이 제재 조항 때문에 마감 처리됐다
+        body = (
+            "나. 응시원서나 각종 증명서 상의 기재내용이 사실과 다르거나 규정을 위반한 자는 "
+            "채용을 정지 또는 무효로 하며, 합격을 취소합니다."
+        )
+        self.assertIsNone(cancel.detect("2026학년도 ○○초 사무직원 채용 재공고", body))
+        self.assertIsNone(cancel.detect("", body))
+        self.assertIsNone(cancel.detect("○○고 채용 공고", "부정행위를 한 자는 합격을 취소합니다."))
+        self.assertIsNone(cancel.detect("○○고 채용 공고", "허위 기재 시 징계하고 채용을 무효로 합니다."))
+
+    def test_real_cancel_still_caught_next_to_sanction_clause(self):
+        body = (
+            "나. 응시원서나 각종 증명서 상의 기재내용이 사실과 다르거나 규정을 위반한 자는 "
+            "채용을 정지 또는 무효로 하며, 합격을 취소합니다. "
+            "부득이한 사정으로 이번 채용을 취소합니다."
+        )
+        self.assertTrue(cancel.detect("○○초 사무직원 채용 공고", body))
+
     def test_empty_input(self):
         self.assertIsNone(cancel.detect("", "", None))
         self.assertFalse(cancel.is_cancelled(None))
@@ -103,6 +122,20 @@ class PipelineHookTest(unittest.TestCase):
             )
         )
         self.assertEqual(row["status"], "expired")
+
+    def test_sanction_clause_keeps_published(self):
+        # 2026-12-21 pen_job:1186900 — 첨부의 제재 조항은 취소가 아니다
+        row = pipeline.program_to_row(
+            program(
+                name="2026학년도 ○○초 사무직원(교육행정 9급) 채용 재공고",
+                attachment_text=(
+                    "나. 응시원서나 각종 증명서 상의 기재내용이 사실과 다르거나 규정을 위반한 자는 "
+                    "채용을 정지 또는 무효로 하며, 합격을 취소합니다."
+                ),
+            )
+        )
+        self.assertEqual(row["status"], "published")
+        self.assertNotIn("cancel_hint", row.get("extra") or {})
 
     def test_row_status_kept_for_guide_only_text(self):
         # 접수 취소 '방법'이 첨부에 있어도 공고는 그대로 공개다
