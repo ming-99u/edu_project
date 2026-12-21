@@ -403,6 +403,26 @@ _AMOUNT = re.compile(
 )
 _TARGET = re.compile(r"(?:지원\s*대상|적용\s*대상|대상자|신청\s*대상|대상)\s*[:：]\s*([^\n]{2,100})")
 _CONTACT = re.compile(r"(?:문의\s*처?|담당\s*부서|담당자|연락처)\s*[:：]?\s*([^\n]{2,80})")
+# 문의처로 볼 수 없는 캡처 — "…로 문의하시기 바랍니다."의 "하시기 바랍니다." 같은 문장 조각
+# (2026-12-21: 1186900 문의가 "하시기 바랍니다."로 저장됐다)
+_CONTACT_PROSE_HEAD = re.compile(r"^(?:하시|주시|하여|해\s|하도록|바랍니다|바라)")
+_CONTACT_PROSE_TAIL = re.compile(r"(?:하시기|주시기|바랍니다|바라며|입니다|합니다|됩니다|있습니다|같습니다)\.?\s*$")
+# 진짜 문의처의 표식 — 전화번호·이메일·☎ 또는 부서 낱말
+_CONTACT_EVIDENCE = re.compile(
+    r"\d{2,4}\s*[-.)]\s*\d{2,4}\s*[-.)]\s*\d{4}"
+    r"|\d{4}\s*[-)]\s*\d{4}"
+    r"|☎|☏|@"
+    r"|[가-힣]{2,}(?:과|팀|실|부|센터|국|청|관|원|학과|사무국|본부|법인|재단|위원회|연구원|진흥원|공단|협회|학교)"
+)
+
+
+def _valid_contact(value: str) -> bool:
+    text = (value or "").strip()
+    if not text:
+        return False
+    if _CONTACT_PROSE_HEAD.match(text) or _CONTACT_PROSE_TAIL.search(text):
+        return False
+    return bool(_CONTACT_EVIDENCE.search(text))
 _APPLY = re.compile(r"(?:신청\s*방법|접수\s*방법|제출\s*방법|청구\s*방법)\s*[:：]?\s*([^\n]{2,100})")
 
 
@@ -420,7 +440,11 @@ def extract_target(text: str) -> str:
 
 
 def extract_contact(text: str) -> str:
-    return _first(_CONTACT, text)
+    for match in _CONTACT.finditer(text or ""):
+        value = normalize.clean(match.group(1))[:120]
+        if _valid_contact(value):
+            return value
+    return ""
 
 
 def extract_apply_method(text: str) -> str:

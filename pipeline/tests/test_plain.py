@@ -14,12 +14,24 @@ class PlainTest(unittest.TestCase):
             "교직원 맞춤형복지 단체보험 청구 안내에 관한 건": "교직원 맞춤형복지 단체보험 청구",
             "2026년 교육공무직원 맞춤형복지 업무처리 지침 및 배정 업무 처리사항 안내": "2026년 교육공무직원 맞춤형복지 업무처리 지침 및 배정 업무 처리사항",
             "노사정책과 자료실 알림": "노사정책과 자료실",
+            "2026학년도 ○○고 기간제교사 채용 공고": "2026학년도 ○○고 기간제교사 채용",
         }
         for raw, expected in cases.items():
             self.assertEqual(plain.plain_title(raw), expected)
 
     def test_title_keeps_short(self):
         self.assertEqual(plain.plain_title("안내"), "안내", "꼬리표를 떼면 너무 짧아지는 제목은 원문 그대로")
+
+    def test_title_keeps_reannouncement_word(self):
+        # 2026-12-21: "재공고"의 "공고"만 떼어 "…채용 재"가 됐다
+        raw = "학교법인 인산학원(동성초등학교) 사무직원(교육행정 9급) 채용 재공고"
+        self.assertEqual(plain.plain_title(raw), raw)
+        self.assertEqual(
+            plain.plain_title("2027학년도 ○○고 시간강사 채용 재안내"),
+            "2027학년도 ○○고 시간강사 채용 재안내",
+        )
+        # 꼬리 꼬리표(송부)는 재공고를 남긴 채로 떼는 기존 동작 유지
+        self.assertEqual(plain.plain_title("2027학년도 ○○고 채용 재공고 송부"), "2027학년도 ○○고 채용 재공고")
 
     def test_title_drops_bracket_enumerations(self):
         # 2026-12-17: 공고 제목에 붙은 [과목 10개 나열] 이 98자 그대로 메타 제목·H1 이 됐다

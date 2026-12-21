@@ -15,6 +15,7 @@ from edu_data.sources import SOURCES  # noqa: E402
 from edu_data.sources.egov_board import (  # noqa: E402
     BoardSource,
     EgovBoard,
+    extract_contact,
     parse_attachments,
     parse_detail,
     parse_list,
@@ -135,6 +136,32 @@ class ProgramMapTest(unittest.TestCase):
         self.assertIn("jbe_budget", codes)
         # 2026-12-04 추가 — 제주 총무과 자료실(복무·휴가 지침 5건)
         self.assertIn("jje_hr", codes)
+
+
+class ContactExtractTest(unittest.TestCase):
+    """문의처 — 문장 끝 "하시기 바랍니다."를 문의처로 잡지 않는다 (2026-12-21)."""
+
+    def test_prose_after_munui_is_skipped(self):
+        text = (
+            "기타 자세한 사항은 첨부파일을 참고하시기 바라며,\n"
+            "동성초등학교 행정실(☎ 051-803-8987, 내선 902)로 문의하시기 바랍니다."
+        )
+        self.assertEqual(extract_contact(text), "")
+        self.assertEqual(extract_contact("문의 주시기 바랍니다."), "")
+        self.assertEqual(extract_contact("담당자 교육자료를 입니다."), "")
+
+    def test_real_contact_is_kept(self):
+        self.assertEqual(
+            extract_contact("문의처: ☎(콜센터) 1588-5114, (보상상담) 1600-0566"),
+            "☎(콜센터) 1588-5114, (보상상담) 1600-0566",
+        )
+        self.assertEqual(extract_contact("문의: 노사정책과 043-290-2203"), "노사정책과 043-290-2203")
+        self.assertEqual(extract_contact("문의처: 노사정책과"), "노사정책과")
+        self.assertEqual(extract_contact("담당자 이메일: help@edu.go.kr"), "이메일: help@edu.go.kr")
+
+    def test_next_match_is_used_after_prose(self):
+        text = "문의하시기 바랍니다.\n문의처: 노사정책과 043-290-2203"
+        self.assertEqual(extract_contact(text), "노사정책과 043-290-2203")
 
 
 if __name__ == "__main__":
