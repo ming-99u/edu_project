@@ -109,7 +109,8 @@ def mark(
     else:
         entry["last_error"] = str(error or "실패")[:300]
         entry["last_attempt"] = moment.isoformat(timespec="seconds")
-        # 연속 실패 횟수 — /admin·/api/stats 의 source_status 에 그대로 남는다 (2026-12-20)
+        # 상태 파일 안의 실패 횟수(실행마다 +1) — DB 의 consecutive_failures(연속 일수)와는 다르다.
+        # 2026-12-22: source_status.consecutive_failures 는 cli._record_source_status 가 날짜로 센다.
         entry["fail_count"] = int(entry.get("fail_count") or 0) + 1
     state.setdefault("sources", {})[source] = entry
     return state

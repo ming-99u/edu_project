@@ -41,6 +41,26 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(normalize.classify("알 수 없는 제목", "", default="제휴·생활"), "제휴·생활")
         self.assertEqual(normalize.classify("알 수 없는 제목"), "맞춤형복지")
 
+    def test_material_titles_follow_topic_before_audience(self):
+        # 2026-12-22: ice_labor 자료형 3건이 대상 이름(교육공무직원)에 밀려 기간제·공무직으로 갔다
+        self.assertEqual(
+            normalize.classify("2026년도 교육공무직원(특수운영직군 포함) 특별휴가(장기재직휴가) 운영 방안 변경"),
+            "복무·휴가",
+        )
+        self.assertEqual(
+            normalize.classify("2026. 노동절 등 교육공무직원(특수운영직군 포함) 복무 및 보수"),
+            "복무·휴가",
+        )
+        self.assertEqual(
+            normalize.classify("인천광역시교육청-인천광역시교원단체총연합회 2025년 교섭.협의 합의서(2026.3.11.)"),
+            "연수·자격",
+        )
+        # 채용·모집 글은 주제 낱말이 있어도 대상 분류(기간제·공무직)를 그대로 본다
+        self.assertEqual(normalize.classify("2027학년도 기간제교원 채용 공고(병가 대체)"), "기간제·공무직")
+        # 기존 맞춤형복지 대상 분류는 그대로
+        self.assertEqual(normalize.classify("2026년 교육공무직원 맞춤형복지제도 운영계획"), "기간제·공무직")
+        self.assertEqual(normalize.classify("2026년 기간제교원 맞춤형복지제도 운영계획"), "기간제·공무직")
+
 
 class DateTest(unittest.TestCase):
     def test_ymd_variants(self):

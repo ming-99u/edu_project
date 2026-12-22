@@ -102,7 +102,7 @@ export default async function AdminHome() {
                         <span className="font-mono text-[var(--text)]">{s.source}</span>
                         <span className={`ml-2 text-[13px] ${STATUS_CLASS[s.status] ?? "text-[var(--text)]"}`}>
                           {STATUS_LABEL[s.status] ?? s.status}
-                          {s.consecutive_failures > 0 ? ` · 연속 ${s.consecutive_failures}회` : ""}
+                          {s.consecutive_failures > 0 ? ` · 연속 ${s.consecutive_failures}일` : ""}
                         </span>
                         {s.note && <span className="block break-words text-[12.5px] text-[var(--text-subtle)]">{s.note.slice(0, 140)}</span>}
                       </span>

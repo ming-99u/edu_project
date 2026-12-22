@@ -12,8 +12,11 @@
 -- 실행: 머지·배포 뒤 Supabase 대시보드 → SQL Editor 에서 한 번 실행한다(멱등 — 이미 고쳐졌으면 0행).
 --   피클은 DB 를 직접 고치지 않는다 — 운영자가 이 파일을 실행한다.
 --
--- ※ content_hash·guide 는 건드리지 않는다.
+-- ※ content_hash 는 건드리지 않는다.
 --   (본문 지문이 그대로면 edu_upsert_program 이 name·contact 를 덮지 않으므로, 이 행만 여기서 바로잡는다)
+-- ※ 2026-12-22 보충: 상세 화면 제목은 guide.headline 을 먼저 읽는다(web/app/post/[slug]/page.tsx).
+--   12-21 배포 때 SQL 만으로는 제목이 "…채용 재"로 남아 같은 행에 보충 update 를 한 번 더 실행했다.
+--   실제로 적용된 내용을 이 파일에 함께 적어 둔다(멱등 — 이미 고쳐졌으면 0행).
 
 begin;
 
@@ -26,8 +29,21 @@ update public.edu_programs
    and status = 'expired'
 returning id, status, name, contact;
 
--- 확인: 공개(published)·제목 "…채용 재공고"·문의처에 전화번호, extra 에 cancel_hint 없음
-select id, status, name, contact, apply_start, apply_end, (extra ? 'cancel_hint') as has_cancel_hint
+-- 12-21 보충 update 와 같은 내용 — guide.headline 이 깨진 제목일 때만 고친다
+update public.edu_programs
+   set guide = jsonb_set(
+         guide,
+         '{headline}',
+         to_jsonb('학교법인 인산학원(동성초등학교) 사무직원(교육행정 9급) 채용 재공고'::text),
+         true
+       )
+ where id = 'pen_job:1186900'
+   and guide->>'headline' = '학교법인 인산학원(동성초등학교) 사무직원(교육행정 9급) 채용 재'
+returning id, guide->>'headline' as headline;
+
+-- 확인: 공개(published)·제목 "…채용 재공고"·문의처에 전화번호·guide.headline 정상·extra 에 cancel_hint 없음
+select id, status, name, contact, apply_start, apply_end, guide->>'headline' as headline,
+       (extra ? 'cancel_hint') as has_cancel_hint
   from public.edu_programs
  where id = 'pen_job:1186900';
 

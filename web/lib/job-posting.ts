@@ -140,12 +140,20 @@ export function hiringOrgName(
  *   "연봉 3,600만원" 처럼 만·억 단위는 숫자로 풀지 않는다(원 단위 금액만 읽는다)
  *
  * 읽는 순서: 연봉 → 월/기본급 → 일급 → 시급. 처음 걸린 것 하나만 쓴다(급여가 여럿이면 대표값).
+ *
+ * 2026-12-22: 자유학기 개인위탁·강사 공고의 급여 표기가 HOUR 정규식에 안 걸렸다.
+ *   "강사료 시간당(45분) 35,000원"(pen_job:1187050) → 괄호가 끼면 숫자를 못 읽고
+ *   "1차시당 30,000원"(pen_job:1187064) → '차시당' 낱말 자체가 없어 baseSalary 가 비었다.
+ *   둘 다 수업 1회(45분)의 강사료라 unitText 는 HOUR 로 둔다 — 값은 원문 그대로.
  */
 const SALARY_UNITS: { unit: "YEAR" | "MONTH" | "DAY" | "HOUR"; re: RegExp }[] = [
   { unit: "YEAR", re: /(?:연봉|연\s*급여|연\s*보수)\s*[:：]?\s*([\d,]{4,})\s*원/ },
   { unit: "MONTH", re: /(?:월급|월\s*기본급|월\s*급여|월\s*보수|기본급|매월|월)\s*[:：]?\s*([\d,]{4,})\s*원/ },
   { unit: "DAY", re: /(?:일급|일\s*보수|하루)\s*[:：]?\s*([\d,]{4,})\s*원/ },
-  { unit: "HOUR", re: /(?:시급|시간당|시간\s*급)\s*[:：]?\s*([\d,]{4,})\s*원/ },
+  // "시간당(45분) 35,000원" — 단위 뒤 짧은 괄호(수업 시간)를 건너뛴다
+  { unit: "HOUR", re: /(?:시급|시간당|시간\s*급)\s*(?:\([^)]{1,12}\))?\s*[:：]?\s*([\d,]{4,})\s*원/ },
+  // "1차시당 30,000원"·"차시당 30,000원" — 수업 1차시 기준 강사료
+  { unit: "HOUR", re: /(?:1?\s*차시|시간)\s*당\s*[:：]?\s*([\d,]{4,})\s*원/ },
 ];
 
 export function baseSalaryOf(text?: string | null): Record<string, unknown> | null {
@@ -174,9 +182,13 @@ export function baseSalaryOf(text?: string | null): Record<string, unknown> | nu
  *   정규직·전일제                        → FULL_TIME
  * 어느 낱말도 없으면 넣지 않는다(없는 고용형태를 만들지 않는다).
  */
-const PART_TIME_WORDS = /(시간\s*선택제|시간제|단시간|시간\s*강사|파트\s*타임|방과후\s*강사|초단시간)/;
+// 2026-12-22: 자유학기 개인위탁·전공실기강사·스포츠클럽강사(pen_job:1187050·1187064·1187061·1187063)는
+// 계약제 시간제 강사인데 employmentType 이 비었다. 강사 구분 낱말을 시간제로 읽는다.
+// ("계약제교원"·"기간제"가 함께 있으면 아래 WEEKLY_HOURS 와 TEMPORARY_WORDS 순서를 따른다)
+const PART_TIME_WORDS =
+  /(시간\s*선택제|시간제|단시간|시간\s*강사|파트\s*타임|방과후\s*강사|초단시간|개인\s*위탁|위탁\s*운영자|전공\s*실기\s*강사|스포츠클럽\s*강사|(?:시간|전공|실기|스포츠클럽)\s*강사)/;
 /** 주당 근무시간 — 36시간 미만이면 시간제(시간선택제)로 본다. "주 40시간"은 전일제 기준이라 해당 없음 */
-const WEEKLY_HOURS = /주\s*(\d{1,3})\s*시간/;
+const WEEKLY_HOURS = /주(?:당)?\s*(\d{1,3})\s*시간/;
 const TEMPORARY_WORDS = /(기간제|계약제|계약직|공무직|임기제|결원\s*대체|대체\s*근무|한시적|촉탁|기간의\s*정함)/;
 const FULL_TIME_WORDS = /(정규직|전일제|full[- ]?time)/i;
 
@@ -196,7 +208,7 @@ export function employmentTypeOf(...texts: (string | null | undefined)[]): strin
  * 시각 범위(09:00~16:00)는 접수 창구 시간인 경우가 많아 넣지 않는다 — 틀린 근무시간보다 빈 칸이 낫다.
  */
 const HOURS_PATTERNS = [
-  /주\s*\d{1,3}\s*시간/g,
+  /주(?:당)?\s*\d{1,3}\s*시간/g,
   /1일\s*\d{1,2}\s*시간/g,
   /주\s*\d\s*일/g,
 ];

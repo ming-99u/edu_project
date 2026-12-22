@@ -106,8 +106,13 @@ def _record_source_status(
 ) -> None:
     """소스별 수집 상태를 edu_source_status 에 남긴다 — /admin·/api/stats 의 source_status (2026-12-20).
 
-    실패를 적을 때는 last_success·last_count 를 지우지 않으려고 기존 행을 먼저 읽는다.
+    실패할 때는 last_success·last_count 를 지우지 않으려고 기존 행을 먼저 읽는다.
     006 SQL 전이라 표가 없으면 upsert 가 오류를 삼키므로 수집을 막지 않는다.
+
+    2026-12-22: consecutive_failures 는 실행 횟수가 아니라 **연속 실패 일수(KST)** 다.
+    예전에는 실패할 때마다 +1 해서 하루 두 번(오전 수동 + 지연 예약) 돌면 두 배로 늘었다
+    (전북 jbe_budget: 실제 16일인데 6으로 표시). 이제 같은 날 재시도는 값을 그대로 두고,
+    이전 last_attempt 의 KST 날짜가 오늘과 다를 때만 +1 한다.
     """
     upsert = getattr(db, "upsert_source_status", None)
     if not callable(upsert):
@@ -120,15 +125,24 @@ def _record_source_status(
             previous = getter(source) or {}
         except Exception:  # noqa: BLE001
             previous = {}
-    # 실패 횟수는 상태 파일(actions cache)이 비어도 DB 에 쌓인 연속 실패 수에서 이어 간다
-    keep_failures = max(int(failures or 0), int(previous.get("consecutive_failures") or 0) + 1)
+    if ok:
+        consecutive = 0
+    else:
+        prev_days = max(int(previous.get("consecutive_failures") or 0), 0)
+        prev_day = collect_guard.kst_date(previous.get("last_attempt"))
+        today = collect_guard.kst_date(now)
+        if prev_day is not None and prev_day == today:
+            # 같은 날 재시도(예: 수동 실행 뒤 지연 예약) — 날짜 수는 늘리지 않는다
+            consecutive = max(prev_days, 1)
+        else:
+            consecutive = prev_days + 1
     row = {
         "source": source,
         "status": status,
         "last_attempt": now.isoformat(timespec="seconds"),
         "last_success": now.isoformat(timespec="seconds") if ok else previous.get("last_success"),
         "last_count": int(count) if ok else previous.get("last_count"),
-        "consecutive_failures": 0 if ok else keep_failures,
+        "consecutive_failures": consecutive,
         "min_expected": int(min_expected) if min_expected else None,
         "note": (note or "")[:300],
         "updated_at": now.isoformat(timespec="seconds"),
