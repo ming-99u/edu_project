@@ -250,4 +250,114 @@ const ld1186920 = J.jobPostingJsonLd(
 assert.equal(ld1186920.hiringOrganization.name, '부산광역시교육청학생예술문화회관', '1186920 고용주가 요약문의 기관명으로 채워진다');
 assert.equal(ld1186920.identifier.name, '부산광역시교육청학생예술문화회관');
 
+// ── 2026-12-22: 자유학기 개인위탁·강사 공고 4건 — 급여·고용형태가 비어 있었다 ────────────
+// 라이브 JSON-LD: 1187050("시간당(45분) 35,000원")·1187064("1차시당 30,000원") baseSalary 없음,
+// 1187050·1187064·1187061·1187063(개인위탁·전공실기강사·스포츠클럽강사) employmentType 없음.
+// 값은 라이브 페이지의 '얼마'·'누가' 칸과 요약 제목(guide.headline) 그대로다.
+const jobBase = {
+  ...base,
+  sourceCode: 'pen_job',
+  validThrough: '2026-12-24',
+  datePosted: '2026-12-21T22:12:46+00:00',
+};
+
+// 급여 파서 — 괄호 낀 '시간당(45분)'·'차시당' 표현
+assert.deepEqual(J.baseSalaryOf('강사료 시간당(45분) 35,000원 · 주당 2시간, 총 34시간').value, {
+  '@type': 'QuantitativeValue',
+  value: 35000,
+  unitText: 'HOUR',
+});
+assert.deepEqual(J.baseSalaryOf('1차시당 30,000원(45분 수업) · 주 2차시(목 6~7교시)').value, {
+  '@type': 'QuantitativeValue',
+  value: 30000,
+  unitText: 'HOUR',
+});
+assert.equal(J.baseSalaryOf('차시당 25,000원').value.value, 25000);
+// 보수가 원문에 없는 글 — 지어내지 않는다(1187061)
+assert.equal(J.baseSalaryOf('보수는 원문에 기재되어 있지 않음 · 근무시간은 수업에 따라 다르며 주당 2시간 내외'), null);
+// 예전에 잡히던 급여는 그대로
+assert.equal(J.baseSalaryOf('월급제(시간당 30,000원) · 주당 4시간(매주 화요일 1~4교시)').value.value, 30000);
+assert.equal(J.baseSalaryOf('월급제 기본급 2,144,500원 + 급식비 160,000원').value.value, 2144500);
+
+const j1187050 = J.jobPostingJsonLd(
+  {
+    ...jobBase,
+    title: '2027학년도 자유학기제 프로그램 개인위탁 운영자 모집(일광중)',
+    headline: '일광중 자유학기 주제선택 개인위탁 4명 — 시간당 35,000원, 12.24. 16:00 마감',
+    description: '부산 일광중학교가 2027학년도 자유학기 주제선택 프로그램 개인위탁 운영자 4명을 모집합니다.',
+    amount: '강사료 시간당(45분) 35,000원 · 주당 2시간, 총 34시간',
+    target: '해당 분야에 전문 능력이 있거나 자격증을 가진 자',
+    sourceId: 'pen-job-1187050',
+    url: 'https://edu.mmooaa.com/post/pen-job-1187050',
+  },
+  TODAY,
+);
+assert.equal(j1187050.baseSalary.value.value, 35000, '1187050 — 시간당(45분) 35,000원');
+assert.equal(j1187050.baseSalary.value.unitText, 'HOUR');
+assert.equal(j1187050.employmentType, 'PART_TIME', '1187050 — 개인위탁 운영자는 시간제');
+assert.equal(j1187050.workHours, '주당 2시간');
+
+const j1187064 = J.jobPostingJsonLd(
+  {
+    ...jobBase,
+    title: '2027학년도 부산예술중학교 자유학기제 프로그램 개인 위탁 운영자(강사) 채용',
+    headline: '부산예술중 자유학기 개인위탁 7명 — 1차시당 30,000원, 12.24. 16:00 마감',
+    description: '부산예술중학교가 2027학년도 자유학기 활동 프로그램 개인위탁 운영자를 모집합니다.',
+    amount: '1차시당 30,000원(45분 수업) · 주 2차시(목 6~7교시) · 국악 1명·피아노듀오 1명·중창 1명·챔버오케스트라 1명·애니메이션 3명',
+    target: '해당 분야에 전문 능력 있거나 자격증을 가진 자',
+    sourceId: 'pen-job-1187064',
+    url: 'https://edu.mmooaa.com/post/pen-job-1187064',
+  },
+  TODAY,
+);
+assert.equal(j1187064.baseSalary.value.value, 30000, '1187064 — 1차시당 30,000원');
+assert.equal(j1187064.baseSalary.value.unitText, 'HOUR');
+assert.equal(j1187064.employmentType, 'PART_TIME', '1187064 — 개인위탁은 시간제');
+
+const j1187061 = J.jobPostingJsonLd(
+  {
+    ...jobBase,
+    title: '2027학년도 부산예술중학교 1차 계약제교원 선발 공고(전공실기강사-음악,미술)',
+    headline: '부산예술중 전공실기강사 — 음악 1명·미술 3명, 주당 2시간 내외, 12.24. 16:00 마감',
+    description: '부산예술중학교가 2027학년도 1차 계약제교원으로 음악전공실기 1명, 미술전공실기 3명을 모집합니다.',
+    amount: '보수는 원문에 기재되어 있지 않음 · 근무시간은 수업에 따라 다르며 주당 2시간 내외',
+    target: '전공과목 4년제 대학·대학원 졸업자',
+    sourceId: 'pen-job-1187061',
+    url: 'https://edu.mmooaa.com/post/pen-job-1187061',
+  },
+  TODAY,
+);
+assert.equal('baseSalary' in j1187061, false, '1187061 — 보수가 원문에 없으면 baseSalary 를 만들지 않는다');
+assert.equal(j1187061.employmentType, 'PART_TIME', '1187061 — 전공실기강사·주당 2시간');
+assert.equal(j1187061.workHours, '주당 2시간');
+
+const j1187063 = J.jobPostingJsonLd(
+  {
+    ...jobBase,
+    title: '2027학년도 부산예술중학교 계약제교원 선발 공고(스포츠클럽 배드민턴,방송댄스)',
+    headline: '부산예술중 스포츠클럽강사 배드민턴·방송댄스 각 1명 — 시간당 30,000원, 12.24. 16:00 마감',
+    description: '부산예술중학교가 2027학년도 스포츠클럽강사로 배드민턴 1명, 방송댄스 1명을 모집합니다.',
+    amount: '월급제(시간당 30,000원) · 주당 4시간(매주 화요일 1~4교시)',
+    target: '내국인으로 체육지도자, 체육 정교사 자격증 소지자 등',
+    sourceId: 'pen-job-1187063',
+    url: 'https://edu.mmooaa.com/post/pen-job-1187063',
+  },
+  TODAY,
+);
+assert.equal(j1187063.baseSalary.value.value, 30000);
+assert.equal(j1187063.employmentType, 'PART_TIME', '1187063 — 스포츠클럽강사·주당 4시간');
+assert.equal(j1187063.workHours, '주당 4시간');
+
+// 기존 고용형태 — 계약제·기간제 교원은 그대로 TEMPORARY
+assert.equal(
+  J.employmentTypeOf('부일전자디자인고 기간제교사 — 디자인(미술) 3명·정보컴퓨터 1명, 12.28. 17:00 마감', '해당 과목 중등학교 교원자격증 소지자'),
+  'TEMPORARY',
+);
+assert.equal(
+  J.employmentTypeOf('2027학년도 부산예술중학교 1차 계약제교원 선발 공고(전공실기강사-음악,미술)'),
+  'PART_TIME',
+  '전공실기강사는 계약제교원이어도 주당 2시간 시간제',
+);
+assert.equal(J.employmentTypeOf('주당 5시간 영어 강사 채용'), 'PART_TIME', '주당 N시간(공백 없음)도 시간제로 읽는다');
+
 console.log('job-posting: ok');

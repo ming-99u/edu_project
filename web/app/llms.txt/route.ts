@@ -1,4 +1,4 @@
-import { fetchProgramStats, listProgramsForLlms } from "@/lib/db";
+import { fetchProgramStats, listProgramsForLlms, listSourceStatusForLlms } from "@/lib/db";
 import { CATEGORY_PAGES, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SIDO_LIST, cleanSummary } from "@/lib/site";
 import { isThinListing } from "@/lib/ad-policy";
 import { deadlineEnd, daysUntil } from "@/lib/deadline";
@@ -6,16 +6,20 @@ import { normalizeSido } from "@/lib/regions";
 import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { CALCULATOR_SEO } from "@/lib/calc-seo";
 import { loadWelfareOffices } from "@/lib/calc-rules";
+import { collectionStatusLine } from "@/lib/llms-status";
 
 // AI 검색(ChatGPT·Claude·Perplexity 등)이 사이트 구조를 빠르게 파악하도록 하는 안내문 (llmstxt.org 형식)
 export const revalidate = false; // 배포 때 만든 안내문을 그대로 (시간 갱신 없음 — docs/isr-cache.md)
 
 export async function GET() {
-  const [programs, stats, offices] = await Promise.all([
+  const [programs, stats, offices, sources] = await Promise.all([
     listProgramsForLlms().catch(() => []),
     fetchProgramStats().catch(() => []),
     loadWelfareOffices().catch(() => []),
+    listSourceStatusForLlms().catch(() => []),
   ]);
+  // 마지막 수집일·막힌 출처 한 줄 (2026-12-22) — 표가 없거나 비면 줄을 넣지 않는다
+  const statusLine = collectionStatusLine(sources);
   // 지침 원문에서 확인한 교육청은 DB(edu_calc_rules) 값에 따라 달라진다 — 안내문이 옛 목록을 말하지 않게 매 배포 때 다시 센다
   const verifiedOffices = offices.filter((o) => o.verified).map((o) => o.code);
   const verifiedLabel = verifiedOffices.length ? verifiedOffices.join("·") : "서울·경기";
@@ -33,6 +37,7 @@ export async function GET() {
     "자료마다 원문 주소와 첨부 지침 파일을 함께 제공하고, 대상·기간·준비서류는 원문에서 확인한 값만 표시합니다.",
     "신청·문의는 각 페이지의 교육청 원문에서 합니다.",
     `운영: 민간 개인 서비스 (소개: ${SITE_URL}/about, 문의: ${SITE_URL}/contact)`,
+    ...(statusLine ? [statusLine] : []),
     "",
     "## 핵심 경로",
     "",

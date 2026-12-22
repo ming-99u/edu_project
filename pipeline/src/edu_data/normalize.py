@@ -534,6 +534,17 @@ def recruit_status(start: str | None, end: str | None, today: dt.date | None = N
 
 
 _CONTRACT_AUDIENCE = ("기간제교원", "기간제 교원", "교육공무직", "공무직", "계약제교원", "무기계약")
+# 2026-12-22: 대상 이름이 주제를 이겨 자료형(지침) 글이 기간제·공무직에 쏠렸다.
+#   ice_labor:3378604 "교육공무직원(특수운영직군 포함) 특별휴가(장기재직휴가) 운영 방안 변경" → 복무·휴가
+#   ice_labor:3378603 "노동절 등 교육공무직원(특수운영직군 포함) 복무 및 보수" → 복무·휴가
+#   ice_labor:3363913 "…교원단체총연합회 2025년 교섭.협의 합의서" → 연수·자격
+#   ("교육공무직원 맞춤형복지제도 운영계획" → 기간제·공무직 은 그대로 둔다 — 주제 우선 목록에 없다)
+# 채용·모집 글("기간제교원 채용(병가 대체)")은 주제 낱말이 있어도 기간제·공무직을 먼저 본다.
+_TOPIC_FIRST = (
+    (re.compile(r"특별\s*휴가|장기\s*재직\s*휴가|연가|병가|분만\s*휴가|복무"), "복무·휴가"),
+    (re.compile(r"교섭|합의서|연수"), "연수·자격"),
+)
+_RECRUIT_TITLE = re.compile(r"채용|모집|선발|임용|구인|공모")
 # 모집·채용 글의 직종 낱말 — 소스 기본 분류가 채용 허브(기간제·공무직)인 게시판에서
 # "○○사 모집" 꼴은 그 자리에 둔다. 2026-12-10: 유아놀이상담사 모집이 본문의 '상담' 낱말에 밀려
 # 제휴·생활로 공개됐다(본문에 '상담'이 열 번 넘게 나오는 채용 공고다).
@@ -551,6 +562,11 @@ def classify(title: str, body: str = "", default: str = "") -> str:
     """
     title_text = clean(title)
     body_text = clean(body)[:4000]
+    # 자료형·지침 글은 대상 이름보다 주제(복무·휴가, 교섭·합의서, 연수)를 먼저 본다 (2026-12-22)
+    if not _RECRUIT_TITLE.search(title_text):
+        for pattern, category in _TOPIC_FIRST:
+            if pattern.search(title_text):
+                return category
     if any(word in title_text for word in _CONTRACT_AUDIENCE):
         return "기간제·공무직"
     # 채용 게시판(기본 분류가 기간제·공무직)의 "○○사 모집" — 본문 키워드 점수보다 소스 기준이 먼저다

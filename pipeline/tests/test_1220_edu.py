@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import io
 import json
 import pathlib
@@ -218,7 +219,17 @@ class SourceStatusRecordTest(unittest.TestCase):
             def collect(self, **kwargs):
                 raise http.ApiError("서버가 연결을 끊었습니다(RemoteDisconnected, 3회 시도)")
 
-        db = FakeDb(previous={"last_success": "2026-12-05T22:00:00+00:00", "last_count": 9})
+        # 2026-12-22: consecutive_failures 는 실행 횟수가 아니라 연속 실패 '일수'(KST)
+        # DB 에 어제까지 15일이 쌓여 있으면 오늘 첫 실패는 16일 — 상태 파일의 fail_count(13, 실행 횟수)는 쓰지 않는다
+        prev_attempt = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).isoformat(timespec="seconds")
+        db = FakeDb(
+            previous={
+                "last_success": "2026-12-05T22:00:00+00:00",
+                "last_count": 9,
+                "last_attempt": prev_attempt,
+                "consecutive_failures": 15,
+            }
+        )
         with tempfile.TemporaryDirectory() as tmp:
             state = pathlib.Path(tmp) / "state.json"
             state.write_text(
@@ -254,7 +265,7 @@ class SourceStatusRecordTest(unittest.TestCase):
         row = db.status_rows[-1]
         self.assertEqual(row["source"], "jbe_budget")
         self.assertEqual(row["status"], "failed")
-        self.assertEqual(row["consecutive_failures"], 14)
+        self.assertEqual(row["consecutive_failures"], 16, "어제까지 15일 연속 실패 + 오늘 = 16일")
         self.assertEqual(row["last_success"], "2026-12-05T22:00:00+00:00", "실패 기록이 마지막 성공 시각을 지우지 않는다")
 
 

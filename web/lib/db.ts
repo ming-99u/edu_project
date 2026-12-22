@@ -1211,7 +1211,19 @@ export interface AdminOverview {
 
 /** 소스별 수집 상태 — /api/stats 의 source_status 와 /admin 이 같이 쓴다 (2026-12-20) */
 export async function listSourceStatus(): Promise<SourceStatusRow[]> {
-  const { data, error } = await db()
+  return readSourceStatus(db());
+}
+
+/**
+ * llms.txt 용 — 배포 때 만든 안내문에 들어가도록 공개 캐시 클라이언트로 읽는다 (2026-12-22).
+ * db()(no-store)로 읽으면 정적 라우트가 매 요청 DB 를 보게 되므로 publicDb 의 캐시를 쓴다.
+ */
+export async function listSourceStatusForLlms(): Promise<SourceStatusRow[]> {
+  return readSourceStatus(publicDb());
+}
+
+async function readSourceStatus(client: ReturnType<typeof db>): Promise<SourceStatusRow[]> {
+  const { data, error } = await client
     .from("edu_source_status")
     .select("source,status,last_attempt,last_success,last_count,consecutive_failures,min_expected,note")
     .order("source", { ascending: true });
