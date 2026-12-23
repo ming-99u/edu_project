@@ -347,6 +347,8 @@ function jsonLd(post: PostData, source: string) {
     // 제목에 채용 학교가 없을 때 본문에서 찾는다 — 고용주를 교육청으로만 내보내지 않게 (2026-12-12)
     body: post.본문_HTML,
     description: postDescription(post),
+    // 해설·첨부 발췌(실무 체크포인트·FAQ·'한눈에 보기')의 고용형태 단서 — 본문에 없어도 읽는다 (2026-12-23)
+    guide: post.해설,
     validThrough: deadlineEnd(post.신청마감일, post.마감일),
     datePosted: post.발행일,
     url: pageUrl,

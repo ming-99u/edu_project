@@ -17,7 +17,12 @@
  *     채용 검색에서 "부산광역시교육청이 이 학교 교사를 뽑는다"로 읽힌다(2026-12-12 점검).
  *  6) 급여·고용형태·근무시간도 페이지에 보이는 문장에서만 읽어 넣는다(2026-12-15) — 없으면 뺀다.
  *     구글 채용 rich result 와 AI 답변이 "얼마 받고 어떻게 일하는지"를 구조화 데이터에서 바로 읽는다.
+ *  7) 고용형태 단서는 화면 칸(제목·'누가'·'얼마')뿐 아니라 **해설·첨부 발췌(guide)** 와 본문에서도 찾는다
+ *     (2026-12-23) — 게시판 본문(content_html)에는 "교육공무직원"만 있고 실제 계약 형태
+ *     ("무기계약", "기간제 근로자·무기계약직 대상 아님")는 첨부 공고문·해설에만 있는 공고가 있었다.
  */
+
+import type { ProgramGuide } from "./program-guide";
 
 export interface JobPostingInput {
   title: string;
@@ -57,6 +62,12 @@ export interface JobPostingInput {
    * ("단시간 근로자", "주 20시간(1일 4시간)"). employmentType·workHours 의 첫 후보다.
    */
   target?: string | null;
+  /**
+   * 상세 해설(programs.guide → post.해설) — 첨부 공고문에서 읽은 발췌(attachmentExcerpt)·'한눈에 보기'·
+   * 실무 체크포인트·FAQ. 고용형태 단서가 본문(content_html)이 아니라 여기에만 있는 공고가 있어
+   * employmentType 판정에 함께 쓴다 (2026-12-23: 1187165 "무기계약", 1187166 "무기계약직 대상 아님").
+   */
+  guide?: ProgramGuide | null;
 }
 
 /**
@@ -226,6 +237,67 @@ const UNLIMITED_CONTRACT = /무기계약/;
 /** 법률 이름 안의 "단시간근로자"를 시간제 근무로 읽지 않는다 */
 const STATUTE_NAMED = /기간제\s*및\s*단시간\s*근로자\s*보호\s*등에\s*관한\s*법률/g;
 
+/**
+ * 해설(ProgramGuide)에서 고용형태 판정에 쓸 문장만 펀다 — '한눈에 보기'(누가·얼마…), 첨부 발췌,
+ * 실무 체크포인트(단계·비고·근거), 체크리스트·서류·실수·FAQ·사례.
+ *
+ * 2026-12-23 라이브 재검증: 1187165 의 "무기계약 확정" 은 실무 체크포인트 6단계·FAQ,
+ * 1187166 의 "무기계약직 대상 아님" 은 실무 체크포인트 6단계 비고·첨부 발췌에만 있었다.
+ * 페이지에 보이는 해설과 첨부 발췌에 있는 문장만 넘긴다 — 없는 낱말을 만들지 않는다.
+ */
+export function guideTextOf(guide?: ProgramGuide | null): string {
+  if (!guide) return "";
+  const parts: string[] = [];
+  const add = (value: unknown) => {
+    if (typeof value === "string" && value.trim()) parts.push(value);
+  };
+  add(guide.headline);
+  add(guide.quick?.who);
+  add(guide.quick?.amount);
+  add(guide.quick?.when);
+  add(guide.quick?.where);
+  add(guide.quick?.schedule);
+  add(guide.attachmentExcerpt);
+  for (const item of guide.checklist ?? []) add(item);
+  for (const item of guide.documents ?? []) add(item);
+  for (const item of guide.mistakes ?? []) add(item);
+  for (const item of guide.compare ?? []) {
+    add(item.name);
+    add(item.diff);
+  }
+  for (const item of guide.faq ?? []) {
+    add(item.q);
+    add(item.a);
+  }
+  for (const item of guide.examples ?? []) {
+    add(item.case);
+    add(item.reason);
+  }
+  const practice = guide.practice;
+  if (practice) {
+    add(practice.approvalNote);
+    for (const step of practice.steps ?? []) {
+      add(step.actor);
+      add(step.action);
+      add(step.system);
+      add(step.note);
+    }
+    for (const doc of practice.docs ?? []) add(doc.name);
+    for (const system of practice.systems ?? []) {
+      add(system.system);
+      add(system.path);
+      add(system.note);
+    }
+    for (const basis of practice.basis ?? []) add(basis.quote);
+    if (practice.season) {
+      add(practice.season.vacation);
+      add(practice.season.semesterStart);
+      add(practice.season.note);
+    }
+  }
+  return parts.join(" ");
+}
+
 export function employmentTypeOf(...texts: (string | null | undefined)[]): string | null {
   const text = texts
     .map((value) => String(value ?? "").replace(/<[^>]+>/g, " "))
@@ -330,10 +402,15 @@ export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToda
       return salary ? { baseSalary: salary } : {};
     })(),
     ...(() => {
-      // 화면 칸(제목·'누가'·'얼마')에서 먼저, 비면 본문 공고문에서 읽는다 — 1187165 "무기계약",
-      // 1187166 "기간제 근로자" 는 본문에만 있었다 (2026-12-23)
+      // 화면 칸(제목·'누가'·'얼마')에서 먼저, 비면 해설·첨부 발췌(guide) → 본문 공고문 순으로 읽는다.
+      // 1187165 "무기계약", 1187166 "기간제 근로자·무기계약직 대상 아님" 은 content_html 이 아니라
+      // 해설(실무 체크포인트·FAQ)과 첨부 발췌에만 있었다 (2026-12-23 라이브 재검증).
+      // 해설에 "교육공무직원"과 "무기계약"이 함께 있어도 employmentTypeOf 우선순위가
+      // 무기계약(FULL_TIME)을 공무직(TEMPORARY)보다 먼저 본다.
       const type =
-        employmentTypeOf(title, input.target, input.amount) ?? employmentTypeOf(input.body);
+        employmentTypeOf(title, input.target, input.amount) ??
+        employmentTypeOf(guideTextOf(input.guide)) ??
+        employmentTypeOf(input.body);
       return type ? { employmentType: type } : {};
     })(),
     ...(() => {
