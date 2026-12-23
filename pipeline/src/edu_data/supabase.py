@@ -372,7 +372,10 @@ class Supabase:
         """한 소스의 지금 상태 — 실패를 기록할 때 마지막 성공 시각·건수를 지우지 않으려고 먼저 읽는다."""
         query = urllib.parse.urlencode(
             {
-                "select": "source,status,last_success,last_count,consecutive_failures",
+                # last_attempt 가 빠져 있으면 cli._record_source_status 의 "같은 날 재시도는 +0" 가드가
+                # 늘 빈 값(None)을 받아 하루에 두 번(apply-refined 2회) 불릴 때마다 +2 로 늘었다
+                # (2026-12-23: jbe_budget 실제 17일인데 consecutive_failures=20).
+                "select": "source,status,last_success,last_count,consecutive_failures,last_attempt",
                 "source": f"eq.{source}",
                 "limit": "1",
             }

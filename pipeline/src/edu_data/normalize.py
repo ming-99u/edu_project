@@ -286,6 +286,39 @@ def _period_label(body: str, match: re.Match[str]) -> str:
     return body[max(0, match.start() - 14): match.start() + 12]
 
 
+# 라벨 창을 자를 경계 — 문장 끝(.)·표 칸(|)·목록 표식("가." "3.") 뒤부터가 이 항목의 라벨이다.
+#   clean() 이 줄바꿈을 공백으로 합치므로 정규식으로 경계를 찾는다.
+_LABEL_BOUNDARY = re.compile(r"(?:[.。|]\s+)|(?:(?<!\d)\d{1,2}\.\s+)|(?:\s[가-하]\.\s+)")
+
+
+def _label_window(body: str, match: re.Match[str], *, back: int = 36) -> str:
+    """매치 바로 앞 항목의 라벨 토막 + 매치 첫머리 — 표 머리글까지 닿도록 넓게 본다.
+
+    2026-12-23 pen_job:1187161 — 게시판 본문이 "3. 채용 기간 : 2027.3.1.~2028.2.29." 뿐이라
+    그 구간이 신청 기간으로 잡혔다. 항목 경계부터만 라벨로 읽어 "채용"을 찾아낸다.
+    첨부 표에서 라벨과 날짜가 떨어진 "5 | | 응시원서 접수 가. 기간: 2026년 12월 21일 ~ 12월 28일"
+    은 경계 뒤 "응시원서 접수 가. 기간:" 전체가 라벨이 된다.
+    """
+    start = max(0, match.start() - back)
+    prefix = body[start: match.start()]
+    cuts = list(_LABEL_BOUNDARY.finditer(prefix))
+    if cuts:
+        prefix = prefix[cuts[-1].end():]
+    return prefix + body[match.start(): match.start() + 12]
+
+
+def _is_term_label(label: str) -> bool:
+    """계약·근무·채용 같은 '이용 기간' 라벨 — 신청 기간이 아니다.
+
+    "채용공고: 2026. 12. 4. ~ 12. 10."(공고문에 적힌 접수 구간)은 예외로 둔다.
+    """
+    if any(word in label for word in _APPLY_LABEL):
+        return False
+    if "공고" in label:
+        return False
+    return any(word in label for word in _PERIOD_NOT)
+
+
 def _best_period(body: str) -> re.Match[str] | None:
     """본문의 기간 표기 중 '신청 기간'다운 것 — 라벨 낱말로 점수를 매기고, 같으면 앞에 있는 것.
 
@@ -296,6 +329,12 @@ def _best_period(body: str) -> re.Match[str] | None:
     best_apply = False
     for match in _PERIOD.finditer(body):
         label = _period_label(body, match)
+        # 2026-12-23 pen_job:1187161 — 본문에 신청 구간이 없고 "채용 기간: 2027.3.1.~2028.2.29."
+        # 만 있으면 그것이 계약기간인데도 신청 기간으로 골라버렸다(apply_end=2028-02-29).
+        # 계약·근무·채용 라벨 구간은 신청 라벨이 없으면 아예 후보에서 뺀다 — 그러면 첨부의
+        # '응시원서 접수' 구간을 읽는 parse_application_period 로 넘어간다.
+        if _is_term_label(_label_window(body, match)):
+            continue
         score = sum(weight for word, weight in _PERIOD_HINTS if word in label)
         if any(word in label for word in _PERIOD_NOT):
             score -= 3
@@ -514,7 +553,11 @@ def parse_application_period(
     section, amended = _current_section(body)
     for target in ((section, body) if amended else (body,)):
         for match in _PERIOD.finditer(target):
-            label = target[max(0, match.start() - 10):match.start() + 10]
+            # 라벨 창을 항목 경계부터 넓게 본다 — "응시원서 접수" 머리글 아래 "가. 기간: …"
+            label = _label_window(target, match)
+            # 계약·근무·채용 라벨이면 신청 기간이 아니다 (2026-12-23)
+            if _is_term_label(label):
+                continue
             if any(word in label for word in _APPLY_HINTS):
                 return _period_bounds(match, body=target, default_year=year)
     return None, None

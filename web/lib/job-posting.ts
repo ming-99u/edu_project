@@ -106,6 +106,18 @@ const ORG_SUFFIX =
 const ORG_NAME = new RegExp(`([가-힣]{2,12}${ORG_SUFFIX})`);
 /** 이름 앞에 붙은 연도 표기 — "2026학년도부산맹학교" 처럼 띄어쓰기 없이 붙은 경우를 걷어 낸다 */
 const ORG_YEAR_PREFIX = /^(?:\d{4}\s*)?(?:학년도|년도|년)\s*/;
+/**
+ * 부서·장소 이름 — 기관 접미사(센터·실·부)가 붙어 ORG_NAME 에 걸려도 고용주가 아니다.
+ *   2026-12-23: 1187158(장산중학교 자유학기제 개인위탁) 의 body "방문 접수 : 2층 교무센터1, 교육과정부"에서
+ *   "교무센터"를 집어 hiringOrganization 이 "교무센터"가 됐다.
+ */
+const ORG_DEPARTMENT =
+  /(?:교무센터|교무실|행정실|교육과정부|총무과|장서개발과|학생지원과|보건실|급식실|교무부|연구부|생활지도부|진로상담부|정보부|체육부|예술부|과학부|시설과|총무부|운영과|기획과|학생복지과|교육지원과|평생교육과|영양관리과|보건교실|상담실)/;
+/**
+ * 학교 약칭 — "모집(장산중)"·"방문(동성초 2층)" 꼴. 괄호·공백 경계 안의 "○○초/중/고"만 "○○초등학교"로 편다.
+ *   1187158 은 제목에 "장산중"만 있고 본문에 부서명만 있어(교무센터) 약칭을 학교명으로 살린다.
+ */
+const ORG_SHORT_SCHOOL = /(?:^|[\s(])([가-힣]{2,5}(?:초|중|고))(?=[)\s,·]|$)/;
 
 /**
  * 글에서 채용 기관(학교) 이름 하나 — 없으면 빈 문자열.
@@ -123,10 +135,19 @@ export function hiringOrgName(
   for (const text of [title, body ?? "", description ?? ""]) {
     const raw = String(text ?? "").replace(/<[^>]+>/g, " ");
     if (!raw.trim()) continue;
-    const match = raw.match(ORG_NAME);
-    if (!match) continue;
-    const name = match[1].replace(ORG_YEAR_PREFIX, "").trim();
-    if (name.length >= 4) return name;
+    // 기관 접미사가 붙은 이름을 앞에서부터 — 교무센터·행정실 같은 부서는 건너뛴다 (2026-12-23)
+    for (const match of raw.matchAll(new RegExp(ORG_NAME.source, "g"))) {
+      const name = match[1].replace(ORG_YEAR_PREFIX, "").trim();
+      if (name.length < 4 || ORG_DEPARTMENT.test(name)) continue;
+      return name;
+    }
+    // 약칭("장산중") — 괄호·공백 경계 안에서만 "장산중학교"로 편다
+    const short = raw.match(ORG_SHORT_SCHOOL);
+    if (short) {
+      const base = short[1];
+      // "초"·"고" 는 "등학교"를, "중" 은 "학교"를 붙인다 (장산중 + 학교)
+      return base.endsWith("중") ? `${base}학교` : `${base}등학교`;
+    }
   }
   return String(fallback ?? "").trim() || "교육청";
 }
@@ -154,6 +175,8 @@ const SALARY_UNITS: { unit: "YEAR" | "MONTH" | "DAY" | "HOUR"; re: RegExp }[] = 
   { unit: "HOUR", re: /(?:시급|시간당|시간\s*급)\s*(?:\([^)]{1,12}\))?\s*[:：]?\s*([\d,]{4,})\s*원/ },
   // "1차시당 30,000원"·"차시당 30,000원" — 수업 1차시 기준 강사료
   { unit: "HOUR", re: /(?:1?\s*차시|시간)\s*당\s*[:：]?\s*([\d,]{4,})\s*원/ },
+  // "40,000원/명"·"40,000원/시"·"40,000/명" — '원'이 없거나 단위가 뒤에 붙는 강사료 표 (2026-12-23 1187173)
+  { unit: "HOUR", re: /([\d,]{4,})\s*원?\s*\/\s*(?:명|시|회|차시|교시)/ },
 ];
 
 export function baseSalaryOf(text?: string | null): Record<string, unknown> | null {
@@ -191,13 +214,29 @@ const PART_TIME_WORDS =
 const WEEKLY_HOURS = /주(?:당)?\s*(\d{1,3})\s*시간/;
 const TEMPORARY_WORDS = /(기간제|계약제|계약직|공무직|임기제|결원\s*대체|대체\s*근무|한시적|촉탁|기간의\s*정함)/;
 const FULL_TIME_WORDS = /(정규직|전일제|full[- ]?time)/i;
+/**
+ * 2026-12-23: 1187165(동성초 조리실무사 — 무기계약·정년퇴직일까지) 와 1187166(시민도서관 — 기간제 근로자,
+ * 무기계약직 대상 아님) 이 employmentType 없이 나갔다.
+ *   · 무기계약(정년까지)은 FULL_TIME — 단 "무기계약직 대상 아님"은 기간제다.
+ *   · 기간제 근로자(법률 문구 "기간제 및 단시간근로자 보호 등에 관한 법률"은 걷어 내고 본다)
+ */
+const NOT_UNLIMITED_CONTRACT = /무기계약직?\s*대상\s*(?:아님|아니)/;
+const LIMITED_CONTRACT = /기간제\s*근로자|기간의\s*정함이\s*있는/;
+const UNLIMITED_CONTRACT = /무기계약/;
+/** 법률 이름 안의 "단시간근로자"를 시간제 근무로 읽지 않는다 */
+const STATUTE_NAMED = /기간제\s*및\s*단시간\s*근로자\s*보호\s*등에\s*관한\s*법률/g;
 
 export function employmentTypeOf(...texts: (string | null | undefined)[]): string | null {
-  const text = texts.map((value) => String(value ?? "")).join(" ");
+  const text = texts
+    .map((value) => String(value ?? "").replace(/<[^>]+>/g, " "))
+    .join(" ")
+    .replace(STATUTE_NAMED, " ");
   if (!text.trim()) return null;
   if (PART_TIME_WORDS.test(text)) return "PART_TIME";
   const weekly = Number(text.match(WEEKLY_HOURS)?.[1] ?? 0);
   if (weekly && weekly < 36) return "PART_TIME";
+  if (NOT_UNLIMITED_CONTRACT.test(text) || LIMITED_CONTRACT.test(text)) return "TEMPORARY";
+  if (UNLIMITED_CONTRACT.test(text)) return "FULL_TIME";
   if (TEMPORARY_WORDS.test(text)) return "TEMPORARY";
   if (FULL_TIME_WORDS.test(text)) return "FULL_TIME";
   return null;
@@ -291,7 +330,10 @@ export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToda
       return salary ? { baseSalary: salary } : {};
     })(),
     ...(() => {
-      const type = employmentTypeOf(title, input.target, input.amount);
+      // 화면 칸(제목·'누가'·'얼마')에서 먼저, 비면 본문 공고문에서 읽는다 — 1187165 "무기계약",
+      // 1187166 "기간제 근로자" 는 본문에만 있었다 (2026-12-23)
+      const type =
+        employmentTypeOf(title, input.target, input.amount) ?? employmentTypeOf(input.body);
       return type ? { employmentType: type } : {};
     })(),
     ...(() => {
