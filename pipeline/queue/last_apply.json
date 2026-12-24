@@ -1,38 +1,63 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-23T22:19:21+00:00",
+  "applied_at": "2026-12-24T22:29:53+00:00",
   "dry_run": false,
   "counts": {
     "applied": 7,
     "published": 7,
     "stale": 0,
     "missing": 0,
-    "rejected": 0,
+    "rejected": 4,
     "skipped": 0,
     "errors": 0,
     "superseded": 0
   },
   "applied": [
-    "pen_job:1187302",
-    "pen_job:1187315",
-    "pen_job:1187307",
-    "pen_job:1187309",
-    "pen_job:1187306",
-    "pen_job:1187312",
-    "pen_job:1187301"
+    "pen_job:1187416",
+    "pen_job:1187432",
+    "pen_job:1187417",
+    "pen_job:1187422",
+    "pen_job:1187431",
+    "pen_job:1187429",
+    "ice_labor:3393742"
   ],
   "published": [
-    "pen_job:1187302",
-    "pen_job:1187315",
-    "pen_job:1187307",
-    "pen_job:1187309",
-    "pen_job:1187306",
-    "pen_job:1187312",
-    "pen_job:1187301"
+    "pen_job:1187416",
+    "pen_job:1187432",
+    "pen_job:1187417",
+    "pen_job:1187422",
+    "pen_job:1187431",
+    "pen_job:1187429",
+    "ice_labor:3393742"
   ],
   "stale": [],
   "missing": [],
-  "rejected": [],
+  "rejected": [
+    {
+      "id": "ice_labor:3378604",
+      "problems": [
+        "AI 가 쓰지 않는 칸: doc_type"
+      ]
+    },
+    {
+      "id": "ice_labor:3378603",
+      "problems": [
+        "AI 가 쓰지 않는 칸: doc_type"
+      ]
+    },
+    {
+      "id": "ice_labor:3389763",
+      "problems": [
+        "AI 가 쓰지 않는 칸: doc_type"
+      ]
+    },
+    {
+      "id": "ice_labor:3384216",
+      "problems": [
+        "AI 가 쓰지 않는 칸: doc_type"
+      ]
+    }
+  ],
   "skipped": [],
   "errors": [],
   "superseded": [],
