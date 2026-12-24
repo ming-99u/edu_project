@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import unittest
+from unittest import mock
 
 from edu_data import reviews
 from edu_data.reviews import TOPICS, ReviewTopic, collect_topic, topic_of
@@ -280,6 +281,34 @@ class MixedTopicTest(unittest.TestCase):
         bodies = {reviews.rewrite_tip(self.BLOG, topic, seed=f"c{i}")["body"] for i in range(24)}
         tails = {body.rsplit(" ", 2)[-2:] and body.split(". ")[-1] for body in bodies}
         self.assertGreaterEqual(len(tails), 2, tails)
+
+
+class NaverSpecTest(unittest.TestCase):
+    """NAVER API HUB 스펙(2027-01-25 16:00 KST~): display 최대 20 — 넘으면 오류, sort=date 없음."""
+
+    def _params(self, **kwargs):
+        seen: dict = {}
+
+        def fake_get_json(url, params=None, **rest):
+            seen.update(params or {})
+            return {"items": []}
+
+        with mock.patch.object(reviews.http, "get_json", fake_get_json), mock.patch.object(
+            reviews, "_credentials", return_value=("id", "secret")
+        ):
+            reviews.search_blog("맞춤형복지 포인트 신청 후기", **kwargs)
+        return seen
+
+    def test_display_capped_at_20_and_sort_sim(self):
+        seen = self._params(display=50, sort="date")
+        self.assertEqual(seen["display"], 20)
+        self.assertEqual(seen["sort"], "sim")
+        self.assertNotIn("start", seen)
+
+    def test_default_display_unchanged(self):
+        seen = self._params()
+        self.assertEqual(seen["display"], 10)
+        self.assertEqual(seen["sort"], "sim")
 
 
 if __name__ == "__main__":
