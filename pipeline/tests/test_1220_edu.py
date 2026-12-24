@@ -57,7 +57,9 @@ class BlockedResponseTest(unittest.TestCase):
         with mock.patch.object(http, "get_text", fake_get):
             adapter("ice_labor").entries(1)
         self.assertIn("Mozilla", seen["headers"]["User-Agent"], "해외 차단 대비 브라우저 UA 를 보낸다")
-        self.assertEqual(seen["headers"]["Referer"], "https://ice.go.kr")
+        # 2026-12-24: 302 한 홉을 줄이러고 www.ice.go.kr 를 바로 부른다 — Referer 도 그 호스트다
+        self.assertEqual(seen["headers"]["Referer"], "https://www.ice.go.kr")
+        self.assertEqual(SOURCES["ice_labor"].base_url, "https://www.ice.go.kr")
 
 
 class GuardFailCountTest(unittest.TestCase):
