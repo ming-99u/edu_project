@@ -96,7 +96,10 @@ SOURCES: dict[str, Any] = {
     "ice_labor": BoardSource(
         code="ice_labor",
         label="인천광역시교육청 노사협력과 자료실",
-        base_url="https://ice.go.kr",
+        # 2026-12-24: `https://ice.go.kr`는 302→www.ice.go.kr 한 홉을 더 거친다.
+        # 해외 러너에서 이 리다이렉트 구간에 메타 리프레시(77B → www.ice.go.kr/law/main.do)가 나와 차단됐다(12-20·12-24).
+        # www 호스트를 직접 부른다(이 작업환경 200·197KB 확인).
+        base_url="https://www.ice.go.kr",
         list_path="/ice/na/ntt/selectNttList.do",
         bbs_id="2084",
         mi="12306",

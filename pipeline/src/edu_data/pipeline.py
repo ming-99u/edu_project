@@ -261,19 +261,47 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
     row["apply_start"] = program.apply_start
     row["apply_end"] = program.apply_end
     # 본문이 "※ 세부내용 첨부파일 확인" 뿐이라 기간을 못 읽은 글 — 첨부한 공고문의 '접수·신청' 라벨 구간에서 읽는다.
+    # 게시판 본문·접수기간 필드와 **다른** 기간이면 첨부 공고문(원문)을 우선하고 충돌을 extra.date_conflict 에 남긴다
+    # (2026-12-24 pen_job:1187309 — 게시판 12.23.~1.6. vs 공고문·접수필드 12.24.~1.5.).
     # 이미 지난 기간은 쓰지 않는다(공개 글을 'expired' 로 잘못 내리지 않게). 2026-12-10 유아놀이상담사 글.
-    if not row.get("apply_end") and not row.get("deadline") and len(program.attachment_text.strip()) >= 80:
+    if len(program.attachment_text.strip()) >= 80:
         start, end = normalize.parse_application_period(
             program.attachment_text, posted_at=program.posted_at
         )
         if end and end >= str(today_kst()):
-            row["apply_start"] = start
-            row["apply_end"] = end
-            row["deadline"] = (
-                normalize.parse_deadline(program.attachment_text, posted_at=program.posted_at) or end
-            )
+            board_start = row.get("apply_start")
+            board_end = row.get("apply_end") or normalize.ymd(row.get("deadline"))
+            if not board_end and not row.get("deadline"):
+                # 기간을 아예 못 읽은 글 — 첨부에서 채운다
+                row["apply_start"] = start
+                row["apply_end"] = end
+                row["deadline"] = (
+                    normalize.parse_deadline(program.attachment_text, posted_at=program.posted_at) or end
+                )
+                filled = True
+            elif (
+                ((start or board_start) != board_start or end != board_end)
+                and _near_dates(start, board_start)
+                and _near_dates(end, board_end)
+            ):
+                # 기간이 이미 있는데 첨부 공고문과 가깝게 어긋난다 — 공고문을 우선하고 충돌을 기록한다
+                extra = dict(row.get("extra") or {})
+                conflict = dict(extra.get("date_conflict") or {})
+                conflict["board"] = {"start": board_start, "end": board_end}
+                conflict["attachment"] = {"start": start, "end": end}
+                conflict["chosen"] = "attachment"
+                extra["date_conflict"] = conflict
+                row["extra"] = extra
+                row["apply_start"] = start or board_start
+                row["apply_end"] = end
+                row["deadline"] = (
+                    normalize.parse_deadline(program.attachment_text, posted_at=program.posted_at) or end
+                )
+                filled = True
+            else:
+                filled = False
             # 요일로 확인하지 못해 1년 이상 미래로 남은 날짜 — 연도 오기 후보를 기록한다(2026-12-19)
-            if any(
+            if filled and any(
                 normalize.future_date_suspect(value, posted_at=program.posted_at)
                 for value in (row["apply_start"], row["apply_end"], row["deadline"])
             ):
@@ -296,6 +324,21 @@ def slug_for(source: str, source_id: str) -> str:
     base = re.sub(r"[^a-z0-9]+", "-", (source or "edu").lower()).strip("-") or "edu"
     number = re.sub(r"[^0-9a-zA-Z]+", "", str(source_id))[:24] or "post"
     return f"{base}-{number}"
+
+
+# 첨부 공고문과 게시판 기간이 이만큼(일) 안에서 어긋나면 같은 공고의 다른 표기로 본다 —
+# 그보다 멀리 떨어진 기간은 첨부의 다른 일정(수업·계약 기간)을 잘못 집은 것이다(2026-12-24 1187301).
+DATE_CONFLICT_DAYS = 14
+
+
+def _near_dates(left: str | None, right: str | None, days: int = DATE_CONFLICT_DAYS) -> bool:
+    """두 날짜가 `days` 일 이내인가 — 한쪽이 비면 판단을 미룬다(True)."""
+    if not left or not right:
+        return True
+    try:
+        return abs((dt.date.fromisoformat(str(left)[:10]) - dt.date.fromisoformat(str(right)[:10])).days) <= days
+    except ValueError:
+        return False
 
 
 def paragraphs_html(text: str) -> str:

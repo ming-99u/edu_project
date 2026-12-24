@@ -111,6 +111,8 @@ class Detail:
     views: int = 0
     body_html: str = ""
     body_text: str = ""
+    # 게시판이 따로 입력한 '접수기간' 필드(예: 2026/12/23 ~ 2027/01/05) — 본문 문장과 다를 수 있다(2026-12-24)
+    receipt_period: str = ""
     attachments: list[Attachment] = field(default_factory=list)
 
 
@@ -266,6 +268,9 @@ def parse_detail(page: str, base_url: str) -> Detail:
                     detail.views = int(re.sub(r"[^\d]", "", value) or 0)
                 except ValueError:
                     detail.views = 0
+            elif label.startswith("접수기간"):
+                # 본문 문장과 별개로 게시판이 구조화해 받는 접수 기간 (2026-12-24 pen_job:1187309)
+                detail.receipt_period = value
 
     body = _div_block(page, "bbsV_cont")
     detail.body_html = body
@@ -320,6 +325,19 @@ class EgovBoard:
         # 해 없는 표 행("접수기간 | 12. 9. ~ 12. 15.")은 게시일의 해를 물려받는다
         start, end = normalize.parse_period(f"{title}\n{body_text}", posted_at=posted_iso)
         deadline = normalize.parse_deadline(body_text, posted_at=posted_iso) or end
+        body_start, body_end = start, end
+        # 게시판 '접수기간' 필드는 본문 문장보다 구조화된 값이라, 둘이 다르면 필드를 우선하고 충돌을 남긴다.
+        # 2026-12-24 pen_job:1187309: 본문 "2026.12.23.~2027.1.6." vs 필드 "2026/12/23 ~ 2027/01/05".
+        field_start = field_end = None
+        if detail.receipt_period:
+            field_start, field_end = normalize.parse_period(
+                f"접수기간 {detail.receipt_period}", posted_at=posted_iso
+            )
+        field_conflict = bool(field_start or field_end) and (field_start, field_end) != (body_start, body_end)
+        if field_start or field_end:
+            start = field_start or start
+            end = field_end or end
+            deadline = end or deadline
         summary_lines = normalize.split_sentences(body_text, limit=2)
         summary = " ".join(summary_lines)[:300]
         amount = extract_amount(body_text)
@@ -327,6 +345,11 @@ class EgovBoard:
         contact = extract_contact(body_text)
         apply_method = extract_apply_method(body_text)
         extra: dict[str, Any] = {"board": self.source.label, "site": urllib.parse.urlsplit(self.source.base_url).netloc, "body_text": body_text[:4000]}
+        if field_conflict:
+            extra["date_conflict"] = {
+                "board_body": {"start": body_start, "end": body_end},
+                "board_field": {"start": field_start, "end": field_end},
+            }
         # 게시일보다 1년 이상 뒤인 날짜 — 요일로 확인하지 못한 연도 오기 후보(2026-12-19)
         if any(normalize.future_date_suspect(value, posted_at=posted_iso) for value in (start, end, deadline)):
             extra["date_suspect"] = True

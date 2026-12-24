@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import pathlib
 import sys
 import unittest
@@ -77,9 +78,11 @@ class DateTest(unittest.TestCase):
         self.assertEqual(normalize.parse_period("기간 없음"), (None, None))
 
     def test_status(self):
+        # 기준일을 고정한다 — 오늘 날짜로 돌리면 2026-12-31 이 7일 안 마감(soon)으로 바뀐다(2026-12-24)
+        today = dt.date(2026, 12, 1)
         self.assertEqual(normalize.recruit_status(None, None), "open")
-        self.assertEqual(normalize.recruit_status("2026-01-01", "2026-12-31"), "open")
-        self.assertEqual(normalize.recruit_status(None, "2020-01-01"), "closed")
+        self.assertEqual(normalize.recruit_status("2026-01-01", "2026-12-31", today=today), "open")
+        self.assertEqual(normalize.recruit_status(None, "2020-01-01", today=today), "closed")
         self.assertEqual(normalize.recruit_status("2099-01-01", None), "unknown")
 
 
