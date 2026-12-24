@@ -1,9 +1,9 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-24T22:31:32+00:00",
+  "applied_at": "2026-12-24T22:37:51+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 4,
+    "applied": 1,
     "published": 0,
     "stale": 0,
     "missing": 0,
@@ -13,10 +13,7 @@
     "superseded": 0
   },
   "applied": [
-    "ice_labor:3378604",
-    "ice_labor:3378603",
-    "ice_labor:3389763",
-    "ice_labor:3384216"
+    "ice_labor:3378604"
   ],
   "published": [],
   "stale": [],
