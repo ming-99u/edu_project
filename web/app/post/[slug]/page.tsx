@@ -431,6 +431,8 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
 
   // 제목 카드·옆 칸은 밖으로 내보내지 않고 본문의 신청 안내로 내린다 — 외부 신청 버튼은 본문 끝과 휴대폰 하단 바뿐
   const applyAnchor = bodyB ? "#apply" : "#apply-cta";
+  // 자료형·서식형은 신청 공고가 아니다 — 상단 버튼도 '신청 방법'이 아니라 원문·기준으로 간다 (2026-12-25)
+  const applyLabel = docType === "material" || docType === "form" ? "원문·기준 보기 ↓" : "신청 방법 보기 ↓";
 
   // 이 글에 실제로 있는 섹션만 — 실무 체크포인트는 목차 두 번째(한눈에 보기 다음)에 둔다
   const toc = [
@@ -566,7 +568,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
                   <div className="flex items-center gap-2 lg:hidden">
                     {post.id && <BookmarkButton programId={post.id} name={post.제목} size="sm" />}
                     {primaryHref && (
-                      <Button label="신청 방법 보기 ↓" href={applyAnchor} />
+                      <Button label={applyLabel} href={applyAnchor} />
                     )}
                   </div>
                 )}
@@ -813,7 +815,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               </p>
               {post.id && <BookmarkButton programId={post.id} name={post.제목} size="lg" />}
               {primaryHref && (
-                <Button label="신청 방법 보기 ↓" variant="ghost" width="100%" href={applyAnchor} />
+                <Button label={applyLabel} variant="ghost" width="100%" href={applyAnchor} />
               )}
             </Card>
             {/* 서식·공고문 — 신청 기간 카드에 이어 두고, 어려운 말 풀이 위에 (휴대폰은 본문 흐름) */}

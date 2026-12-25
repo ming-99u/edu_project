@@ -91,9 +91,17 @@ class NormalizedProgram:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32] if text else ""
 
     def content_hash(self) -> str:
-        """같은 글을 다시 받아도 같은 값 — 멱등 적재의 기준(제목·본문요약·날짜)."""
+        """같은 글을 다시 받아도 같은 값 — 멱등 적재의 기준(원문 제목·본문요약·날짜·주소).
+
+        2026-12-25: 제목은 **원문 제목**(extra.title_raw or name)으로 계산한다.
+        화면용으로 다듬은 제목(name, plain_title 결과)이 해시에 들어가면 제목 다듬기 규칙이 바뀌거나
+        DB 행을 NormalizedProgram 으로 되돌릴 때(row_to_program — name 이 다듬은 제목) 같은 글의
+        해시가 달라져 필요 없는 'changed' 재가공 대기열이 생긴다.
+        """
+        extra = self.extra if isinstance(self.extra, dict) else {}
+        title = str(extra.get("title_raw") or "").strip() or self.name
         payload = json.dumps(
-            [self.name, self.apply_start, self.apply_end, self.deadline, self.summary, self.url],
+            [title, self.apply_start, self.apply_end, self.deadline, self.summary, self.url],
             ensure_ascii=False,
             sort_keys=True,
         )

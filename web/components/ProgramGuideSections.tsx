@@ -81,6 +81,8 @@ export default function ProgramGuideSections({
 }) {
   const interactiveDocs = !!detail && detail.docs.length > 0 && !!slug;
   const interactivePitfalls = !!detail && detail.pitfalls.length > 0;
+  // 자료형·서식형은 "신청" 공고가 아니다 — 체크리스트를 신청 기준 문구로 보여 주지 않는다 (2026-12-25, ice_labor:3393742)
+  const guideDoc = guide.docType === "material" || guide.docType === "form";
   // "첨부 지침에서 확인한 내용"(목차 앞 3줄) 칸은 없앴다 — 첨부 내용은 본문과 아래 해설 칸(대상·서류·함정)이
   // 맡고, 보조 원문 발췌는 상세 페이지가 본문 자리에 `<details>`(기본 닫힘)로만 둔다(2026-12-05).
   return (
@@ -89,7 +91,7 @@ export default function ProgramGuideSections({
       {/* 항목이 하나뿐이면 체크리스트로 보여 줄 게 없다 — 본문의 대상 설명으로 충분 */}
       {guide.checklist && guide.checklist.length >= 2 && (
         <section><Card elevation="low" padding={6}>
-          <SectionHeading color={color} id="check">나도 받을 수 있을까? 체크해 보세요</SectionHeading>
+          <SectionHeading color={color} id="check">{guideDoc ? "적용 대상인지 확인해 보세요" : "나도 받을 수 있을까? 체크해 보세요"}</SectionHeading>
           {guide.checklistMode === "any" && (
             <p className="mb-2 text-xs font-semibold text-[var(--accent-dark)]">이 중 하나에 해당하면 돼요</p>
           )}
@@ -102,7 +104,9 @@ export default function ProgramGuideSections({
             ))}
           </ul>
           <p className="mt-3 text-xs text-[var(--text-subtle)]">
-            {guide.checklistMode === "any" ? "하나라도 해당하면 신청해 볼 만해요." : "모두 해당하면 신청해 볼 만해요."} 최종 자격은 담당 기관 심사로 정해져요.
+            {guideDoc
+              ? "이 기준에 해당하는지 확인해 보세요. 실제 적용은 담당 기관 안내를 따르세요."
+              : `${guide.checklistMode === "any" ? "하나라도 해당하면" : "모두 해당하면"} 신청해 볼 만해요. 최종 자격은 담당 기관 심사로 정해져요.`}
           </p>
         </Card></section>
       )}

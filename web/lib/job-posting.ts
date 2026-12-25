@@ -215,13 +215,15 @@ export function baseSalaryOf(text?: string | null): Record<string, unknown> | nu
  *   시간선택제·단시간·시간강사·주 N시간  → PART_TIME  (기간제라도 근무시간이 짧으면 이쪽이 먼저다)
  *   기간제·계약직·공무직·임기제·결원 대체 → TEMPORARY
  *   정규직·전일제                        → FULL_TIME
+ *   그 밖의 강사 공고                     → PART_TIME  (2026-12-25)
  * 어느 낱말도 없으면 넣지 않는다(없는 고용형태를 만들지 않는다).
  */
 // 2026-12-22: 자유학기 개인위탁·전공실기강사·스포츠클럽강사(pen_job:1187050·1187064·1187061·1187063)는
 // 계약제 시간제 강사인데 employmentType 이 비었다. 강사 구분 낱말을 시간제로 읽는다.
 // ("계약제교원"·"기간제"가 함께 있으면 아래 WEEKLY_HOURS 와 TEMPORARY_WORDS 순서를 따른다)
+// 2026-12-25: pen_job:1187416(시민도서관 평생학습프로그램 강사 36명) — "평생학습프로그램 강사"도 시간제 강사.
 const PART_TIME_WORDS =
-  /(시간\s*선택제|시간제|단시간|시간\s*강사|파트\s*타임|방과후\s*강사|초단시간|개인\s*위탁|위탁\s*운영자|전공\s*실기\s*강사|스포츠클럽\s*강사|(?:시간|전공|실기|스포츠클럽)\s*강사)/;
+  /(시간\s*선택제|시간제|단시간|시간\s*강사|파트\s*타임|방과후\s*강사|초단시간|개인\s*위탁|위탁\s*운영자|전공\s*실기\s*강사|스포츠클럽\s*강사|평생\s*학습(?:\s*프로그램)?\s*강사|(?:시간|전공|실기|스포츠클럽)\s*강사)/;
 /** 주당 근무시간 — 36시간 미만이면 시간제(시간선택제)로 본다. "주 40시간"은 전일제 기준이라 해당 없음 */
 const WEEKLY_HOURS = /주(?:당)?\s*(\d{1,3})\s*시간/;
 const TEMPORARY_WORDS = /(기간제|계약제|계약직|공무직|임기제|결원\s*대체|대체\s*근무|한시적|촉탁|기간의\s*정함)/;
@@ -313,6 +315,21 @@ export function employmentTypeOf(...texts: (string | null | undefined)[]): strin
   if (TEMPORARY_WORDS.test(text)) return "TEMPORARY";
   if (FULL_TIME_WORDS.test(text)) return "FULL_TIME";
   return null;
+}
+
+/** 강사 공고의 마지막 판정 — 다른 고용형태 낱말이 **어디에도** 없을 때만 시간제로 본다 (2026-12-25).
+ *
+ * 2026-12-25: pen_job:1187416(시민도서관 평생학습프로그램 강사 36명)은 제목·대상·급여에
+ * 기존 PART_TIME_WORDS 낱말이 없어 employmentType 이 비었다. "강사" 낱말이 보이면 시간제로 채운다.
+ * "정규직 강사"·"기간제 강사"는 employmentTypeOf 가 먼저 잡으므로 여기까지 오지 않는다.
+ * "강사료" 같은 금액 표기는 강사가 아니다(강사(?!료)).
+ */
+export function instructorTypeOf(...texts: (string | null | undefined)[]): string | null {
+  const text = texts
+    .map((value) => String(value ?? "").replace(/<[^>]+>/g, " "))
+    .join(" ")
+    .replace(STATUTE_NAMED, " ");
+  return /강사(?!료)/.test(text) ? "PART_TIME" : null;
 }
 
 /**
@@ -411,7 +428,8 @@ export function jobPostingJsonLd(input: JobPostingInput, today: string = kstToda
       const type =
         employmentTypeOf(title, input.target, input.amount) ??
         employmentTypeOf(guideTextOf(input.guide)) ??
-        employmentTypeOf(input.body);
+        employmentTypeOf(input.body) ??
+        instructorTypeOf(title, input.target, input.amount, guideTextOf(input.guide), input.body);
       return type ? { employmentType: type } : {};
     })(),
     ...(() => {
