@@ -36,6 +36,49 @@ _TITLE_TAIL = (
 )
 _TAIL_RE = re.compile(r"(?:\s*[,·]?\s*(?:" + "|".join(_TITLE_TAIL) + r"))+\s*$")
 
+# 문장형 게시판 제목의 서술어 꼬리 — "…선발공고 재공고입니다." → "…선발공고 재공고" (2026-12-25)
+# 부산학교인력채용(pen_job) 게시판 제목이 문장으로 끝나는 글이 목록 카드·API·llms.txt 에 그대로 나갔다
+# (1187431·1187432). 꼬리 서술어만 떼고, 뜻을 더하는 말은 건드리지 않는다.
+_SENTENCE_TAIL_RE = re.compile(r"\s*(?:입니다|습니다|합니다|됩니다)\s*[.。]?\s*$")
+
+# 붙여 쓴 게시판 제목(띄어쓰기 없이 올라온 제목)의 최소 띄어쓰기 보정 (2026-12-25)
+#   2027학년도부산예술중학교2차계약제교원선발공고(예술교과-미술)_재공고입니다.
+#   → 2027학년도 부산예술중학교 2차 계약제교원 선발 공고(예술교과-미술) 재공고
+# 띄어 쓴 제목은 건드리지 않는다 — "2027학년도부산…" 꼴(연도 뒤 붙음)이나 12자 넘게 이어진 낱말이 있을 때만 돈다.
+_GLUED_TITLE = re.compile(r"\d{4}\s*학년도[가-힣]|[가-힣]{12,}")
+_TITLE_SPACE_RULES = (
+    # "2027학년도부산예술중학교" → "2027학년도 부산예술중학교" ("2026년도"는 건드리지 않는다)
+    (re.compile(r"(\d{4}\s*(?:학년도|년도|년(?!도)))(?=[가-힣A-Za-z])"), r"\1 "),
+    # "…부산예술중학교2차" → "…부산예술중학교 2차" (기관 이름 뒤에 붙은 숫자·낱말)
+    (re.compile(r"([가-힣]{2,}(?:초등학교|중학교|고등학교|특수학교|유치원|교육지원청|교육청|도서관))(?=[가-힣\d])"), r"\1 "),
+    # "2차계약제" → "2차 계약제" — 차시("1차시")는 건드리지 않는다
+    (re.compile(r"(\d{1,2}\s*차)(?!시)(?=[가-힣])"), r"\1 "),
+    # "자유학기제프로그램" → "자유학기제 프로그램", "프로그램개인위탁" → "프로그램 개인위탁"
+    (re.compile(r"(자유학기제)(?=[가-힣])"), r"\1 "),
+    (re.compile(r"(프로그램)(?=개인\s*위탁)"), r"\1 "),
+    # "…선발공고"·"…채용재공고" → 낱말 경계에 공백
+    # ("재공고"는 이미 나뉜 뒤 한 번 더 "재 공고"로 쪼개지지 않게 따로 둔다)
+    (re.compile(r"([가-힣\)])((?:재공고)(?!문)|(?<!재)공고(?!문)|채용|선발|모집)"), r"\1 \2"),
+    # "개인위탁운영자" → "개인위탁 운영자" ("개인 위탁"으로는 쪼개지 않는다)
+    (re.compile(r"(개인\s*위탁)(?=운영자)"), r"\1 "),
+    # 제목에 섞인 파일명 밑줄("(예술교과-미술)_재공고") — 공백으로
+    (re.compile(r"(?<=[가-힣\d\)\]])_+(?=[가-힣\d\(])"), " "),
+)
+
+
+def _space_title(value: str) -> str:
+    """붙여 쓴 제목에 최소한의 띄어쓰기를 넣는다 — 몇 번에 걸쳐야 낱말 경계가 다 나뉜다."""
+    if not _GLUED_TITLE.search(value):
+        return value
+    for _ in range(4):
+        before = value
+        for pattern, replacement in _TITLE_SPACE_RULES:
+            value = pattern.sub(replacement, value)
+        value = re.sub(r"\s{2,}", " ", value).strip()
+        if value == before:
+            break
+    return value
+
 # 제목 뒤에 붙은 과목·직종 나열 대괄호 — `… 채용 공고[수학,지리,일반사회·윤리 …]` (2026-12-17)
 # 공문 원문 제목이 70~98자가 되어 메타 제목·H1·채용 구조화 데이터에 그대로 나갔다.
 # 열거형(구분자·긴 내용)만 걷어 낸다 — `[공고]`·`[붙임1]` 같은 짧은 꼬리표는 남긴다.
@@ -118,7 +161,9 @@ def plain_title(title: str, *, max_chars: int = 120) -> str:
     value = re.sub(r"\s{2,}", " ", _strip_bracket_enumerations(raw)).strip()
     while previous != value:
         previous = value
+        value = _SENTENCE_TAIL_RE.sub("", value).strip(" ,·-")
         value = _TAIL_RE.sub("", value).strip(" ,·-")
+    value = _space_title(value)
     if len(value) < 6:
         value = raw
     return value[:max_chars]

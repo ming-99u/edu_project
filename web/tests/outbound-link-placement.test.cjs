@@ -28,7 +28,9 @@ assert.ok(ctaIdx > trustIdx, "신청 카드는 신뢰 박스(출처·확인일) 
 
 // ── 3) 상단에서 신청 칸으로 가는 길은 내부 이동만 ───────────────
 assert.match(post, /const applyAnchor = bodyB \? "#apply" : "#apply-cta";/, "내부 이동 앵커는 그대로 둔다");
-assert.match(post, /label="신청 방법 보기 ↓" href=\{applyAnchor\}/, "상단의 '신청 방법 보기 ↓'는 내부 이동이라 남긴다");
+assert.match(post, /label=\{applyLabel\} href=\{applyAnchor\}/, "상단의 '신청 방법 보기 ↓'는 내부 이동이라 남긴다");
+// 2026-12-25: 자료형·서식형은 '원문·기준 보기 ↓' 로 바꿔도 여전히 내부 이동(같은 앵커)이다
+assert.match(post, /const applyLabel = docType === "material" \|\| docType === "form" \? "원문·기준 보기 ↓" : "신청 방법 보기 ↓";/);
 
 // ── 4) 정리 안 된 글 안내 문구에도 외부 링크를 달지 않는다 ──────
 const banner = post.split("교육청 원문 그대로 보여 드려요")[1] || "";
