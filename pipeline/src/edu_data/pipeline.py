@@ -306,6 +306,8 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
                 for value in (row["apply_start"], row["apply_end"], row["deadline"])
             ):
                 row["extra"] = {**(row.get("extra") or {}), "date_suspect": True}
+    # 마감일은 신청 시작일보다 앞설 수 없다 — 사례 문장 날짜 등을 잘못 집었으면 신청 끝일로 보정(2026-12-26)
+    row["deadline"] = _sane_deadline(row.get("deadline"), row.get("apply_start"), row.get("apply_end"))
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))
@@ -317,6 +319,22 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
             content_html=row["content_html"] if from_attachment else None,
         )
     return row
+
+
+def _sane_deadline(deadline: str | None, apply_start: str | None, apply_end: str | None) -> str | None:
+    """마감일이 신청 시작일보다 앞서면 신청 끝일로 바꾼다 — 마감일은 접수보다 먼저 올 수 없다.
+
+    2026-12-26 gne_biz:20260921090459902: 첨부의 경력 산정 사례 문장
+    "A학교 2013.3.1.~ 2014.2.28.까지 (기간제, 대체 등) 1년 근무 후 퇴사"를 마감일로 읽어
+    /api/programs 마감일이 2014-02-28 이 됐다(화면·JSON-LD 는 apply_end 2027-02-28).
+    사례 문맥 제외(normalize.parse_deadline)와 함께 이 불변식으로 한 번 더 막는다.
+    """
+    day = normalize.ymd(deadline)
+    start = normalize.ymd(apply_start)
+    end = normalize.ymd(apply_end)
+    if day and start and end and day < start:
+        return end
+    return deadline
 
 
 def slug_for(source: str, source_id: str) -> str:
