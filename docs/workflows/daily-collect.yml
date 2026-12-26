@@ -1,13 +1,11 @@
 # GitHub 웹에서 Actions 탭 → 이 파일을 그대로 붙여넣을 수 있도록 .github 쪽과 같은 내용을 둔다.
 name: 매일 수집 (교육청 게시판 → Supabase)
 
-# 매일 06:40 KST (21:40 UTC 전날) — 게시판은 하루 한두 번 새 글이 올라온다.
+# 수동 실행(workflow_dispatch)만 남겼다 — 예약 크론은 2026-12-26 사용자 승인으로 뺐다(아침 수집은 피클이 깨운다).
 # 남길 글 20건을 먼저 정하고 그 글들에서 첨부를 읽은 뒤, 규칙 가공·검증을 통과한 글만 DB에 올린다.
 # 첨부 본문은 자르지 않고(전문) 저장한다. 옛 한도로 잘려 저장된 글은 source-refill 이 매일 조금씩 다시 채운다.
 # 새 글은 비공개(pending)로 들어가고, AI 2차 가공(피클·Claude)이 쓴 해설이 검사를 통과해야 공개된다 — docs/ai-refine.md
 on:
-  schedule:
-    - cron: "40 21 * * *"
   workflow_dispatch:
     inputs:
       limit:
@@ -172,7 +170,8 @@ jobs:
             echo "::notice::SUPABASE_SERVICE_ROLE_KEY 가 없어 후기 반영을 건너뜁니다."
             exit 0
           fi
-          python -m edu_data reviews-apply --in data/reviews.json || true
+          # 결과 줄(inserted=N …)은 마지막 '다시 배포' 단계가 읽는다 — 새 팁이 들어오면 화면을 다시 그린다
+          python -m edu_data reviews-apply --in data/reviews.json 2>&1 | tee "$RUNNER_TEMP/reviews_apply.log" || true
 
       - name: 스냅샷 보관
         if: ${{ !cancelled() }}
@@ -186,32 +185,38 @@ jobs:
             pipeline/data/reviews.json
           retention-days: 14
 
-      # 만료·취소·은퇴로 내려간 글과 해설 갱신은 DB 만 바뀐다 — 화면(HTML·사이트맵·llms)은 배포 때 만들어지므로
+      # 만료·취소·은퇴로 내려간 글과 해설 갱신·새 팁은 DB 만 바뀐다 — 화면(HTML·사이트맵·llms)은 배포 때 만들어지므로
       # 여기서 배포를 부르지 않으면 다음 배포까지 옛 목록·캐시가 남는다(2026-12-21: 07:07~07:12 5분간 마감 글이 목록에 남았다).
-      # apply-refined 가 아무것도 바꾸지 않았으면 부르지 않는다 — 배포는 5~7분 걸린다.
-      - name: 만료·갱신분이 있으면 사이트 다시 배포
+      # 새 팁(reviews-apply inserted>0)도 같은 이유로 센다 — 오늘 inserted=1 인데 건너뛰어 /community·/llms.txt 가 하루 묵었다(2026-12-26).
+      # 아무것도 바꾸지 않았으면 부르지 않는다 — 배포는 5~7분 걸린다.
+      - name: 만료·갱신·새 팁이 있으면 사이트 다시 배포
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           LOG="$RUNNER_TEMP/apply_refined.log"
+          TIPS_LOG="$RUNNER_TEMP/reviews_apply.log"
           if [ ! -f "$LOG" ]; then
             echo "apply-refined 로그가 없어 배포 여부를 판단할 수 없습니다 — 배포를 건너뜁니다."
             exit 0
           fi
-          COUNTS=$(python3 - "$LOG" <<'PY'
+          COUNTS=$(python3 - "$LOG" "$TIPS_LOG" <<'PY'
           import pathlib, re, sys
           log = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          tips_log = pathlib.Path(sys.argv[2])
+          tips_text = tips_log.read_text(encoding="utf-8", errors="replace") if tips_log.exists() else ""
           dropped = sum(int(n) for n in re.findall(r"(?:마감 지난 자료|취소·철회 자료|은퇴 소스 글)\s*(\d+)\s*건", log))
           refined = sum(int(n) for n in re.findall(r"refined=(\d+)", log))
           corrected = sum(int(n) for n in re.findall(r"corrected=(\d+)", log))
-          print(f"{dropped} {refined} {corrected} {dropped + refined + corrected}")
+          # 새 팁 — reviews-apply 결과 줄 `inserted=N updated=N …`
+          tips = sum(int(n) for n in re.findall(r"inserted=(\d+)", tips_text))
+          print(f"{dropped} {refined} {corrected} {tips} {dropped + refined + corrected + tips}")
           PY
           )
-          read -r DROPPED REFINED CORRECTED TOTAL <<< "$COUNTS"
-          echo "만료·취소·은퇴 ${DROPPED}건 · 해설 갱신 ${REFINED}건 · 정정 ${CORRECTED}건"
+          read -r DROPPED REFINED CORRECTED TIPS TOTAL <<< "$COUNTS"
+          echo "만료·취소·은퇴 ${DROPPED}건 · 해설 갱신 ${REFINED}건 · 정정 ${CORRECTED}건 · 팁 ${TIPS}건"
           if [ -z "$TOTAL" ] || [ "$TOTAL" = "0" ]; then
-            echo "이번 실행에서 내려가거나 갱신된 글이 없습니다 — 배포를 건너뜁니다."
+            echo "이번 실행에서 내려가거나 갱신된 글·새 팁이 없습니다 — 배포를 건너뜁니다."
             exit 0
           fi
           echo "변경 ${TOTAL}건 — 화면에 바로 보이도록 배포를 겁니다"
