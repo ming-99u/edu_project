@@ -47,6 +47,20 @@ export function reviewTopicLabel(code: string | null | undefined): string {
   return REVIEW_TOPIC_LABELS[code] ?? "현장 팁";
 }
 
+/**
+ * 주제별 계산기 — 공고에 붙지 않은 주제 팁(program_id null) 카드에 붙는 링크 (2026-12-26).
+ * 공고 링크(`/post/<slug>`)가 없는 카드가 맨몸으로 뜨지 않게, 같은 주제의 계산기로 이어 준다.
+ */
+export const REVIEW_TOPIC_CALCULATORS: Record<string, { href: string; label: string }> = {
+  "welfare-points": { href: "/calculator/welfare", label: "맞춤형복지 점수 계산기" },
+  "childcare-hours": { href: "/calculator/childcare-time", label: "육아시간 계산기" },
+  "annual-leave": { href: "/calculator/leave", label: "연가 일수 계산기" },
+};
+
+export function topicCalculator(code: string | null | undefined) {
+  return code ? REVIEW_TOPIC_CALCULATORS[code] ?? null : null;
+}
+
 /** 팁 아래에 한 줄로 붙는 안내 — 출처를 밝히지 않되, 공식 정보가 아님을 분명히 한다 */
 export const FIELD_TIPS_NOTE =
   "공개된 교직원 글을 읽고 다시 쓴 팁이에요. 금액·자격·기한은 공고 원문과 소속 교육청 안내를 확인하세요.";

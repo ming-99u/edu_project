@@ -463,6 +463,26 @@ _GUIDE = re.compile(r"(하세요|하십시오|하시면|하셔야|됩니다|합�
 # 규정·안내 문장의 끝 — 경험 동사가 없으면 경험담이 아니다("청구해야 하고 … 않는다고 합니다")
 _RULE_END = re.compile(r"(합니다|됩니다|입니다|하라고\s*합니다|한다고\s*합니다|해야\s*합니다|하여야\s*합니다)[.!]?$")
 _PAST_EXPERIENCE = re.compile(r"(받았|했|갔|봤|챙겼|냈|왔|줬|됐|었|았|더라|더군)")
+# 문두 접속부사 — 원문 문장을 이어 붙일 때 첫머리에 남는 말. 문장이 이것으로 시작하면 앞 문장을 그대로 이은 티가 난다
+#   (2026-12-26 육아시간 팁: "따라서 초등학교 3학년에 진학했더라도 … 사용할 수 있더라.")
+_LEADING_CONJUNCTION = re.compile(r"^(?:따라서|그래서|그러나|하지만|또한|다만|즉|그리고|그런데|그렇지만|그러므로|한편)\s*,?\s*")
+_EDGE_PUNCT = " \t.,!?~·…\"'“”‘’()[]"
+
+
+def _strip_sentence_edges(sentence: str) -> str:
+    """문장 양끝의 구두점과 문두 접속부사를 걷어 낸다 — 접속부사만 붙여 옮긴 문장도 원문과 비교되게(2026-12-26)."""
+    s = sentence.strip().strip(_EDGE_PUNCT).strip()
+    s = _LEADING_CONJUNCTION.sub("", s).strip()
+    return s.strip(_EDGE_PUNCT).strip()
+
+
+def conjunction_problems(body: str) -> list[str]:
+    """문장이 접속부사로 시작하는가 — 앞 문장을 그대로 이어 붙인 문장(2026-12-26)."""
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", body):
+        found = _LEADING_CONJUNCTION.match(sentence.strip())
+        if found:
+            return [f"문장이 접속부사로 시작함 ('{found.group(0).strip()}') — 앞 문장을 이어 붙인 말투"]
+    return []
 
 
 def _sentences(text: str) -> list[str]:
@@ -474,6 +494,8 @@ def _sentences(text: str) -> list[str]:
             continue
         for sentence in re.split(r"(?<=[.!?。])\s+|(?<=다\.)\s*", line):
             sentence = sentence.strip(" -–—•·\t")
+            # 문두 접속부사는 떼고 고른다 — 팁 본문이 "따라서 …"로 시작하지 않게 (2026-12-26)
+            sentence = _LEADING_CONJUNCTION.sub("", sentence).strip()
             if len(sentence) >= 12:
                 pieces.append(sentence)
     return pieces
@@ -791,6 +813,8 @@ def validate_tip(
         problems.append("1인칭·말투 표시가 없음")
     if re.search(r"(습니다|입니다)[.!]\s*(습니다|입니다)", body):
         problems.append("공문체 문장이 이어짐")
+    # 2026-12-26: "따라서 …" 로 시작하는 문장 — 원문을 이어 붙인 티가 난다
+    problems.extend(conjunction_problems(body))
     # ④ 어미 사전 — 오탈자·기사체 전언
     problems.extend(ending_problems(headline, body))
     # ① 원문·공고 ↔ 주제
@@ -813,9 +837,10 @@ def validate_tip(
     # ②③ 원문 재사용·제목 중복
     problems.extend(reuse_problems(payload, existing))
     if source_text:
-        # 원문 문장을 그대로 옮기면 안 된다 — 40자 이상 같은 구간이 있으면 실패
+        # 원문 문장을 그대로 옮기면 안 된다 — 20자 이상 같은 구간이 있으면 실패.
+        # 문두 접속부사·양끝 구두점은 걷어 내고 비교한다 — "따라서 …"만 붙여 옮긴 문장도 잡히게(2026-12-26)
         for sentence in re.split(r"(?<=[.!?])\s+|\n", body):
-            sentence = sentence.strip()
+            sentence = _strip_sentence_edges(sentence)
             if len(sentence) >= 20 and sentence in source_text:
                 problems.append("원문 문장을 그대로 옮김")
                 break
@@ -835,6 +860,7 @@ def audit_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for row in rows:
         problems = ending_problems(str(row.get("headline") or ""), str(row.get("body") or ""))
+        problems.extend(conjunction_problems(str(row.get("body") or "")))
         key = normalize_headline(str(row.get("headline") or ""))
         others = [other for other in groups.get(key, []) if other and other != str(row.get("id") or "")]
         if others:

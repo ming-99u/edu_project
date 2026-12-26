@@ -3,7 +3,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import Link from "next/link";
-import { FIELD_TIPS_NOTE, reviewTopicLabel, tipExcerpt, type ProgramReview } from "@/lib/reviews";
+import { FIELD_TIPS_NOTE, reviewTopicLabel, tipExcerpt, topicCalculator, type ProgramReview } from "@/lib/reviews";
 
 /**
  * 공고 상세의 "현장 후기·신청 팁".
@@ -41,6 +41,8 @@ export default function FieldTips({ reviews, topic }: { reviews: ProgramReview[]
 /** 목록·게시판용 한 줄 카드 — 공고로 가는 링크가 붙는다 */
 export function FieldTipCard({ review }: { review: ProgramReview }) {
   const href = review.program_slug ? `/post/${encodeURIComponent(review.program_slug)}` : null;
+  // 공고가 없는 주제 팁(program_id null)은 같은 주제의 계산기로 이어 준다(2026-12-26)
+  const calculator = href ? null : topicCalculator(review.topic);
   return (
     <Card elevation="low" padding={4}>
       <div className="flex flex-wrap items-center gap-2">
@@ -53,6 +55,14 @@ export function FieldTipCard({ review }: { review: ProgramReview }) {
       </div>
       <Text as="p" display="block" size="sm" weight="semibold" className="mt-2">{review.headline}</Text>
       <Text as="p" display="block" size="sm" color="secondary" className="mt-1">{tipExcerpt(review.body, 110)}</Text>
+      {calculator ? (
+        <Link
+          href={calculator.href}
+          className="mt-2 inline-block text-[13px] font-semibold text-[var(--accent-dark)] underline-offset-2 hover:underline"
+        >
+          {calculator.label} →
+        </Link>
+      ) : null}
     </Card>
   );
 }
