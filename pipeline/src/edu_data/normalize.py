@@ -515,13 +515,42 @@ def parse_period(
     return _period_bounds(match, body=section, default_year=year)
 
 
+# 사례·예시 문장의 "…까지" — 경력 산정 예시 속 날짜를 마감일로 읽지 않는다 (2026-12-26 gne_biz:20260921090459902).
+#   "◼ A학교 2013.3.1.~ 2014.2.28.까지 (기간제, 대체 등) 1년 근무 후 퇴사"
+#   "◼ 2014.3.1.~ 2021.2.28.까지 기간제, 대체 등으로 경력 7년 보유"
+#   "◼ … 2024.3.1.~ 2025.2.28.(1년)까지 휴직 경력이 있을 경우"
+#   "2023.2.28.까지의 점수 인정"
+# 앞 60자와 뒤 30자만 본다 — 앞뒤 문맥이 사례(학교 이름·예시·근무 후 퇴사·휴직 경력)이면 건너뛴다.
+_EXAMPLE_BEFORE = re.compile(r"A학교|B학교|C학교|예시|사례|근무\s*후|재직\s*후")
+_EXAMPLE_AFTER = re.compile(r"기간제|대체\s*등|근무\s*후|재직\s*후|퇴사|휴직\s*경력|경력\s*\d+\s*년")
+
+
+def _example_deadline(target: str, match: re.Match[str]) -> bool:
+    """사례·예시 문장의 '…까지'인가 — 마감일이 아니라 경력·근무 기간을 적은 예시다."""
+    after = target[match.end(): match.end() + 30]
+    if after.lstrip().startswith("의"):
+        return True  # "2023.2.28.까지의 점수 인정" — 기한이 아니라 기준일이다
+    if _EXAMPLE_AFTER.search(after):
+        return True
+    before = target[max(0, match.start() - 60): match.start()]
+    return bool(_EXAMPLE_BEFORE.search(before))
+
+
+def _first_deadline(target: str) -> re.Match[str] | None:
+    """사례 문장을 뺀 첫 마감 표기."""
+    for match in _DEADLINE.finditer(target):
+        if not _example_deadline(target, match):
+            return match
+    return None
+
+
 def parse_deadline(text: object, *, posted_at: object = None, default_year: object = None) -> str | None:
     """본문에 적힌 마감일 — "…까지"·"마감:" 꼴, 또는 "… ~ 12.10.(목) 16:00까지" 구간의 끝."""
     body = clean(text)
     section, amended = _current_section(body)
     year = default_year if default_year is not None else posted_at
     for target in ((section, body) if amended else (body,)):
-        match = _DEADLINE.search(target)
+        match = _first_deadline(target)
         if match:
             if match.group(1):
                 iso = ymd(f"{match.group(1)}.{match.group(2)}.{match.group(3)}")

@@ -55,7 +55,7 @@ export default async function CommunityPage() {
           <section aria-labelledby="field-tips-board" className="mb-8">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <Heading level={2} id="field-tips-board">현장 후기·신청 팁</Heading>
-              <Text as="p" size="sm" color="secondary">공고마다 붙은 팁을 모았어요</Text>
+              <Text as="p" size="sm" color="secondary">공고와 주제별로 붙은 팁을 모았어요</Text>
             </div>
             <div className="space-y-3">
               {fieldTips.map((review) => <FieldTipCard key={review.id} review={review} />)}

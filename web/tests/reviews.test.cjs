@@ -59,4 +59,11 @@ for (const word of ['블로그', '출처', '요약', '네이버', 'http']) {
   assert.ok(!R.FIELD_TIPS_NOTE.includes(word), `안내 문구에 '${word}' 가 없어야 한다`);
 }
 
+// ── 주제 팁 → 계산기 링크 (2026-12-26) ────────────────────────
+assert.deepEqual(R.topicCalculator('childcare-hours'), { href: '/calculator/childcare-time', label: '육아시간 계산기' });
+assert.deepEqual(R.topicCalculator('welfare-points'), { href: '/calculator/welfare', label: '맞춤형복지 점수 계산기' });
+assert.deepEqual(R.topicCalculator('annual-leave'), { href: '/calculator/leave', label: '연가 일수 계산기' });
+assert.equal(R.topicCalculator('group-insurance'), null, '계산기가 없는 주제는 링크를 붙이지 않는다');
+assert.equal(R.topicCalculator(null), null);
+
 console.log('reviews: ok');
