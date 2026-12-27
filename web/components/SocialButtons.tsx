@@ -36,19 +36,25 @@ export default function SocialButtons({
   enabled: ProviderId[];
   callbackUrl: string;
 }) {
-  const list = PROVIDER_ORDER.filter((id) => enabled.includes(id));
-  if (list.length === 0) return null;
+  // 켜진 provider 는 활성 버튼으로, 구글은 아직 키가 없으면 "준비 중" 비활성
+  // 버튼으로 자리만 보여 준다. 카카오·네이버는 켜지기 전까지 아예 숨긴다.
+  const list = PROVIDER_ORDER.filter((id) => enabled.includes(id) || id === "google");
 
   return (
     <div className="space-y-2">
       {list.map((id) => {
         const m = PROVIDER_META[id];
+        const ready = enabled.includes(id);
         return (
           <button
             key={id}
             type="button"
-            onClick={() => signIn(id, { callbackUrl })}
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-[var(--r-md)] text-[14.5px] font-semibold transition-opacity hover:opacity-90"
+            disabled={!ready}
+            aria-disabled={!ready}
+            onClick={ready ? () => signIn(id, { callbackUrl }) : undefined}
+            className={`flex h-11 w-full items-center justify-center gap-2.5 rounded-[var(--r-md)] text-[14.5px] font-semibold transition-opacity ${
+              ready ? "hover:opacity-90" : "cursor-not-allowed opacity-60"
+            }`}
             style={{
               background: m.bg,
               color: m.fg,
@@ -56,7 +62,7 @@ export default function SocialButtons({
             }}
           >
             <ProviderMark id={id} />
-            {m.label}
+            {ready ? m.label : `${m.label} (준비 중)`}
           </button>
         );
       })}

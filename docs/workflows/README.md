@@ -37,6 +37,10 @@
 
 - 없으면 배포·DB 반영은 **건너뛴다**(빨간 X 가 아니라 안내만 남는다). 넣은 뒤 Actions → Run workflow.
 - `AUTH_SECRET` 은 선택이다. 비워 두면 첫 배포 때 한 번 만들어 Worker 에만 넣는다.
+- 구글 로그인은 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`(또는 `GOOGLE_OAUTH_CLIENT_ID`·
+  `GOOGLE_OAUTH_CLIENT_SECRET`) Secret 쌍을 넣으면 켜진다. 배포 워크플로가 빌드와 Worker
+  비밀값에 함께 전달하고, 없으면 구글 버튼은 "준비 중"으로만 보인다. Google 쪽 승인된
+  리디렉션 URI 는 `https://edu.mmooaa.com/api/auth/callback/google` 다.
 - Supabase 주소는 복지모아 프로젝트 주소가 기본값이라 따로 넣지 않아도 된다(`SUPABASE_URL` Secret 이나
   `NEXT_PUBLIC_SUPABASE_URL` Variable 로 바꿀 수 있다).
 

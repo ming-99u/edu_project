@@ -4,8 +4,9 @@
  * 서버(auth.ts)와 클라이언트(로그인·가입 화면)가 같은 목록을 봐야 하므로
  * "무엇이 켜져 있는지"를 여기 한곳에서 정한다.
  *
- * 키가 설정되지 않은 provider 는 버튼도 뜨지 않는다 —
- * 눌러봐야 에러만 나는 버튼을 보여주지 않기 위함.
+ * 키가 설정되지 않은 provider 는 켜지지 않는다. 카카오·네이버는 버튼도 뜨지 않고,
+ * 구글만 "준비 중" 비활성 버튼으로 자리만 보여 준다(SocialButtons) —
+ * 눌러봐야 에러만 나는 활성 버튼은 보여주지 않기 위함.
  */
 export type ProviderId = "kakao" | "naver" | "google";
 
@@ -37,10 +38,44 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
 /** 화면에 노출할 순서 */
 export const PROVIDER_ORDER: ProviderId[] = ["kakao", "naver", "google"];
 
+/**
+ * provider 별 자격증명 환경변수 이름 — 앞에 있는 쌍이 우선이다.
+ *
+ * 구글은 다른 모아 사이트·공통 설정에서 쓰는 `GOOGLE_OAUTH_CLIENT_ID/SECRET` 도
+ * fallback 으로 받는다. 아이디와 시크릿은 **같은 쌍**에서만 가져온다 —
+ * 서로 다른 OAuth 클라이언트의 값을 섞으면 토큰 교환이 실패한다.
+ * (예전 문서에 적혀 있던 `AUTH_GOOGLE_ID/SECRET` 은 코드가 읽지 않는 이름이라
+ *  문서·.env.example 쪽을 이 이름들로 고쳤다.)
+ */
+const CREDENTIAL_KEYS: Record<ProviderId, [string, string][]> = {
+  kakao: [["KAKAO_CLIENT_ID", "KAKAO_CLIENT_SECRET"]],
+  naver: [["NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET"]],
+  google: [
+    ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+    ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"],
+  ],
+};
+
+/**
+ * 지금 쓸 수 있는 자격증명. 완전한 쌍이 없으면 null.
+ *
+ * auth.ts(NextAuth provider 등록)와 enabledProviders()(버튼·약관 문구)가
+ * 같은 판정을 쓰도록 여기 한곳에서 정한다. 서버 전용.
+ */
+export function providerCredentials(
+  id: ProviderId
+): { clientId: string; clientSecret: string } | null {
+  for (const [idKey, secretKey] of CREDENTIAL_KEYS[id]) {
+    const clientId = process.env[idKey]?.trim();
+    const clientSecret = process.env[secretKey]?.trim();
+    if (clientId && clientSecret) return { clientId, clientSecret };
+  }
+  return null;
+}
+
 /** 키가 둘 다 있어야 그 provider 를 켠다 */
 function configured(id: ProviderId): boolean {
-  const key = id.toUpperCase();
-  return !!process.env[`${key}_CLIENT_ID`] && !!process.env[`${key}_CLIENT_SECRET`];
+  return providerCredentials(id) !== null;
 }
 
 /**
