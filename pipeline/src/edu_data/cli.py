@@ -631,6 +631,20 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
         except SupabaseError as error:
             # 은퇴 소스 정리가 실패해도 반영 결과는 버리지 않는다
             print(f"  ! 은퇴 소스 정리 생략: {error}", file=sys.stderr)
+    # 공개 글 분야 재판정 (2026-12-27) — 분류 규칙을 고친 뒤 다시 수집되지 않는 옛 글의 분야를 맞춘다.
+    # 예: pen_job:1185851(금성고 기간제교사) 제휴·생활 → 기간제·공무직. 제목에 근거가 있을 때만 바꾼다.
+    if db is not None and not args.dry_run and not args.no_reclassify:
+        try:
+            moved = pipeline.reclassify_published(db)
+            if moved.get("fixed"):
+                print(f"분야 재판정 {moved['fixed']}건 정정")
+                for program_id, old, new in moved.get("changed") or []:
+                    print(f"  · {program_id} — {old} → {new}")
+            if moved.get("skipped"):
+                print(f"  ! 분야 재판정 건너뜀 — {moved['skipped']}", file=sys.stderr)
+        except SupabaseError as error:
+            # 재판정이 실패해도 반영 결과는 버리지 않는다
+            print(f"  ! 분야 재판정 생략: {error}", file=sys.stderr)
     if counts.get("rejected"):
         # 공개하지 않은 글은 이유를 남긴다 — 조용히 사라지면 왜 안 올라갔는지 알 수 없다
         for row in rows:
@@ -667,6 +681,28 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
             },
         )
     return 0 if counts["errors"] == 0 else 1
+
+
+def cmd_reclassify(args: argparse.Namespace) -> int:
+    """공개 글 제목으로 분야를 다시 판정 — 다른 것만 보고하거나(드라이런) category 만 고친다.
+
+    apply-refined 뒤에도 매 실행마다 자동으로 돌지만, 분류 규칙을 바꿔 본 뒤 먼저 확인할 때 따로 돌린다.
+    """
+    db = Supabase.from_env()
+    if db is None:
+        raise SupabaseError("SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 가 필요합니다.")
+    result = pipeline.reclassify_published(db, dry_run=args.dry_run)
+    prefix = "드라이런 — " if args.dry_run else ""
+    print(f"{prefix}공개 글 {result['checked']}건 재판정 · 분야가 다른 글 {len(result['changed'])}건")
+    for program_id, old, new in result["changed"]:
+        print(f"  · {program_id} — {old} → {new}")
+    if args.dry_run:
+        print("  (드라이런 — DB 에 쓰지 않았습니다)")
+    else:
+        print(f"  정정 {result['fixed']}건")
+    if result.get("skipped") and not args.dry_run:
+        print(f"  ! 건너뜀 — {result['skipped']}", file=sys.stderr)
+    return 0
 
 
 def _detail_fetcher():
@@ -1169,8 +1205,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="반영 뒤 취소·철회된 자료 내림(status=expired)을 하지 않는다",
     )
+    apply_cmd.add_argument(
+        "--no-reclassify",
+        action="store_true",
+        help="반영 뒤 공개 글 분야 재판정(classify)을 하지 않는다",
+    )
     apply_cmd.add_argument("--today", default=None, help="마감 판단 기준일(KST, YYYY-MM-DD) — 기본은 오늘")
     apply_cmd.set_defaults(func=cmd_apply_refined)
+
+    reclassify_cmd = sub.add_parser("reclassify", help="공개 글 제목으로 분야(classify)를 다시 판정해 다른 것만 고친다")
+    reclassify_cmd.add_argument("--dry-run", action="store_true", help="차이만 보고 DB 에 쓰지 않는다")
+    reclassify_cmd.set_defaults(func=cmd_reclassify)
 
     ai_export = sub.add_parser("ai-export", help="AI 2차 가공 대기열 내보내기 (피클용 — MCP refine_next 와 같다)")
     ai_export.add_argument("--out", default="pending_refine.json")

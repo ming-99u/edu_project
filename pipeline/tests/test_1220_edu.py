@@ -97,6 +97,12 @@ class FakeDb:
     def published_program_titles(self):
         return []
 
+    def published_program_meta(self):
+        return []
+
+    def patch_program(self, program_id, fields, *, content_hash):
+        return False
+
     def mark_cancelled(self, ids):
         return len(ids)
 
