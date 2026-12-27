@@ -228,6 +228,13 @@ class ApplyRefinedExpireTest(unittest.TestCase):
             def mark_cancelled(self, ids):
                 return len(ids)
 
+            # 2026-12-27: 반영 뒤 공개 글 분야 재판정 — 이 대역은 분야가 다른 글 0건으로 답한다
+            def published_program_meta(self):
+                return []
+
+            def patch_program(self, program_id, fields, *, content_hash):
+                return True
+
         return FakeDb()
 
     def _apply(self, extra: list[str], db) -> tuple[int, str]:

@@ -124,6 +124,12 @@ _DEADLINE = re.compile(
 _UNTIL_AFTER_PERIOD = re.compile(
     r"^[.일]?\s*(?:\([^)]{0,12}\)|\d{1,2}\s*[:시]\s*\d{0,2}\s*분?|\s)*시?\s*(?:까지|마감)"
 )
+# 한쪽 날짜 + "까지" — "원서는 12월 11일 13시까지", "12월 11일(금) 18:00까지" (2026-12-27 pen_job:1185851).
+# 기간 구간(~)이 없어 _PERIOD 가 못 읽는 꼴 — 해는 게시일·문서의 해를 물려받는다.
+_SINGLE_UNTIL = re.compile(
+    r"(?:(20\d{2})년\s*)?(\d{1,2})월\s*(\d{1,2})일\s*"
+    + rf"{_WEEKDAY}\s*{_TIME}\s*시?\s*(?:까지|마감)"
+)
 
 
 def strip_control(value: object) -> str:
@@ -589,6 +595,16 @@ def parse_application_period(
                 continue
             if any(word in label for word in _APPLY_HINTS):
                 return _period_bounds(match, body=target, default_year=year)
+        # 구간(~)이 아니라 한쪽 날짜 + "까지" — "원서는 12월 11일 13시까지" (2026-12-27 pen_job:1185851)
+        for match in _SINGLE_UNTIL.finditer(target):
+            label = _label_window(target, match)
+            if _is_term_label(label):
+                continue
+            if any(word in label for word in _APPLY_HINTS):
+                single_year = match.group(1) or _inherit_year(target, match.start(), year)
+                end = ymd(f"{single_year}.{match.group(2)}.{match.group(3)}") if single_year else None
+                if end:
+                    return None, end
     return None, None
 
 

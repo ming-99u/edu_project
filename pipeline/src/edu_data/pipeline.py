@@ -759,6 +759,61 @@ def expire_cancelled_programs(db: Supabase, *, dry_run: bool = False) -> dict[st
     return result
 
 
+# ── 공개 글 분야 재판정 (2026-12-27) ───────────────────────
+# 한 번에 공개 글의 1/5 을 넘고 5건을 넘게 바뀌면 규칙을 잘못 건드렸을 수 있어 건너뛴다(취소·은퇴 정리와 같은 가드).
+RECLASSIFY_GUARD_ROWS = 5
+RECLASSIFY_GUARD_SHARE = 0.2
+
+
+def reclassify_published(db: Supabase, *, dry_run: bool = False) -> dict[str, Any]:
+    """공개 글 제목으로 분야(classify)를 다시 판정해, 지금 분야와 다르면 category 칸만 고친다.
+
+    2026-12-27 pen_job:1185851(금성고 2027 기간제교사 채용): 12-09 분류 개선 전에 들어온 글이
+    게시판 최신 10건 밖으로 밀려 다시 수집되지 않아, 제목이 '기간제교사'인데 분야가 '제휴·생활'로
+    남아 있었다(라이브 /api/programs · JSON-LD serviceType · 브레드크럼). 지금 classify(제목)은
+    '기간제·공무직'을 돌려준다.
+
+    재판정은 **제목**만 본다 — 요약을 본문으로 넘기면 원문 전체(본문)로 분류했던 글에서 본문 1점짜리
+    낱말(강사·수당)로 분야가 뒤집힐 수 있다(2026-12-27 라이브 67행 재현: 제목만 3행 · 제목+요약 6행).
+    규칙이 바뀌어 낡은 행들은 제목에 근거가 있다(1185851 기간제교사, ice_labor:3363913 교섭·합의서,
+    goegn_help:1358668 복무). 제목에 근거가 없으면 지금 분야를 그대로 둔다(classify 의 default).
+
+    지금 분야와 다른 글만 patch_program(원문 지문 조건부)으로 category 만 바꾼다(content_hash·guide·
+    deleted_at·기간은 건드리지 않는다). 돌려주는 값: {"checked", "changed": [(id, 옛 분야, 새 분야)],
+    "fixed", "skipped"}
+    """
+    rows = db.published_program_meta()
+    changed: list[tuple[str, str, str]] = []
+    for row in rows:
+        program_id = str(row.get("id") or "")
+        old = str(row.get("category") or "").strip()
+        name = str(row.get("name") or "")
+        if not program_id or not old or not name:
+            continue
+        new = normalize.classify(name, default=old)
+        if new and new != old:
+            changed.append((program_id, old, new))
+    result: dict[str, Any] = {"checked": len(rows), "changed": changed, "fixed": 0, "skipped": None}
+    if not changed:
+        return result
+    share = len(changed) / max(1, len(rows))
+    if len(changed) > RECLASSIFY_GUARD_ROWS and share > RECLASSIFY_GUARD_SHARE:
+        result["skipped"] = (
+            f"공개 글 {len(rows)}건 중 {len(changed)}건({share:.0%})의 분야가 달라집니다 — "
+            "한 번에 너무 많이 바뀌므로 건너뜁니다(분류 규칙을 확인하세요)"
+        )
+        return result
+    if dry_run:
+        result["skipped"] = "dry-run"
+        return result
+    hashes = {str(row.get("id")): str(row.get("content_hash") or "") for row in rows if row.get("id")}
+    for program_id, _old, new in changed:
+        saved = db.patch_program(program_id, {"category": new}, content_hash=hashes.get(program_id, ""))
+        if saved:
+            result["fixed"] += 1
+    return result
+
+
 # ── 본문 없는 글 다시 읽기(detail-refill) ─────────────────
 # 매일 수집은 게시판 1쪽만 본다. 그 회차에 상세 조회가 실패하면 본문 0자로 저장되고, 글이 1쪽에서
 # 밀려나면 영영 다시 읽히지 않는다 — 2026-12-15 pen_job:1186295 가 그랬다(원문엔 본문이 살아 있는데

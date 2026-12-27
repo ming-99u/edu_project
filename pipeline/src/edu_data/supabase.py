@@ -193,6 +193,29 @@ class Supabase:
                 break
         return out
 
+    def published_program_meta(self, *, cap: int = 5000) -> list[dict[str, Any]]:
+        """공개(published) 글의 id·제목·분야·원문 지문 — 분야 재판정(reclassify_published)에 쓴다 (2026-12-27).
+
+        요약·본문·첨부는 읽지 않는다 — 공개 글 전체(약 67행)를 훑어도 전송량이 작다.
+        content_hash 는 patch_program 이 그사이 원문이 바뀐 글을 건드리지 않게 하는 조건이다.
+        """
+        out: list[dict[str, Any]] = []
+        while len(out) < cap:
+            page = min(1000, cap - len(out))
+            query = (
+                "select=id,name,category,content_hash"
+                "&status=eq.published"
+                "&deleted_at=is.null"
+                f"&order=id&limit={page}&offset={len(out)}"
+            )
+            rows = self._request("GET", f"edu_programs?{query}")
+            if not isinstance(rows, list):
+                break
+            out.extend(row for row in rows if isinstance(row, dict) and row.get("id"))
+            if len(rows) < page:
+                break
+        return out
+
     def mark_cancelled(self, ids: list[str]) -> int:
         """취소·철회된 글을 status='expired' 로 내린다 — 지우지 않는다(상세 주소 유지).
 
