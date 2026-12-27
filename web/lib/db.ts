@@ -16,6 +16,7 @@ import { daysUntil, deadlineEnd, isPastEnd, kstDate, kstToday, openEndFilter } f
 import { rankRecommendations, RECOMMEND_MIN, type RecommendSeed } from "./recommend";
 import { saneAmountText } from "./program-guide";
 import { tidyTitle } from "./site";
+import { activeSourceStatus } from "./program-contact";
 
 // 어떤 상태를 보여 주는지는 lib/program-status.ts 가 정한다. 마감 정리가 내린 글(status='expired')은
 // VISIBLE_STATUS 에 없으므로 목록·검색·추천·비교·사이트맵에서 자동으로 빠진다.
@@ -1228,7 +1229,8 @@ async function readSourceStatus(client: ReturnType<typeof db>): Promise<SourceSt
     .select("source,status,last_attempt,last_success,last_count,consecutive_failures,min_expected,note")
     .order("source", { ascending: true });
   if (error) return []; // 006 SQL 전이면 표가 없다 — 화면은 빈 목록으로 처리
-  return (data ?? []) as SourceStatusRow[];
+  // 2026-12-27: 은퇴한 소스(jbe_budget 등)의 옛 상태 행은 거른다 — 마이그레이션 전에도 바로 사라져 보이게
+  return activeSourceStatus((data ?? []) as SourceStatusRow[]);
 }
 
 export async function getAdminOverview(): Promise<AdminOverview> {
@@ -1260,7 +1262,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   return {
     programs: { visible: rows.length, refined: rows.filter((r) => r.summary).length, withGuide: rows.filter((r) => r.guide).length, closingSoon, byCategory },
     collectRuns: (runs.error ? [] : (runs.data ?? [])) as CollectRunRow[],
-    sourceStatus: (sources.error ? [] : (sources.data ?? [])) as SourceStatusRow[],
+    sourceStatus: sources.error ? [] : activeSourceStatus((sources.data ?? []) as SourceStatusRow[]),
     members: { total: members.count ?? 0, withProfile: profiles.count ?? 0, emailNotify: notify.count ?? 0 },
     rules: (rules.data as AdminOverview["rules"]) ?? null,
     recentChanges: ((changes.data ?? []) as unknown as ChangeRow[]).map((c) => ({

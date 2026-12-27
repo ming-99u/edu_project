@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 전자정부 표준프레임워크 | `selectNttList.do` / `selectNttInfo.do` | `sources/egov_board.py` | 충북·경기·부산·경기 교육지원청 |
 | 오픈웍스 | `BD_selectBbsList.do` / `BD_selectBbs.do` | `sources/openworks.py` | 경남교육청, 서울교육청 부서 홈페이지 |
-| 전북 자체 CMS | `/board/list.jbe` / `/board/view.jbe` | `sources/jbe.py` | 전북교육청 |
+| 전북 자체 CMS | `/board/list.jbe` / `/board/view.jbe` | `sources/jbe.py` | — (2026-12-27 `jbe_budget` 은퇴 후 쓰는 소스 없음, 어댑터만 유지) |
 
 새 게시판은 `sources/__init__.py` 에 그 CMS 에 맞는 항목 한 줄을 더하면 붙습니다.
 
@@ -29,7 +29,7 @@
 |---|---|---|---|---|
 | `gne_biz` | 경남 | 알림마당 **업무자료실** | `https://www.gne.go.kr/user/bbs/BD_selectBbsList.do?q_bbsSn=1464` | 10건 · HWPX/PDF · 제목 주제어 필터 |
 | `sen_welfare` | 서울 | 노사협력담당관 **맞춤형 복지제도 운영** | `https://buseo.sen.go.kr/buseo/bu08/user/bbs/BD_selectBbsList.do?q_bbsSn=1233` | 10건 · HWP 14,828자 |
-| `jbe_budget` | 전북 | 재무과 **부서자료실** | `https://www.jbe.go.kr/office/board/list.jbe?boardId=BBS_0000191&menuCd=DOM_000000717003000000` | 10건 · HWPX · 세션 쿠키 필요 |
+| ~~`jbe_budget`~~ | 전북 | 재무과 **부서자료실** — 2026-12-27 은퇴 | `https://www.jbe.go.kr/office/board/list.jbe?boardId=BBS_0000191&menuCd=DOM_000000717003000000` | 10건 · HWPX · 세션 쿠키 필요 → 12월 내내 21일 연속 연결 끊김(RemoteDisconnected)·성공 기록 없음이라 은퇴. 공개 글 1건(jbe-budget-1140057)은 보존 |
 
 결과: 전자정부 **7/7**, 추가 **3/3** 성공 (총 10개 소스 · 6개 교육청).
 
@@ -65,15 +65,24 @@
   `atnlcAplyListView.do`)을 쓰는데 목록을 JS(XHR)로 그리고, 인천(`edu.ueti.or.kr`)은 자동 접속을 WAF 가 차단한다
   (첫 응답이 "접속이 차단되었습니다" 안내 페이지). 목록 API 주소를 찾고 WAF 를 피하는 별도 작업이 필요하다.
 
-### 전북 재무과(`jbe_budget`) — 2026-12-06 상태
+### 전북 재무과(`jbe_budget`) — 2026-12-06 상태 → 2026-12-27 은퇴
 
 `www.jbe.go.kr` 는 **TLS 핸드셰이크까지 받고 요청을 보내면 응답 없이 연결을 끊는다**. 이 작업 환경·
 한국에 있는 Chrome 브라우저·`r.jina.ai` 어디서나 `ERR_EMPTY_RESPONSE` 라, 헤더·재시도로는 풀리지 않는다
 (해외·클라우드 IP 차단으로 보인다 — 2026-12-19 curl 로 HTTP/1.0·HTTP/2·TLS1.2 를 모두 시도해도 연결이 끊겼다).
-그래서 소스는 그대로 두고(기존 공개 글 유지),
+그래서 한동안은 소스는 그대로 두고(기존 공개 글 유지),
 ① 실패 사유가 로그에 남게 `http.get_text` 가 `RemoteDisconnected` 를 "서버가 연결을 끊었습니다"로 감싸,
 ② 타임아웃 20초·재시도 2회(총 3번 시도, 예전 45초×최대 4번)로 줄여 실패해도 수집을 1분 안쪽으로 묶었다(2026-12-19),
 ③ 대체 전북 게시판은 같은 도메인이라 접근이 같아 보류했다. 전북 자료는 관리자가 브라우저로 직접 볼 수 있다.
+
+**2026-12-27 은퇴**: 그 뒤로도 21일 연속 실패(`edu_source_status.consecutive_failures=21`, 마지막 성공 없음)가
+이어져 레지스트리에서 뺐다. 매일 아침 수집이 이 한 곳에서 1분 가까이 붙들리던 것과 `/llms.txt`·`/admin`·
+`/api/stats` 상태 줄의 "연속 21일 실패"도 함께 사라진다(출처 12곳 중 12곳 정상 수집).
+사용자 결정("기존 건만 유지하고 나머지는 은퇴")에 따라 이미 공개된 글 1건(`jbe_budget:1140057`,
+"2026년도 공무원 주택임차비 지원 계획")은 그대로 보존한다 — `pipeline.RETIRE_PRESERVE_IDS` 에 올려
+`retire_orphan_sources` 가 내리지 않는다(jbe_budget 글은 이 1건뿐이라 이 글 말고 내려갈 글은 없다).
+DB 에 남은 상태 행은 `pipeline/tools/fix_1227_edu_retire_jbe_budget.sql` (멱등, `edu_source_status` 행 삭제만 — `edu_programs` 는 건드리지 않는다)을 운영자가 SQL Editor 에서 실행해 정리한다.
+전북 CMS 어댑터(`sources/jbe.py`)는 다른 전북 게시판이 열리면 쓰려고 남긴다.
 
 ### 붙이지 못한 교육청 (2026-12-02 확인)
 
@@ -150,4 +159,12 @@ PYTHONPATH=src python -m edu_data retire-sources             # 실제로 내린�
 
 안전 가드 두 가지 — ① 활성 소스가 5개 미만이면 레지스트리가 고장 난 것으로 보고 건너뜁니다.
 ② 보이는 글의 절반을 넘고 5건 넘게 한꺼번에 내려가면 사람이 한 번 보게 건너뜁니다
-(`--force` 로 실행). 첫 적용 사례는 보도자료 1건(`/post/goe-press-2383555`)입니다.
+(`--force` 로 실행). 첫 적용 사례는 보도자료 1건(`/post/goe-press-2383555`), 두 번째는 전북 재무과
+(`jbe_budget`, 2026-12-27 은퇴)입니다. 다만 jbe_budget 은 사용자 결정("기존 건만 유지하고 나머지는 은퇴")으로
+그 소스의 기존 공개 글 1건(`/post/jbe-budget-1140057`)을 `pipeline.RETIRE_PRESERVE_IDS` 에 올려 **보존**합니다 —
+은퇴한 소스라도 보존 목록에 있는 글은 내리지 않습니다.
+
+소스를 은퇴하면 `edu_source_status` 의 그 소스 상태 행도 화면에서 빠져야 합니다. 웹은 `ACTIVE_SOURCES`
+(`web/lib/program-contact.ts`, 레지스트리와 테스트로 대조)에 있는 소스의 상태 행만 보여 주고, DB 행은
+`pipeline/tools/fix_1227_edu_retire_jbe_budget.sql` 처럼 `delete from edu_source_status where source=…`
+SQL 로 정리합니다(글은 건드리지 않습니다).

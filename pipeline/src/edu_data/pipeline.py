@@ -641,16 +641,31 @@ RETIRE_MIN_ACTIVE = 5
 # 안전 가드 ② — 공개 글의 절반을 넘고 5건 넘게 한꺼번에 내려가면 사람이 한 번 보게 한다(--force)
 RETIRE_GUARD_ROWS = 5
 RETIRE_GUARD_SHARE = 0.5
+# 은퇴한 소스라도 내리지 않고 남기는 글 — 2026-12-27 사용자 결정("기존 건만 유지하고 나머지는 은퇴").
+# 전북 재무과(jbe_budget)는 21일 연속 접속 끊김으로 소스를 은퇴했지만, 그 전에 들어온 공개 글 1건
+# (jbe_budget:1140057 "2026년도 공무원 주택임차비 지원 계획")은 그대로 보존한다. jbe_budget 글은 이 1건뿐이다.
+RETIRE_PRESERVE_IDS = frozenset({"jbe_budget:1140057"})
 
 
-def orphan_rows(rows: Iterable[dict[str, Any]], active: Iterable[str]) -> list[dict[str, Any]]:
+def orphan_rows(
+    rows: Iterable[dict[str, Any]],
+    active: Iterable[str],
+    *,
+    preserve: Iterable[str] | None = None,
+) -> list[dict[str, Any]]:
     """보이는 글 중 지금 수집 목록(active)에 없는 소스의 글만 고른다.
 
     기준은 **소스 레지스트리**이지 '오늘 수집 0건'이 아니다 — 게시판이 잠깐 죽어 0건인 것과
     소스 목록에서 은퇴한 것은 다르다. 그래서 오늘 스냅샷을 보지 않고 레지스트리로만 판단한다.
+    preserve(기본 RETIRE_PRESERVE_IDS)에 있는 글 id 는 은퇴한 소스라도 그대로 둔다.
     """
     codes = {str(code) for code in (active or []) if code}
-    return [row for row in rows if str(row.get("source") or "") not in codes]
+    keep = RETIRE_PRESERVE_IDS if preserve is None else {str(value) for value in preserve if value}
+    return [
+        row
+        for row in rows
+        if str(row.get("source") or "") not in codes and str(row.get("id") or "") not in keep
+    ]
 
 
 def retire_orphan_sources(
@@ -662,7 +677,9 @@ def retire_orphan_sources(
 ) -> dict[str, Any]:
     """수집 목록에서 빠진(은퇴한) 소스의 공개 글을 비공개(status='retired')로 내린다.
 
-    돌려주는 값: {"retired": 내린(드라이런이면 내릴) 건수, "sources": {코드: 건수}, "skipped": 이유}
+    RETIRE_PRESERVE_IDS 에 있는 글은 은퇴한 소스라도 내리지 않고 그대로 둔다(보존).
+    돌려주는 값: {"retired": 내린(드라이런이면 내릴) 건수, "sources": {코드: 건수}, "skipped": 이유,
+               "preserved": 보존 목록에 걸려 남긴 글 id 목록}
     """
     if active is None:
         # 순환 임포트를 피하려고 함수 안에서 읽는다
@@ -670,7 +687,7 @@ def retire_orphan_sources(
 
         active = SOURCES
     codes = [str(code) for code in active if code]
-    result: dict[str, Any] = {"retired": 0, "sources": {}, "skipped": None}
+    result: dict[str, Any] = {"retired": 0, "sources": {}, "skipped": None, "preserved": []}
     if len(codes) < RETIRE_MIN_ACTIVE and not force:
         result["skipped"] = (
             f"활성 소스가 {len(codes)}개뿐입니다(최소 {RETIRE_MIN_ACTIVE}개) — "
@@ -679,6 +696,12 @@ def retire_orphan_sources(
         return result
     rows = db.visible_program_sources()
     orphans = orphan_rows(rows, codes)
+    # 보존 목록에 막혀 내리지 않은 글 — 남긴 건수를 로그·테스트에서 볼 수 있게 따로 남긴다
+    result["preserved"] = [
+        str(row.get("id") or "")
+        for row in orphan_rows(rows, codes, preserve=())
+        if str(row.get("id") or "") in RETIRE_PRESERVE_IDS
+    ]
     if not orphans:
         return result
     by_source: dict[str, int] = {}
