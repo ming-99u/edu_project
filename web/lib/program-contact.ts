@@ -31,6 +31,27 @@ export const SOURCE_LABEL: Record<string, string> = {
   moe: "교육부",
 };
 
+/** 지금 수집 중인 소스 코드 — pipeline/src/edu_data/sources/__init__.py 의 SOURCES 와 같은 목록.
+ *
+ * 2026-12-27: 전북 재무과(jbe_budget) 은퇴로 13곳 → 12곳. SOURCE_LABEL 에는 은퇴한 goe_press·
+ * jbe_budget 도 남겨 둔다(옛 글·기록의 출처 표시용). 대신 수집 상태(edu_source_status)를 읽을 때는
+ * 이 목록에 있는 소스만 보여 준다 — 은퇴한 소스의 과거 행("연속 21일 실패")이 /llms.txt·/api/stats·
+ * /admin 에 계속 남지 않게. tests/source-label.test.cjs 가 파이프라인 레지스트리와 대조한다.
+ */
+export const ACTIVE_SOURCES = new Set([
+  "cbe_welfare", "cbe_labor", "gew_welfare", "pen_welfare", "ice_labor", "pen_hr",
+  "goegn_help", "gne_biz", "sen_welfare", "jje_hr", "pen_job", "gne_job",
+]);
+
+export function isActiveSource(source?: string | null): boolean {
+  return ACTIVE_SOURCES.has((source ?? "").trim());
+}
+
+/** 수집 상태 행 중 지금 수집 중인 소스만 남긴다(은퇴 소스의 옛 실패 행을 거른다) */
+export function activeSourceStatus<T extends { source?: string | null }>(rows: T[] | null | undefined): T[] {
+  return (rows ?? []).filter((row) => isActiveSource(row?.source));
+}
+
 /** 출처 코드를 화면 문구로 — 모르는 코드는 그대로 보여 준다(빈칸으로 숨기지 않는다) */
 export function sourceLabel(source?: string | null): string | undefined {
   const code = (source ?? "").trim();

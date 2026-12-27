@@ -628,6 +628,8 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
                 print(f"은퇴 소스 글 {retired['retired']}건 내림(status=retired) — {detail}")
             if retired.get("skipped"):
                 print(f"  ! 은퇴 소스 정리 건너뜀 — {retired['skipped']}", file=sys.stderr)
+            if retired.get("preserved"):
+                print(f"  · 은퇴 소스라도 보존 — {', '.join(retired['preserved'])}")
         except SupabaseError as error:
             # 은퇴 소스 정리가 실패해도 반영 결과는 버리지 않는다
             print(f"  ! 은퇴 소스 정리 생략: {error}", file=sys.stderr)
@@ -875,6 +877,8 @@ def cmd_retire_sources(args: argparse.Namespace) -> int:
     if result.get("sources"):
         detail = ", ".join(f"{code} {count}건" for code, count in sorted(result["sources"].items()))
         print(f"은퇴 소스: {detail}")
+    if result.get("preserved"):
+        print(f"  · 은퇴 소스라도 보존 — {', '.join(result['preserved'])}")
     if result.get("skipped") and result["skipped"] != "dry-run":
         print(f"  ! 건너뜀 — {result['skipped']}", file=sys.stderr)
     label = "내릴" if args.dry_run else "내림"

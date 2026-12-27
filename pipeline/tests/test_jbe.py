@@ -9,6 +9,19 @@ from edu_data.sources.jbe import JbeBoard, JbeSource, parse_detail, parse_list
 
 BASE = "https://www.jbe.go.kr"
 
+
+def jbe_source() -> JbeSource:
+    """은퇴한 jbe_budget 과 같은 게시판 설정 — 어댑터 단위 테스트용(레지스트리에는 없다)."""
+    return JbeSource(
+        code="jbe_budget",
+        label="전북특별자치도교육청 재무과 부서자료실",
+        base_url=BASE,
+        board_id="BBS_0000191",
+        menu_cd="DOM_000000717003000000",
+        org="전북특별자치도교육청",
+        region="전북",
+    )
+
 LIST_HTML = """
 <table class="bbs_list_t">
   <thead><tr><th>번호</th><th>제목</th><th>파일</th><th>작성자</th><th>작성일</th><th>조회</th></tr></thead>
@@ -75,16 +88,7 @@ class JbeParseTest(unittest.TestCase):
         self.assertTrue(detail["attachments"][0]["url"].startswith("https://www.jbe.go.kr/office/board/download.jbe"))
 
     def test_to_program(self):
-        source = JbeSource(
-            code="jbe_budget",
-            label="전북특별자치도교육청 재무과 부서자료실",
-            base_url=BASE,
-            board_id="BBS_0000191",
-            menu_cd="DOM_000000717003000000",
-            org="전북특별자치도교육청",
-            region="전북",
-        )
-        board = JbeBoard(source)
+        board = JbeBoard(jbe_source())
         program = board.to_program(parse_list(LIST_HTML, BASE)[1], parse_detail(DETAIL_HTML, BASE))
         self.assertEqual(program.id, "jbe_budget:1204565")
         self.assertEqual(program.region, "전북")
@@ -92,15 +96,21 @@ class JbeParseTest(unittest.TestCase):
         self.assertIn("dataSid=1204565", program.url)
 
     def test_url_shapes(self):
-        board = adapter("jbe_budget")
+        board = JbeBoard(jbe_source())
         self.assertIn("/office/board/list.jbe?boardId=BBS_0000191", board.list_url(1))
         detail = board.detail_url("1204565")
         self.assertIn("/board/view.jbe?", detail)
         self.assertIn("dataSid=1204565", detail)
 
-    def test_registered_source(self):
-        self.assertIn("jbe_budget", SOURCES)
-        self.assertIsInstance(adapter("jbe_budget"), JbeBoard)
+    def test_source_retired_from_registry(self):
+        """2026-12-27: 전북 재무과(jbe_budget)는 21일 연속 접속 끊김으로 은퇴 — 레지스트리에서 뺐다.
+
+        전북 CMS 어댑터(JbeBoard)는 다른 전북 게시판이 열리면 쓰려고 남긴다.
+        """
+        self.assertNotIn("jbe_budget", SOURCES)
+        with self.assertRaises(KeyError):
+            adapter("jbe_budget")
+        self.assertEqual(JbeBoard(jbe_source()).source.code, "jbe_budget")
 
     def test_request_is_retried_with_browser_headers(self):
         """전북교육청이 응답 없이 끊는 동안 — 짧은 타임아웃·재시도·브라우저 헤더로 빨리 포기한다(2026-12-19)."""
@@ -108,7 +118,7 @@ class JbeParseTest(unittest.TestCase):
 
         from edu_data import http
 
-        board = adapter("jbe_budget")
+        board = JbeBoard(jbe_source())
         seen: dict = {}
 
         def fake_get(url, params=None, **kwargs):
@@ -132,7 +142,7 @@ class JbeParseTest(unittest.TestCase):
 
         전북 재무과는 사흘 내리 "→ 0건"만 남아 게시판이 빈 것인지 요청이 막힌 것인지 알 수 없었다.
         """
-        board = adapter("jbe_budget")
+        board = JbeBoard(jbe_source())
 
         def boom(page: int = 1):
             raise TimeoutError("read timed out")

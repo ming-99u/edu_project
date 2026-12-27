@@ -12,7 +12,7 @@ const path = require("node:path");
 const load = require("./_load-ts.cjs");
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const { SOURCE_LABEL, sourceLabel } = load.lib("program-contact");
+const { SOURCE_LABEL, sourceLabel, ACTIVE_SOURCES, isActiveSource, activeSourceStatus } = load.lib("program-contact");
 
 const sourceFile = fs.readFileSync(
   path.join(ROOT, "pipeline", "src", "edu_data", "sources", "__init__.py"),
@@ -33,4 +33,17 @@ for (const code of codes) {
 assert.equal(sourceLabel("some_new_source"), "some_new_source");
 assert.equal(sourceLabel(null), undefined);
 
+// 2026-12-27: 수집 상태 행은 지금 수집 중인 소스만 — 은퇴한 goe_press·jbe_budget 의 옛 실패 행을 거른다.
+// ACTIVE_SOURCES 는 파이프라인 SOURCES(code=…)와 같은 목록이어야 한다(소스를 빼면 여기서도 빠진다).
+assert.deepEqual([...ACTIVE_SOURCES].sort(), [...codes].sort(), "ACTIVE_SOURCES 가 파이프라인 SOURCES 와 같아야 합니다");
+assert.equal(isActiveSource("jbe_budget"), false);
+assert.equal(isActiveSource("cbe_welfare"), true);
+const filtered = activeSourceStatus([
+  { source: "cbe_welfare" },
+  { source: "jbe_budget" },
+  { source: "goe_press" },
+  { source: "gne_job" },
+]);
+assert.deepEqual(filtered.map((r) => r.source), ["cbe_welfare", "gne_job"], "은퇴 소스 상태 행은 빠진다");
+assert.deepEqual(activeSourceStatus(null), []);
 console.log(`source-label: ok (${codes.length}개 소스)`);

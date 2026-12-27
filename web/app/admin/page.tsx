@@ -92,7 +92,7 @@ export default async function AdminHome() {
             <Card elevation="low" padding={5}>
               <Heading level={3} accessibilityLevel={2} className="mb-1">소스 상태</Heading>
               <Text as="p" display="block" size="sm" color="secondary" className="mb-3">
-                최근 수집에서 소스마다 남긴 상태예요. 0건·차단(인천 ice_labor)·연속 실패(전북 jbe_budget)가 여기 보입니다.
+                최근 수집에서 소스마다 남긴 상태예요. 0건·수집 차단·연속 실패처럼 문제가 있는 소스가 여기 보입니다.
               </Text>
               {o.sourceStatus.length ? (
                 <ul className="space-y-1.5 text-[14px]">

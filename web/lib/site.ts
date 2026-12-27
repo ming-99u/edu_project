@@ -7,11 +7,16 @@ export const SITE_NAME = "교원모아";
  * 지금 자료를 모으고 있는 교육청 — 수집 소스(pipeline/src/edu_data/sources)에 있는 곳만.
  * 2026-12-04: "전국 17개 시·도교육청"이라고 쓰고 있었지만 실제로 모으던 곳은 6곳이었다.
  * 수집이 늘면 이 목록과 파이프라인 SOURCES 를 같이 고친다(화면 문구가 자동으로 따라온다).
+ * 2026-12-27: 전북 재무과(jbe_budget) 은퇴 — 전북은 새로 모으는 7곳에서 빼고, 이미 공개된
+ * 전북 자료 1건(jbe-budget-1140057)은 기존 자료로 보존해 보여 준다(PRESERVED_OFFICES).
  */
-export const COLLECTED_OFFICES = ["서울", "경기", "인천", "부산", "충북", "경남", "전북", "제주"] as const;
+export const COLLECTED_OFFICES = ["서울", "경기", "인천", "부산", "충북", "경남", "제주"] as const;
+
+/** 지금은 새로 모으지 않지만 기존 공개 자료를 그대로 보존해 보여 주는 교육청 (2026-12-27 전북) */
+export const PRESERVED_OFFICES = ["전북"] as const;
 
 /** 교육청 수집 범위 안내 — 첫 화면·소개·검색 결과가 같은 말을 하도록 한 곳에 둔다 */
-export const COVERAGE_NOTE = `${COLLECTED_OFFICES.join("·")} 교육청의 공개 자료를 모으고 있고, 나머지 교육청도 게시판 구조를 확인하며 차례로 넓히고 있어요.`;
+export const COVERAGE_NOTE = `${COLLECTED_OFFICES.join("·")} 교육청의 공개 자료를 모으고 있고, ${PRESERVED_OFFICES.join("·")}은 기존 자료만 보존해 보여 드려요. 나머지 교육청도 게시판 구조를 확인하며 차례로 넓히고 있어요.`;
 
 export const SITE_DESCRIPTION =
   "교육청마다 흩어진 교직원 복지·복무·수당·연수 자료를 한곳에 모아 쉽게 정리했어요. " + COVERAGE_NOTE;

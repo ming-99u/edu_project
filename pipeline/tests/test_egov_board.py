@@ -130,10 +130,11 @@ class ProgramMapTest(unittest.TestCase):
             self.assertIn(source.region, {"전국", "서울", "경기", "인천", "부산", "대구", "광주", "대전",
                                           "울산", "세종", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"})
         self.assertGreaterEqual(len(codes), 4, "실제 검증한 소스가 4개 이상이어야 한다")
-        # 2026-12-02 추가한 교육청 — 경남·서울·전북은 어댑터가 다르다
+        # 2026-12-02 추가한 교육청 — 경남·서울은 어댑터가 다르다
         self.assertIn("gne_biz", codes)
         self.assertIn("sen_welfare", codes)
-        self.assertIn("jbe_budget", codes)
+        # 2026-12-27: 전북 재무과(jbe_budget)는 21일 연속 접속 끊김으로 은퇴 — 레지스트리에 없어야 한다
+        self.assertNotIn("jbe_budget", codes)
         # 2026-12-04 추가 — 제주 총무과 자료실(복무·휴가 지침 5건)
         self.assertIn("jje_hr", codes)
 
