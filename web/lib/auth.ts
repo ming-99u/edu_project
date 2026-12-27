@@ -9,14 +9,17 @@ import Kakao from "next-auth/providers/kakao";
 import Naver from "next-auth/providers/naver";
 import bcrypt from "bcryptjs";
 import { isAdminEmail } from "./admin-email";
+import { providerCredentials } from "./oauth-providers";
 import { findMemberByEmail, findMemberBySocial, findMemberById, createMember, touchMemberLogin } from "./db-member";
 
 /** 어떤 소셜이 켜져 있는지는 oauth-providers 가 정한다 (약관·방침 문구도 같은 값을 쓴다) */
 export { enabledProviders } from "./oauth-providers";
 
-function configured(idKey: string, secretKey: string): boolean {
-  return !!process.env[idKey] && !!process.env[secretKey];
-}
+// 자격증명 판정은 oauth-providers 한곳에서 — 버튼·약관이 켜졌다고 보는 provider 와
+// 실제로 등록되는 provider 가 어긋나지 않는다 (구글은 GOOGLE_OAUTH_* fallback 포함)
+const kakaoCredentials = providerCredentials("kakao");
+const naverCredentials = providerCredentials("naver");
+const googleCredentials = providerCredentials("google");
 
 const providers = [
   // 이메일 + 비밀번호 로그인
@@ -50,24 +53,9 @@ const providers = [
   }),
 
   // 소셜 — 키가 설정된 것만 켠다
-  ...(configured("KAKAO_CLIENT_ID", "KAKAO_CLIENT_SECRET")
-    ? [Kakao({
-        clientId: process.env.KAKAO_CLIENT_ID!,
-        clientSecret: process.env.KAKAO_CLIENT_SECRET!,
-      })]
-    : []),
-  ...(configured("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")
-    ? [Naver({
-        clientId: process.env.NAVER_CLIENT_ID!,
-        clientSecret: process.env.NAVER_CLIENT_SECRET!,
-      })]
-    : []),
-  ...(configured("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
-    ? [Google({
-        clientId: process.env.GOOGLE_CLIENT_ID!,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-      })]
-    : []),
+  ...(kakaoCredentials ? [Kakao(kakaoCredentials)] : []),
+  ...(naverCredentials ? [Naver(naverCredentials)] : []),
+  ...(googleCredentials ? [Google(googleCredentials)] : []),
 ];
 
 const SOCIAL_PROVIDERS = new Set(["kakao", "naver", "google"]);

@@ -49,7 +49,9 @@ export default function LoginForm({ enabled }: { enabled: ProviderId[] }) {
           <AxLink href="/privacy" hasUnderline color="inherit">개인정보처리방침</AxLink>에 동의한 것으로 봐요.
         </Text>
       )}
-      {enabled.length > 0 && <Divider label="또는 이메일로" />}
+      {/* 구글 버튼(준비 중 포함)이 항상 위에 있어 구분선도 항상 둔다.
+          동의 고지는 실제로 시작할 수 있는 소셜이 있을 때만 위에서 보여 준다 */}
+      <Divider label="또는 이메일로" />
 
       <form onSubmit={handleSubmit}>
         <VStack gap={3}>

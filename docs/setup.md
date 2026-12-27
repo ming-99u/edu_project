@@ -81,7 +81,15 @@ NEXT_PUBLIC_GA_ID=G-...                    # 선택
 RESEND_API_KEY=...                         # 비밀번호 재설정 메일(선택)
 ```
 
-소셜 로그인은 키를 넣은 것만 켜집니다 (`AUTH_KAKAO_ID/SECRET`, `AUTH_NAVER_ID/SECRET`, `AUTH_GOOGLE_ID/SECRET`).
+소셜 로그인은 키를 넣은 것만 켜집니다 (`KAKAO_CLIENT_ID/SECRET`, `NAVER_CLIENT_ID/SECRET`,
+`GOOGLE_CLIENT_ID/SECRET` — 구글은 `GOOGLE_OAUTH_CLIENT_ID/SECRET` 쌍도 fallback 으로 받습니다.
+아이디와 시크릿은 같은 쌍으로 넣어야 합니다).
+Google OAuth 클라이언트에는 승인된 리디렉션 URI 로
+`https://edu.mmooaa.com/api/auth/callback/google` 를 등록합니다.
+운영 배포에서는 GitHub Secrets 에 `GOOGLE_CLIENT_ID`·`GOOGLE_CLIENT_SECRET`(또는
+`GOOGLE_OAUTH_CLIENT_ID`·`GOOGLE_OAUTH_CLIENT_SECRET`)를 넣으면 배포 워크플로가
+빌드와 Worker 비밀값에 함께 전달합니다. 키가 없으면 로그인·가입 화면의 구글 버튼은
+"준비 중" 비활성으로만 보입니다.
 
 ## 4. 배포·수집 (GitHub Actions)
 

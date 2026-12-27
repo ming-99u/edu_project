@@ -8,6 +8,9 @@ name: Cloudflare 배포 (edu-project)
 #                                                   빌드 중에도 DB 를 읽으므로 없으면 빌드가 실패한다
 #   셋 중 하나라도 없으면 배포를 건너뛴다(빨간 X 아님) — 넣은 뒤 Run workflow 로 다시 돌린다
 #   AUTH_SECRET (선택)                            — 비워 두면 첫 배포 때 한 번 만들어 Worker 에만 넣는다
+#   GOOGLE_CLIENT_ID · GOOGLE_CLIENT_SECRET (선택) — 구글 로그인. GOOGLE_OAUTH_CLIENT_ID ·
+#                                                   GOOGLE_OAUTH_CLIENT_SECRET 쌍도 fallback 으로 받는다.
+#                                                   없으면 구글 버튼은 "준비 중"으로만 보인다
 #   PII_ENC_KEY · PII_INDEX_KEY (선택)             — 개인정보 암·복호화·이메일 조회 열쇠(base64 32바이트).
 #                                                   비워 두면 첫 배포 때 한 번 만들어 Worker 에만 넣는다.
 #                                                   ★ 이미 넣은 열쇠는 배포해도 바꾸지 않는다 — 바꾸면 쌓인 암호문을 못 푼다
@@ -17,6 +20,8 @@ name: Cloudflare 배포 (edu-project)
 # 이 워크플로가 대신 해 주는 것 — Cloudflare 화면에서 따로 할 필요가 없다
 #   · R2 버킷(edu-project-inc-cache)이 없으면 만든다
 #   · Worker 비밀값 SUPABASE_URL · SUPABASE_SERVICE_KEY · AUTH_SECRET 을 배포 뒤에 넣는다
+#   · 구글 로그인 키(GOOGLE_CLIENT_ID/SECRET)가 있으면 빌드와 Worker 비밀값에 함께 넣는다
+#     (로그인 버튼·약관 문구는 빌드 때, 실제 인증은 Worker 가 실행 때 읽는다)
 #   · 개인정보 열쇠 PII_ENC_KEY · PII_INDEX_KEY 도 배포 뒤에 넣는다(없을 때만 새로 만든다)
 on:
   push:
@@ -103,6 +108,11 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
           NEXTAUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          # 구글 로그인 — 로그인 버튼·약관 문구가 빌드 때 켜짐 여부를 정하므로 빌드에도 넘긴다
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
 
       # 사이트가 켜져 있을 때 읽는 값은 GitHub 이 아니라 Worker 에 있어야 한다 — 배포 뒤에 넣는다.
       # AUTH_SECRET 은 GitHub Secret 이 있으면 그 값을, 없으면 Worker 에 아직 없을 때만 한 번 만들어 넣는다
@@ -118,6 +128,10 @@ jobs:
           AUTH_SECRET_VALUE: ${{ secrets.AUTH_SECRET }}
           PII_ENC_KEY_VALUE: ${{ secrets.PII_ENC_KEY }}
           PII_INDEX_KEY_VALUE: ${{ secrets.PII_INDEX_KEY }}
+          GOOGLE_CLIENT_ID_VALUE: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET_VALUE: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_OAUTH_CLIENT_ID_VALUE: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET_VALUE: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           umask 077
@@ -162,6 +176,23 @@ jobs:
                   value = base64.b64encode(secrets.token_bytes(32)).decode()
                   print(f"{name} 이 없어 새로 만들어 Worker 에 넣습니다(값은 출력하지 않습니다).")
               out[name] = value
+
+          # 구글 로그인 키 — 완전한 쌍이 있을 때만 Worker 에 넣는다(기본 쌍 우선, GOOGLE_OAUTH_* fallback).
+          # GitHub Secret 이 없으면 Worker 에 이미 있는 값을 건드리지 않는다(수동으로 넣은 키 보존).
+          google_pair = None
+          for id_name, secret_name in (
+              ("GOOGLE_CLIENT_ID_VALUE", "GOOGLE_CLIENT_SECRET_VALUE"),
+              ("GOOGLE_OAUTH_CLIENT_ID_VALUE", "GOOGLE_OAUTH_CLIENT_SECRET_VALUE"),
+          ):
+              gid = (os.environ.get(id_name) or "").strip()
+              gsecret = (os.environ.get(secret_name) or "").strip()
+              if gid and gsecret:
+                  google_pair = (gid, gsecret)
+                  break
+              if gid or gsecret:
+                  print(f"::warning::{id_name.replace('_VALUE', '')} 쌍이 반쪽이라 구글 로그인을 켜지 않습니다 — 아이디와 시크릿을 같은 쌍으로 넣으세요.")
+          if google_pair:
+              out["GOOGLE_CLIENT_ID"], out["GOOGLE_CLIENT_SECRET"] = google_pair
 
           json.dump(out, open(sys.argv[1], "w"))
           print("넣을 비밀값:", ", ".join(sorted(out)))
