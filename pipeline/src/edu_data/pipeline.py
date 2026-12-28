@@ -250,6 +250,10 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         )
         if attachment_summary:
             row["summary"] = attachment_summary[:300]
+    if not row["summary"] and guide is not None:
+        # 2026-12-28: 요약이 빈 글은 guide(첨부 요약 · headline)에서 파생 — 있는 말만 쓰고 새 사실은 만들지 않는다
+        # (goegn_help:1358668 이 AI 해설만 있고 summary 가 비어 /api/programs 요약이 빈칸이었다)
+        row["summary"] = normalize.summary_from_guide(guide, title=row.get("name") or "")
     row["provider_name"] = program.provider
     row["managing_agency"] = program.agency
     row["benefit_type"] = program.extra.get("benefit_type", "")

@@ -582,6 +582,22 @@ def apply(db: Any, payload: dict[str, Any], *, dry_run: bool = False, now: dt.da
         if problems:
             report["rejected"].append({"id": program_id, "problems": problems})
             continue
+        # 2026-12-28: 공개 전 빈 요약 가드 — 요약이 비면 카드·/api/programs·/llms.txt 가 빈칸이 된다
+        # (goegn_help:1358668 은 AI 가 summary 없이 null 로 써서 유일한 빈 요약 공개 글이 됐다).
+        # AI 가 summary 를 안 줬고 기존 요약도 비면 guide(attachment_summary·headline)에서 파생하고,
+        # 그래도 비면 새 글(pending)은 공개하지 않는다 — 새 사실은 만들지 않는다.
+        existing_summary = str(row.get("summary") or "").strip()
+        summary = str(item.get("summary") or "").strip() or existing_summary
+        if not summary:
+            summary = normalize.summary_from_guide(guide, title=str(row.get("name") or ""))
+        if row.get("status") == PENDING_STATUS and not summary:
+            report["rejected"].append(
+                {
+                    "id": program_id,
+                    "problems": ["요약(summary)이 비어 있음 — AI summary 또는 guide(attachment_summary·headline)에서 파생되지 않아 공개하지 않음"],
+                }
+            )
+            continue
         if dry_run:
             report["applied"].append(program_id)
             continue
@@ -591,8 +607,7 @@ def apply(db: Any, payload: dict[str, Any], *, dry_run: bool = False, now: dt.da
                 report["stale" if result == "stale" else "missing"].append(program_id)
                 continue
             fields: dict[str, Any] = {}
-            summary = str(item.get("summary") or "").strip()
-            if summary:
+            if summary and summary != existing_summary:
                 fields["summary"] = summary[:300]
             if row.get("status") == PENDING_STATUS:
                 fields["status"] = "published"
