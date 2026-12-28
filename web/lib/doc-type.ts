@@ -17,7 +17,16 @@ export type DocKind = "notice" | "material" | "form";
 
 /** 자료형 제목에 흔히 붙는 말 — 공고가 아니라 안내·기준 문서다 */
 const DOC_TITLE =
-  /(지침|운영\s*계획|운영계획|업무\s*처리|업무처리|처리\s*기준|업무처리기준|매뉴얼|편람|내규|규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|시행\s*계획|전보|교육자료|질의\s*응답|심의|회의\s*결과|회의결과|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료)/;
+  /(지침|운영\s*계획|운영계획|업무\s*처리|업무처리|처리\s*기준|업무처리기준|매뉴얼|편람|내규|규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|시행\s*계획|전보|교육자료|질의\s*응답|심의|회의\s*결과|회의결과|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료|합의서|운영\s*방안|운영방안)/;
+
+/**
+ * "안내"는 자료형 제목에 흔하지만(`복무제도 안내`·`단체보험 청구 안내`) 공고형 제목에도 붙는다
+ * (`채용 안내`·`신청 안내`·`지원사업 안내`). 그래서 DOC_TITLE 과 따로 두고, 공고형 낱말(NOTICE_TITLE)이
+ * 없을 때만 자료형으로 본다 (2026-12-28 · 파이프라인 refine.py _ANNOUNCE_TITLE 과 같은 규칭).
+ */
+const ANNOUNCE_TITLE = /안내/;
+/** 공고형 제목 낱말 — 파이프라인 refine.py _NOTICE_TITLE 과 같은 목록 */
+const NOTICE_TITLE = /(모집|공모|접수|신청\s*안내|지원\s*사업|지원\s*계획|추천|선발|채용|공고)/;
 
 /** 서식형 제목 — 파일을 받아 적는 자료다 */
 const FORM_TITLE = /(서식|양식|작성\s*요령|신청서\s*모음|붙임\s*\d*\s*(?:서식|양식))/;
@@ -35,6 +44,8 @@ export function docKind(name: string | null | undefined, fromGuide?: string | nu
   const title = name ?? "";
   if (FORM_TITLE.test(title) && !DOC_TITLE.test(title)) return "form";
   if (DOC_TITLE.test(title)) return "material";
+  // 2026-12-28: "안내" 도 자료형 — 단, 공고형 낱말이 함께 있는 `채용 안내`·`신청 안내` 는 공고형
+  if (ANNOUNCE_TITLE.test(title) && !NOTICE_TITLE.test(title)) return "material";
   return "notice";
 }
 

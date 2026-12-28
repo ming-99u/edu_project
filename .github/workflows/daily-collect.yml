@@ -210,11 +210,14 @@ jobs:
           corrected = sum(int(n) for n in re.findall(r"corrected=(\d+)", log))
           # 새 팁 — reviews-apply 결과 줄 `inserted=N updated=N …`
           tips = sum(int(n) for n in re.findall(r"inserted=(\d+)", tips_text))
-          print(f"{dropped} {refined} {corrected} {tips} {dropped + refined + corrected + tips}")
+          # 2026-12-28: 분야 재판정 — apply-refined 결과 줄 `분야 재판정 N건 정정`.
+          # 오늘 재판정 2건이 DB(category)만 바뀌고 여기 합산에 없어 자동 배포를 빠져나갔다(07:15 수동 dispatch 로 해결).
+          reclassified = sum(int(n) for n in re.findall(r"분야 재판정\s*(\d+)\s*건", log))
+          print(f"{dropped} {refined} {corrected} {tips} {reclassified} {dropped + refined + corrected + tips + reclassified}")
           PY
           )
-          read -r DROPPED REFINED CORRECTED TIPS TOTAL <<< "$COUNTS"
-          echo "만료·취소·은퇴 ${DROPPED}건 · 해설 갱신 ${REFINED}건 · 정정 ${CORRECTED}건 · 팁 ${TIPS}건"
+          read -r DROPPED REFINED CORRECTED TIPS RECLASSIFIED TOTAL <<< "$COUNTS"
+          echo "만료·취소·은퇴 ${DROPPED}건 · 해설 갱신 ${REFINED}건 · 정정 ${CORRECTED}건 · 팁 ${TIPS}건 · 분야 재판정 ${RECLASSIFIED}건"
           if [ -z "$TOTAL" ] || [ "$TOTAL" = "0" ]; then
             echo "이번 실행에서 내려가거나 갱신된 글·새 팁이 없습니다 — 배포를 건너뜁니다."
             exit 0

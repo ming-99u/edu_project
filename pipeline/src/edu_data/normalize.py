@@ -863,3 +863,34 @@ def tidy_summary(value: object, *, title: object = "", max_chars: int = 300) -> 
     if len(body) > max_chars:
         body = body[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;·") + "…"
     return body
+
+
+def summary_from_guide(guide: Any, *, title: object = "", max_chars: int = 300) -> str:
+    """요약(summary)이 빈 글의 카드·API 요약을 이미 만든 guide 안의 말로만 채운다 (2026-12-28).
+
+    왜: `goegn_help:1358668`(경기도교육감 소속 교육공무직원 복무제도 안내)은 AI 가 해설(guide)만 쓰고
+    summary 를 비워 두어(null) 공개 66건 중 유일하게 `/api/programs` 의 `요약` 이 빈 글이 됐다.
+    guide 에는 이미 첨부 공고문을 정리한 `attachment_summary`(2~3문장)와 `headline`·`quick` 이 있다 —
+    **새 사실을 만들지 않고** 그 안의 문장만 고른다.
+      1) guide.attachment_summary — tidy_summary 로 상투어만 걷어 내고 쓴다
+      2) 없으면 headline + quick.who 한 문장
+    둘 다 없으면 빈 문자열 — 호출부가 공개 전 가드(ai_refine.apply)로 막는다.
+    """
+    if not isinstance(guide, dict):
+        return ""
+    attachment = tidy_summary(guide.get("attachment_summary") or "", title=title, max_chars=max_chars)
+    if attachment:
+        return attachment[:max_chars]
+    headline = clean(guide.get("headline") or "")
+    quick = guide.get("quick") if isinstance(guide.get("quick"), dict) else {}
+    who = clean(quick.get("who") or "")
+    when = clean(quick.get("when") or "")
+    parts = []
+    if headline:
+        parts.append(headline if headline[-1] in ".!?。！？" else f"{headline}.")
+    if who:
+        parts.append(f"대상은 {who}.")
+    text = " ".join(parts).strip() or when
+    if len(text) > max_chars:
+        text = text[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;·") + "…"
+    return text

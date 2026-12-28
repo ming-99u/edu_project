@@ -49,6 +49,32 @@ const PERSONAL_APIS = [
   "/api/match",
 ];
 
+// 예전에 퍼진 글별 공유 이미지 주소는 기본 이미지로
+const LEGACY_REDIRECTS = [{ source: "/og", destination: "/og-default.png", permanent: true }];
+
+/**
+ * 분야 이름(한글)으로 추측한 주소 → 영문 슬러그 주소 (301 영구 이동, 2026-12-28).
+ *
+ * 12-22~25 통합 점검 스크립트가 `/category/기간제·공무직` · `/category/연수·자격` 으로 잘못 들어가
+ * 404(GA4 404 노이즈 14뷰)가 났다. 실제 분야 주소는 영문 슬러그(`/category/contract`·`/category/training`)다.
+ * 누가 검색·AI 답변에서 한글 주소로 들어와도 살아나게 6개 분야 모두 301 로 보낸다.
+ * source 는 반드시 **URL 인코딩한 모양**으로 적는다 — Next 는 들어온 경로의 인코딩된 값과 맞춘다
+ * (복지모아 next.config.js 의 지역 이름 리다이렉트와 같은 방식).
+ */
+const CATEGORY_LABEL_SLUGS = {
+  맞춤형복지: "welfare",
+  "복무·휴가": "leave",
+  "수당·급여": "pay",
+  "연수·자격": "training",
+  "기간제·공무직": "contract",
+  "제휴·생활": "partner",
+};
+const categoryRedirects = Object.entries(CATEGORY_LABEL_SLUGS).map(([label, slug]) => ({
+  source: `/category/${encodeURIComponent(label)}`,
+  destination: `/category/${slug}`,
+  statusCode: 301,
+}));
+
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // 서버가 Next.js 라는 사실을 헤더로 알리지 않는다 (버전별 취약점 스캔의 실마리)
@@ -69,9 +95,9 @@ const nextConfig = {
   async rewrites() {
     return [{ source: "/sitemap.xml", destination: "/api/sitemap" }];
   },
-  // 예전에 퍼진 글별 공유 이미지 주소는 기본 이미지로
+  // 예전에 퍼진 글별 공유 이미지 주소는 기본 이미지로 · 한글 분야 주소는 영문 슬러그로 301(2026-12-28)
   async redirects() {
-    return [{ source: "/og", destination: "/og-default.png", permanent: true }];
+    return [...LEGACY_REDIRECTS, ...categoryRedirects];
   },
   async headers() {
     return [

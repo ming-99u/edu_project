@@ -144,11 +144,20 @@ DOC_MATERIAL = quality.DOC_MATERIAL
 DOC_FORM = quality.DOC_FORM
 
 # 자료형 제목에 흔히 붙는 말 — 지침·기준·해설·계획 문서다(웹 lib/doc-type.ts 와 같은 목록을 쓴다)
+# 2026-12-28: 합의서·회의결과·운영방안 추가 — `ice_labor:3363913`(교섭·합의서) · `cbe_labor:1577436`(회의결과) ·
+# `goegn_help:1413769`(운영방안) 이 `기간 확인` 공고형으로 남아 있던 것을 자료형으로 보낸다.
 _MATERIAL_TITLE = re.compile(
     r"(지침|운영\s*계획|운영계획|업무\s*처리|업무처리|처리\s*기준|처리기준|매뉴얼|편람|내규|"
     r"규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|시행\s*계획|질의\s*응답|"
-    r"안내서|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료|설명회|기준표|운영\s*사례)"
+    r"안내서|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료|설명회|기준표|운영\s*사례|"
+    r"합의서|회의\s*결과|회의결과|운영\s*방안|운영방안)"
 )
+# "안내"는 자료형 제목에 흔하지만(`복무제도 안내`·`단체보험 청구 안내`) 공고형 제목에도 붙는다
+# (`채용 안내`·`신청 안내`·`지원사업 안내`). 그래서 위 목록과 따로 두고, **공고형 낱말(_NOTICE_TITLE)이나
+# 본문의 신청기간(_APPLY_PERIOD_HINT)이 없을 때만** 자료형으로 본다(2026-12-28).
+#   · `goegn_help:1358668`(복무제도 안내) · `gew_welfare:1200264`(단체보험 청구 안내) → 자료형
+#   · `2027년 ○○ 채용 안내` · `○○ 신청 안내` → 공고형 그대로
+_ANNOUNCE_TITLE = re.compile(r"안내")
 # 서식·양식 글 — "서식·작성요령" 꼬리표를 달고, 공고형 4칸을 요구하지 않는다
 _FORM_TITLE = re.compile(r"(서식|양식|작성\s*요령|신청서\s*모음|붙임\s*\d*\s*(?:서식|양식))")
 # 공고형 제목 — 자료형 낱말이 없을 때만 본다
@@ -169,6 +178,9 @@ def doc_kind(name: str, text: str = "") -> str:
     if _FORM_TITLE.search(title) and not _MATERIAL_TITLE.search(title):
         return DOC_FORM
     if _MATERIAL_TITLE.search(title):
+        return DOC_MATERIAL
+    # 2026-12-28: "안내" 도 자료형 제목이다 — 단, 공고형 낱말이나 본문의 신청기간이 있으면 공고형
+    if _ANNOUNCE_TITLE.search(title) and not _NOTICE_TITLE.search(title) and not _APPLY_PERIOD_HINT.search(body):
         return DOC_MATERIAL
     if _NOTICE_TITLE.search(title):
         return DOC_NOTICE
