@@ -542,11 +542,29 @@ def _example_deadline(target: str, match: re.Match[str]) -> bool:
     return bool(_EXAMPLE_BEFORE.search(before))
 
 
+# 일정 안내의 '…까지' — 마감이 아니라 시각 안내다 (2026-12-29 gne_job:20261228090916163).
+#   "1. 면접시험 일시: 2027. 1. 9.(토) 08:30까지 입실 완료"          ← 면접 일정(마감 아님)
+#   "- … 대상자는 2027. 1. 4.(월) 16:00까지 경력증명서를 제출"      ← 제출 기한(마감)
+# clean() 이 줄바꿈을 합치므로 글자 창으로 본다 — 앞 60자·뒤 30자 안에 면접·시험·입실 같은 일정 낱말이 있고
+# 마감·제출·접수 같은 기한 낱말이 없으면 건넌다.
+_SCHEDULE_CONTEXT = re.compile(r"면접|시험|입실|발표|전형|설명회")
+_DEADLINE_CONTEXT = re.compile(r"마감|제출|접수|신청|청구|기한|도착분")
+
+
+def _schedule_deadline(target: str, match: re.Match[str]) -> bool:
+    """면접·시험 일정의 '…까지'인가 — 마감일이 아니라 일정 시각이다."""
+    context = target[max(0, match.start() - 60): match.start()] + " " + target[match.end(): match.end() + 30]
+    if _DEADLINE_CONTEXT.search(context):
+        return False
+    return bool(_SCHEDULE_CONTEXT.search(context))
+
+
 def _first_deadline(target: str) -> re.Match[str] | None:
-    """사례 문장을 뺀 첫 마감 표기."""
+    """사례 문장·면접 일정을 뺀 첫 마감 표기."""
     for match in _DEADLINE.finditer(target):
-        if not _example_deadline(target, match):
-            return match
+        if _example_deadline(target, match) or _schedule_deadline(target, match):
+            continue
+        return match
     return None
 
 

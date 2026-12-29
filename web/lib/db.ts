@@ -61,6 +61,8 @@ export interface ProgramRow {
   apply_end?: string | null;
   /** 출처 포털 등록일 (YYYY-MM-DD 문자열) */
   registered_at?: string | null;
+  /** 한 줄 요약 제목 — guide.headline 을 PostgREST JSON 경로로 꺼낸 값(목록 select) */
+  headline?: string | null;
   /** 마감 정리가 글을 내린 시각 (migration 023, status='expired' 일 때만 값이 있다) */
   deleted_at?: string | null;
   // 상세 페이지 인터랙티브 칸 (migration 022) — 컬럼이 없는 DB 에서는 그냥 undefined 다
@@ -119,6 +121,8 @@ export interface ProgramRecord {
   };
   /** 공개된 회원 실무 팁 수 — 목록 카드의 `실무 팁 N` 배지 (0 이면 배지를 숨긴다) */
   reviewCount?: number;
+  /** 한 줄 요약 제목(guide.headline) — 목록·검색 API 가 카드 제목 대신 읽을 수 있게 함께 싣는다 (2026-12-29) */
+  headline?: string;
 }
 
 /**
@@ -159,8 +163,10 @@ async function withReviewCounts<T extends { id: string }>(records: T[]): Promise
 }
 
 export function toProgramRecord(row: ProgramRow): ProgramRecord {
+  const headline = (row.headline ?? "").trim();
   return {
     id: row.id,
+    ...(headline ? { headline } : {}),
     fields: {
       사업명: tidyTitle(row.name ?? ""),
       카테고리: row.category ?? "",
@@ -213,6 +219,9 @@ function searchTerms(raw: string | null | undefined): string[] {
 
 const PROGRAM_LIST_COLUMNS =
   "id,name,category,target,amount,summary,apply_method,deadline,apply_end,url,slug,region,district,status";
+// 목록 API(/api/programs) 응답에는 한 줄 요약(headline)을 함께 싣는다(2026-12-29) — guide 전체를
+// 싣지 않고 JSON 경로로 꺼낸다. PostgREST 문법(`칸->>키`) — 비즈모아 web/lib/programs.ts 와 같다.
+const PROGRAM_LIST_COLUMNS_WITH_HEADLINE = `${PROGRAM_LIST_COLUMNS},headline:guide->>headline`;
 
 /**
  * 목록 정렬 키 — 화면(정렬 선택)·API·DB 가 같은 세 가지만 본다.
@@ -263,7 +272,7 @@ export async function listPrograms(
   const base = () => {
     let q = publicDb()
       .from("edu_programs")
-      .select(PROGRAM_LIST_COLUMNS)
+      .select(PROGRAM_LIST_COLUMNS_WITH_HEADLINE)
       .in("status", VISIBLE_STATUS)
       .or(openEndFilter(today));
     if (params.cat) q = q.eq("category", params.cat);

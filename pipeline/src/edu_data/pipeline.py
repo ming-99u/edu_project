@@ -310,11 +310,15 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
                 for value in (row["apply_start"], row["apply_end"], row["deadline"])
             ):
                 row["extra"] = {**(row.get("extra") or {}), "date_suspect": True}
-    # 마감일은 신청 시작일보다 앞설 수 없다 — 사례 문장 날짜 등을 잘못 집었으면 신청 끝일로 보정(2026-12-26)
-    row["deadline"] = _sane_deadline(row.get("deadline"), row.get("apply_start"), row.get("apply_end"))
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))
+        # 첨부 공고문에 "마감일(2027. 1. 4.) 16:00까지" 처럼 라벨이 붙은 명시 마감이 있으면 본문에서 읽은 날짜보다
+        # 그것을 우선한다 (2026-12-29 gne_job:20261228090916163 — 본문 첫 '…까지'인 면접 입실 시각 2027-01-09 를
+        # 마감으로 쓰고 있었다). 신청 종료일(apply_end)이 있는 글은 그 구간을 그대로 둔다.
+        guide_deadline = normalize.ymd((guide.get("deadline") or {}).get("date"))
+        if guide_deadline and not row.get("apply_end"):
+            row["deadline"] = guide_deadline
         # 본문까지 한 번 더 본다 — 첨부에서 만든 본문이 덤프 모양이면 공개하지 않는다(2026-12-05)
         row["guide"] = quality.annotate(
             guide,
@@ -322,6 +326,8 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
             body_chars=body_basis,
             content_html=row["content_html"] if from_attachment else None,
         )
+    # 마감일은 신청 시작일보다 앞설 수 없다 — 사례 문장 날짜 등을 잘못 집었으면 신청 끝일로 보정(2026-12-26)
+    row["deadline"] = _sane_deadline(row.get("deadline"), row.get("apply_start"), row.get("apply_end"))
     return row
 
 
