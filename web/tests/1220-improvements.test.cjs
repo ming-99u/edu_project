@@ -40,7 +40,8 @@ assert.match(statsRoute, /listSourceStatus/);
 assert.match(statsRoute, /source_status:/);
 
 // ── 4) /open 검색창 · /latest 카드 상한 ───────────────────────────────────────
-const openPage = read('app/open/page.tsx');
+// 2026-12-29: /open 화면 본문이 OpenClient.tsx 로 옮겨졌다(?cat= 필터를 브라우저에서 읽으려고) — 검색창도 그쪽에 있다
+const openPage = read('app/open/page.tsx') + '\n' + read('app/open/OpenClient.tsx');
 assert.match(openPage, /import OpenSearch from "@\/components\/OpenSearch";/);
 assert.match(openPage, /<OpenSearch \/>/);
 const openSearch = read('components/OpenSearch.tsx');

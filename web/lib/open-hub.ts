@@ -1,4 +1,31 @@
 /**
+ * `/open?cat=` 값 풀이 — 영문 슬러그(`contract`) 또는 분야명(`기간제·공무직`)을 분야 페이지로 바꾼다.
+ *
+ * 2026-12-29 점검: `/open?cat=contract` 가 `/open` 과 바이트까지 같은 HTML 이었다 — 주소 조건을 읽지 않았다.
+ * 모르는 값·빈 값은 null(전체 보기)로 둔다.
+ */
+export function categoryFromQuery(cat: string | null | undefined): CategoryPage | null {
+  const value = (cat ?? "").trim();
+  if (!value) return null;
+  return (
+    categoryPageBySlug(value) ??
+    categoryPageByCategory(value) ??
+    CATEGORY_PAGES.find((page) => page.label === value) ??
+    null
+  );
+}
+
+/** 분야 필터 — cat 이 없거나 모르는 분야면 전체를 그대로 돌려준다 */
+export function filterRowsByCategory<T extends OpenHubRow>(
+  rows: T[],
+  cat: string | null | undefined,
+): { rows: T[]; page: CategoryPage | null } {
+  const page = categoryFromQuery(cat);
+  if (!page) return { rows, page: null };
+  return { rows: rows.filter((row) => row.category === page.category), page };
+}
+
+/**
  * "지금 볼 수 있는 교직원 자료" 모음(`/open`)의 묶음 계산 — DB 없이 도는 순수 함수.
  *
  * 홈은 검색·교육청·분야로 흩어져 있고 `/latest`는 이번 주 새 자료만 보여 준다. 검색으로 들어온 사람이
@@ -15,7 +42,7 @@
  */
 import { daysUntil, deadlineEnd } from "./deadline";
 import { docKind } from "./doc-type";
-import { tidyTitle } from "./site";
+import { CATEGORY_PAGES, categoryPageByCategory, categoryPageBySlug, tidyTitle, type CategoryPage } from "./site";
 
 export interface OpenHubItem {
   slug: string;

@@ -146,12 +146,27 @@ DOC_FORM = quality.DOC_FORM
 # 자료형 제목에 흔히 붙는 말 — 지침·기준·해설·계획 문서다(웹 lib/doc-type.ts 와 같은 목록을 쓴다)
 # 2026-12-28: 합의서·회의결과·운영방안 추가 — `ice_labor:3363913`(교섭·합의서) · `cbe_labor:1577436`(회의결과) ·
 # `goegn_help:1413769`(운영방안) 이 `기간 확인` 공고형으로 남아 있던 것을 자료형으로 보낸다.
-_MATERIAL_TITLE = re.compile(
+_MATERIAL_CORE = (
     r"(지침|운영\s*계획|운영계획|업무\s*처리|업무처리|처리\s*기준|처리기준|매뉴얼|편람|내규|"
-    r"규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|시행\s*계획|질의\s*응답|"
+    r"규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|질의\s*응답|"
     r"안내서|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료|설명회|기준표|운영\s*사례|"
     r"합의서|회의\s*결과|회의결과|운영\s*방안|운영방안)"
 )
+_MATERIAL_TITLE = re.compile(_MATERIAL_CORE + r"|시행\s*계획")
+# 채용 시험의 '시행계획'은 자료형 계획서가 아니라 공고다 — 제목에 채용·시험 낱말이 있으면
+# 시행계획만으로 자료형으로 보내지 않는다 (2026-12-29 gne_job:20261228090916163
+# "…채용 … 면접시험 시행계획"). 전보시행 계획처럼 채용과 무관한 것은 자료형 그대로다.
+_MATERIAL_TITLE_CORE = re.compile(_MATERIAL_CORE)
+_RECRUIT_EXAM_TITLE = re.compile(r"채용|채용시험|필기시험|면접시험")
+
+
+def _is_material_title(title: str) -> bool:
+    """자료형 제목인가 — 채용 시험의 '시행계획'은 공고형으로 둔다."""
+    if not _MATERIAL_TITLE.search(title):
+        return False
+    if _RECRUIT_EXAM_TITLE.search(title) and not _MATERIAL_TITLE_CORE.search(title):
+        return False
+    return True
 # "안내"는 자료형 제목에 흔하지만(`복무제도 안내`·`단체보험 청구 안내`) 공고형 제목에도 붙는다
 # (`채용 안내`·`신청 안내`·`지원사업 안내`). 그래서 위 목록과 따로 두고, **공고형 낱말(_NOTICE_TITLE)이나
 # 본문의 신청기간(_APPLY_PERIOD_HINT)이 없을 때만** 자료형으로 본다(2026-12-28).
@@ -175,9 +190,9 @@ def doc_kind(name: str, text: str = "") -> str:
     """
     title = _clean(name)
     body = text or ""
-    if _FORM_TITLE.search(title) and not _MATERIAL_TITLE.search(title):
+    if _FORM_TITLE.search(title) and not _is_material_title(title):
         return DOC_FORM
-    if _MATERIAL_TITLE.search(title):
+    if _is_material_title(title):
         return DOC_MATERIAL
     # 2026-12-28: "안내" 도 자료형 제목이다 — 단, 공고형 낱말이나 본문의 신청기간이 있으면 공고형
     if _ANNOUNCE_TITLE.search(title) and not _NOTICE_TITLE.search(title) and not _APPLY_PERIOD_HINT.search(body):

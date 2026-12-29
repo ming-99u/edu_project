@@ -15,9 +15,23 @@
 
 export type DocKind = "notice" | "material" | "form";
 
+/** 자료형 제목 핵심 낱말 — '시행계획'을 뺀 목록 (파이프라인 refine.py _MATERIAL_CORE 와 같다) */
+const DOC_TITLE_CORE =
+  /(지침|운영\s*계획|운영계획|업무\s*처리|업무처리|처리\s*기준|업무처리기준|매뉴얼|편람|내규|규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|전보|교육자료|질의\s*응답|심의|회의\s*결과|회의결과|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료|합의서|운영\s*방안|운영방안)/;
 /** 자료형 제목에 흔히 붙는 말 — 공고가 아니라 안내·기준 문서다 */
-const DOC_TITLE =
-  /(지침|운영\s*계획|운영계획|업무\s*처리|업무처리|처리\s*기준|업무처리기준|매뉴얼|편람|내규|규정|협약|가이드\s*라인|가이드라인|해설|이행\s*계획|시행\s*계획|전보|교육자료|질의\s*응답|심의|회의\s*결과|회의결과|지급\s*기준|산정\s*기준|업무\s*요령|연수\s*자료|합의서|운영\s*방안|운영방안)/;
+const DOC_TITLE = new RegExp(DOC_TITLE_CORE.source.replace(/\)$/, "|시행\\s*계획)"));
+/** 채용 시험의 '시행계획'은 자료형 계획서가 아니라 공고다 (2026-12-29) */
+const RECRUIT_EXAM_TITLE = /(채용|채용시험|필기시험|면접시험)/;
+
+/**
+ * 자료형 제목인가 — 제목에 채용·시험 낱말이 있고 자료형 단서가 '시행계획'뿐이면 공고형으로 둔다
+ * (`…채용 … 면접시험 시행계획` → notice, `…전보시행 계획` → material).
+ */
+function isMaterialTitle(title: string): boolean {
+  if (!DOC_TITLE.test(title)) return false;
+  if (RECRUIT_EXAM_TITLE.test(title) && !DOC_TITLE_CORE.test(title)) return false;
+  return true;
+}
 
 /**
  * "안내"는 자료형 제목에 흔하지만(`복무제도 안내`·`단체보험 청구 안내`) 공고형 제목에도 붙는다
@@ -42,8 +56,8 @@ function isKind(value: unknown): value is DocKind {
 export function docKind(name: string | null | undefined, fromGuide?: string | null): DocKind {
   if (isKind(fromGuide)) return fromGuide;
   const title = name ?? "";
-  if (FORM_TITLE.test(title) && !DOC_TITLE.test(title)) return "form";
-  if (DOC_TITLE.test(title)) return "material";
+  if (FORM_TITLE.test(title) && !isMaterialTitle(title)) return "form";
+  if (isMaterialTitle(title)) return "material";
   // 2026-12-28: "안내" 도 자료형 — 단, 공고형 낱말이 함께 있는 `채용 안내`·`신청 안내` 는 공고형
   if (ANNOUNCE_TITLE.test(title) && !NOTICE_TITLE.test(title)) return "material";
   return "notice";
