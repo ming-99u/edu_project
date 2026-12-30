@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listPrograms } from "@/lib/db";
 import { corsHeaders, guardOffsetTraversal } from "@/lib/api-guard";
+import { pageSizeOf } from "@/lib/api-params";
 import { normalizeSido } from "@/lib/regions";
 import { CATEGORIES, audienceByKey } from "@/lib/constants";
 
@@ -10,7 +11,8 @@ export async function GET(req: NextRequest) {
   const q = searchParams.get("q") || "";
   const region = searchParams.get("region") || "";
   const sort = searchParams.get("sort") || "deadline";
-  const pageSize = Math.min(parseInt(searchParams.get("pageSize") || "30", 10) || 30, 100);
+  // pageSize 와 limit 은 같은 뜻 — 다른 사이트에서 익힌 파라미터로도 같은 결과가 나오게 (2026-12-30)
+  const pageSize = pageSizeOf(searchParams, 30, 100);
   const offset = searchParams.get("offset") || "";
   const audience = audienceByKey(searchParams.get("aud"))?.key ?? null;
 

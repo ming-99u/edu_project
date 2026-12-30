@@ -110,6 +110,9 @@ class Supabase:
         돌려주는 값: 내린(드라이런이면 내릴) 건수. 초안(draft)은 건드리지 않고 공개(published) 글만 본다.
         2026-12-20: apply_end 가 비고 deadline(YYYY-MM-DD)만 있는 글도 마감일이 지났으면 내린다 —
         그 두 행이 published 로 남아 목록 API(61)와 /admin(63) 이 어긋났다.
+        2026-12-30: deadline 으로 내리는 대상에서 **자료형(guide.doc_type ∈ material·form)은 뺀다** —
+        자료형의 deadline 은 '청구 마감'이라 지났다고 자료를 폐기하는 것이 아니다. 공개로 두면 웹
+        `/open` 의 `claimDeadlineOf`/`pastClaim`(청구 마감이 지난 자료)이 기한이 지났음을 밝혀 보여 준다.
         """
         filters = {"apply_end": f"lt.{today}", "status": "eq.published", "deleted_at": "is.null"}
         ids = self._ids_where(filters, cap=5000)
@@ -128,11 +131,17 @@ class Supabase:
             self._expire_ids(deadline_ids)
         return len(total)
 
+    # 마감 정리에 필요한 칸만 — guide 는 통째로 읽지 않고 doc_type 만 JSON 경로로 꺼낸다(행이 가볍다)
+    DEADLINE_SELECT = "id,name,deadline,doc_type:guide->>doc_type"
+
     def _expired_deadline_ids(self, today: str, *, cap: int = 5000) -> list[str]:
         """apply_end 가 비고 deadline 만 있는 공개 글 중 마감일이 지난 것.
 
         deadline 은 수집·가공이 적는 YYYY-MM-DD 꼴만 본다("상시"·문구는 건드리지 않는다).
         화면의 isPastEnd(apply_end, deadline) 와 같은 기준을 DB 정리에도 맞춘 것이다.
+        2026-12-30: 자료형(지침·서식)은 여기서 빼지 않는다 — 청구 마감이 지난 자료는 웹 `/open` 의
+        '청구 마감이 지난 자료' 묶음이 받아야 한다(12-11 화면 설계). 내리면 목록·사이트맵·llms 에서
+        통째로 사라져 서울 맞춤형복지 자료가 0건이 됐다.
         """
         filters = {"apply_end": "is.null", "deadline": "not.is.null", "status": "eq.published", "deleted_at": "is.null"}
         out: list[str] = []
@@ -140,7 +149,7 @@ class Supabase:
         while len(out) < cap:
             page = min(1000, cap - len(out))
             query = dict(filters)
-            query.update({"select": "id,deadline", "order": "id", "limit": str(page), "offset": str(scanned)})
+            query.update({"select": self.DEADLINE_SELECT, "order": "id", "limit": str(page), "offset": str(scanned)})
             rows = self._request("GET", f"edu_programs?{urllib.parse.urlencode(query)}")
             if not isinstance(rows, list):
                 break
@@ -148,12 +157,30 @@ class Supabase:
             for row in rows:
                 if not isinstance(row, dict):
                     continue
+                if self.keeps_after_deadline(row):
+                    continue
                 value = str(row.get("deadline") or "").strip()[:10]
                 if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) and value < today:
                     out.append(str(row["id"]))
             if len(rows) < page:
                 break
         return out
+
+    @staticmethod
+    def keeps_after_deadline(row: dict[str, Any]) -> bool:
+        """마감일이 지나도 공개로 두는 글인가 — 자료형(지침·서식).
+
+        자료형의 deadline 은 신청 마감이 아니라 **청구 마감**이다(예: "자율항목 복지점수 청구 마감:
+        2026. 12. 15."). 지났다고 자료를 내리면 그 해 기준을 확인하려는 교직원이 찾을 수 없다.
+        저장된 guide.doc_type 이 없으면 제목 규칙(refine.doc_kind)으로 판단한다 — 웹
+        lib/open-hub.ts 의 isMaterialDoc 과 같은 기준이다.
+        """
+        from .refine import DOC_FORM, DOC_MATERIAL, doc_kind  # 순환 임포트를 피해 함수 안에서
+
+        kind = str(row.get("doc_type") or "").strip()
+        if not kind:
+            kind = doc_kind(str(row.get("name") or ""))
+        return kind in (DOC_MATERIAL, DOC_FORM)
 
     def _expire_ids(self, ids: list[str], *, chunk: int = 100) -> int:
         """id 목록을 status='expired' 로 내린다 — 공개(published) 상태인 행만 건드린다."""
