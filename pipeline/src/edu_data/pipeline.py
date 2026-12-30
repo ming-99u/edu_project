@@ -272,9 +272,9 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         start, end = normalize.parse_application_period(
             program.attachment_text, posted_at=program.posted_at
         )
+        board_start = row.get("apply_start")
+        board_end = row.get("apply_end") or normalize.ymd(row.get("deadline"))
         if end and end >= str(today_kst()):
-            board_start = row.get("apply_start")
-            board_end = row.get("apply_end") or normalize.ymd(row.get("deadline"))
             if not board_end and not row.get("deadline"):
                 # 기간을 아예 못 읽은 글 — 첨부에서 채운다
                 row["apply_start"] = start
@@ -310,6 +310,20 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
                 for value in (row["apply_start"], row["apply_end"], row["deadline"])
             ):
                 row["extra"] = {**(row.get("extra") or {}), "date_suspect": True}
+        else:
+            filled = False
+        # 첨부 공고문 접수기간이 게시판 접수기간과 다르면 **값은 그대로 두고** 사실만 남긴다 (2026-12-30).
+        # pen_job:1188031 — 게시판 2026. 12. 29.~12. 31. 17:00, 첨부 "가. 접수 기간: 2026. 12. 21.(월)".
+        # 게시판 기간을 첨부로 고친 글(filled)은 이미 extra.date_conflict 에 양쪽 값이 있어 겹치지 않게 건너뛴다.
+        conflict = (
+            None
+            if filled
+            else refine.schedule_conflict(
+                board_start, board_end, program.attachment_text, posted_at=program.posted_at
+            )
+        )
+        if conflict:
+            row["extra"] = {**(row.get("extra") or {}), "schedule_conflict": conflict}
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))

@@ -774,6 +774,71 @@ def build_guide(
     return quality.annotate(guide, attachment_chars=len(text))
 
 
+def schedule_conflict(
+    board_start: object,
+    board_end: object,
+    attachment_text: object,
+    *,
+    posted_at: object = None,
+) -> dict[str, Any] | None:
+    """게시판 접수기간과 첨부 공고문 접수기간이 다르면 **그 사실만** 남긴다 (2026-12-30).
+
+    pen_job:1188031 — 게시판 "3. 접수 기간: 2026. 12. 29.(화) ~ 12.31.(목) 17:00 까지",
+    첨부 공고문 "가. 접수 기간: 2026. 12. 21.(월)". 해설이 두 기간을 나란히 적고 "학교에 확인했나요?"
+    까지 넣었지만, 그 문장은 AI 해설이 읽어 낼 때만 생겼다 — 자동 플래그가 없으면 다음 같은 글도
+    잡히지 않는다. 그래서 규칙 기반 가공에서 한 번 판정해 extra.schedule_conflict 에 남긴다.
+
+    값을 바꾸지 않는다(게시판 기간을 그대로 둔다). 가까운 날짜(14일 안)의 오차는 pipeline 이 이미
+    공고문 우선으로 고치고 extra.date_conflict 에 남기므로, 그때는 이 플래그를 만들지 않는다 —
+    같은 사실을 두 번 적으면 어느 쪽이 진짜인지 읽기 어려워진다.
+    """
+    from . import normalize  # 순환 임포트를 피해 함수 안에서
+
+    start, end = normalize.parse_application_period(attachment_text, posted_at=posted_at)
+    if not start and not end:
+        # 구간(~)이 아니라 "가. 접수 기간: 2026. 12. 21.(월)" 처럼 한 날짜만 적은 공고문 — 라벨 줄에서 읽는다
+        start = _labeled_period_date(attachment_text)
+    board = {"start": normalize.ymd(board_start), "end": normalize.ymd(board_end)}
+    attachment = {"start": start, "end": end}
+    # 한쪽에 기간이 아예 없으면 비교할 것이 없다 — 첨부에서 채운 글은 충돌이 아니다
+    if not (board["start"] or board["end"]) or not (attachment["start"] or attachment["end"]):
+        return None
+    fields = [
+        field
+        for field in ("start", "end")
+        if board[field] and attachment[field] and board[field] != attachment[field]
+    ]
+    if not fields:
+        return None
+    return {
+        "board": board,
+        "attachment": attachment,
+        "fields": fields,
+        # 어느 쪽을 화면 값으로 썼는지 — 여기서는 게시판 값을 그대로 둔다
+        "chosen": "board",
+    }
+
+
+# "가. 접수 기간: 2026. 12. 21.(월)" — 접수·신청 라벨이 붙은 줄
+_APPLY_LABEL_LINE = re.compile(r"(?:접수|신청|원서|응시원서|제출)\s*기간")
+
+
+def _labeled_period_date(text: object) -> str | None:
+    """접수·신청 기간 라벨 줄에서 첫 날짜 — 구간 표기가 아닌 한 날짜 공고문용."""
+    from . import normalize
+
+    lines = [line for line in str(text or "").splitlines()]
+    for index, line in enumerate(lines):
+        if not _APPLY_LABEL_LINE.search(line):
+            continue
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+        for candidate in (line, following):
+            value = normalize.ymd(candidate)
+            if value:
+                return value
+    return None
+
+
 def columns_from_guide(guide: dict[str, Any]) -> dict[str, Any]:
     """guide → programs 의 개별 컬럼(2차 가공 반영용)."""
     quick_amount = (guide.get("quick") or {}).get("amount", "")

@@ -4,6 +4,9 @@
  * `/open` 화면 — 서버가 미리 그린 목록(rows)을 받아 그리고, 주소의 `?cat=` 이 있으면 그 분야만 남긴다.
  *
  * 2026-12-29 점검: `/open?cat=contract` 가 `/open` 과 같은 HTML 이었다 — `?cat=` 을 읽지 않았다.
+ * 2026-12-30 점검: `/open` 은 정적 화면이라 `?cat=` 이 붙은 HTML 의 title·canonical 이 전체 목록 그대로였다.
+ *   middleware 가 `?cat=<아는 분야>` 를 `/open/cat/[slug]`(배포 때 미리 그리는 분야 화면)로 넘기고,
+ *   그 화면이 initialCat 을 준다 — 첫 그림(서버 HTML)부터 그 분야만 보이고 metadata 도 분야 기준이다.
  * 주소 조건은 브라우저에서만 읽는다(app/useUrlParams.ts) — `useSearchParams()` 는 정적 페이지의
  * 서버 HTML 에서 목록을 떼어 내 검색엔진·AI 크롤러가 못 읽게 된다. 그래서 첫 그림은 전체 목록(서버 그대로)이고
  * 브라우저가 붙은 뒤 주소를 읽어 분야를 거른다. 거르는 계산(buildOpenHub)은 같은 순수 함수를 다시 쓴다.
@@ -60,10 +63,11 @@ function ItemList({ items, empty }: { items: OpenHubItem[]; empty: string }) {
   );
 }
 
-export default function OpenClient({ rows }: { rows: OpenHubRow[] }) {
-  // 주소 조건(?cat=)은 브라우저에서만 읽는다 — 첫 렌더(서버 HTML)는 빈 조건 = 전체 목록 그대로
+export default function OpenClient({ rows, initialCat }: { rows: OpenHubRow[]; initialCat?: string | null }) {
+  // 주소 조건(?cat=)은 브라우저에서만 읽는다 — 첫 렌더(서버 HTML)는 빈 조건 = 전체 목록 그대로.
+  // 분야 화면(/open/cat/[slug])은 initialCat 을 주므로 서버 HTML 부터 그 분야만 그린다.
   const [params] = useUrlParams();
-  const cat = params.get("cat");
+  const cat = params.get("cat") || initialCat || null;
   const { rows: visibleRows, page: catPage } = useMemo(() => filterRowsByCategory(rows, cat), [rows, cat]);
   const hub = useMemo(() => buildOpenHub(visibleRows), [visibleRows]);
   const thin = isThinListing(hub.total);

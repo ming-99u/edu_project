@@ -8,12 +8,16 @@
  * 정적 캐시(Workers 무료 10ms): 목록은 배포 때 한 번만 읽어 HTML 로 만든다(revalidate=false).
  * `?cat=` 분야 필터는 브라우저가 읽어 거른다(OpenClient) — 서버 HTML 은 전체 목록 그대로다(?q=·?sort= 는 홈이 처리).
  * 2026-12-29 점검: `/open?cat=contract` 가 `/open` 과 같은 HTML 이었다 — 이제 그 분야만 보인다.
+ * 2026-12-30 점검: 분야 화면의 title·description·canonical 이 `/open` 그대로였다. `?cat=<아는 분야>` 요청은
+ *   middleware(lib/open-cat.ts)가 `/open/cat/[slug]`(배포 때 미리 그리는 분야 화면)로 넘겨 분야별
+ *   metadata 를 달게 했다. 이 파일은 조건 없는 `/open`(전체 목록)만 맡는다.
  */
 import type { Metadata } from "next";
 import OpenClient from "./OpenClient";
+import { slimOpenRows } from "./rows";
 import { isThinListing } from "@/lib/ad-policy";
 import { listOpenHubPrograms } from "@/lib/db";
-import { buildOpenHub, type OpenHubRow } from "@/lib/open-hub";
+import { buildOpenHub } from "@/lib/open-hub";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 // 배포 때 만든 HTML 그대로 — 시간 갱신 없음(docs/isr-cache.md)
@@ -39,16 +43,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpenPage() {
   const rows = await listOpenHubPrograms(600).catch(() => []);
   // 브라우저로 넘기는 목록 — 화면이 쓰는 칸만 추린다(요약·기한·분야 등)
-  const slim: OpenHubRow[] = rows.map((row) => ({
-    slug: row.slug,
-    name: row.name,
-    category: row.category,
-    region: row.region,
-    district: row.district,
-    deadline: row.deadline,
-    apply_end: row.apply_end,
-    summary: row.summary,
-    target: row.target,
-  }));
+  const slim = slimOpenRows(rows);
   return <OpenClient rows={slim} />;
 }
