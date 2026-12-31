@@ -1,7 +1,7 @@
 import { fetchProgramStats, listProgramsForLlms, listSourceStatusForLlms } from "@/lib/db";
 import { CATEGORY_PAGES, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SIDO_LIST, cleanSummary } from "@/lib/site";
 import { isThinListing } from "@/lib/ad-policy";
-import { deadlineEnd, daysUntil } from "@/lib/deadline";
+import { deadlineEnd, daysUntil, isGuideRow } from "@/lib/deadline";
 import { normalizeSido } from "@/lib/regions";
 import { COMPARE_PAGES } from "@/lib/compare-pages";
 import { CALCULATOR_SEO } from "@/lib/calc-seo";
@@ -107,8 +107,16 @@ export async function GET() {
       const desc = cleanSummary(p.summary, p.name) || `${p.category ?? ""} 자료`;
       const name = p.name.replace(/\[/g, "(").replace(/\]/g, ")");
       // 마감을 줄에 병기한다 — 에이전트가 본문을 읽지 않고도 "언제까지"를 알 수 있게 (2026-12-07)
-      const end = deadlineEnd(p.apply_end, p.deadline);
-      const dday = end ? ` · ${end} 마감${daysUntil(end) < 0 ? "(지남)" : ""}` : " · 상시·기간 확인";
+      // 2026-12-31: 자료형(지침·운영계획)의 deadline 은 '청구·신청 마감'이다 — 신청 마감과 같은 말로 쓰면
+      //   지난 자료로 오해한다(서울·충북·제주 맞춤형복지 지침 3건). 신청 종료일(apply_end)만 '마감'으로 쓴다.
+      const guideDoc = isGuideRow(p);
+      const end = deadlineEnd(p.apply_end, guideDoc ? null : p.deadline);
+      const claim = guideDoc ? deadlineEnd(null, p.deadline) : null;
+      const dday = end
+        ? ` · ${end} 마감${daysUntil(end) < 0 ? "(지남)" : ""}`
+        : claim
+          ? ` · ${claim} 청구 마감${daysUntil(claim) < 0 ? "(지남)" : ""}`
+          : " · 상시·기간 확인";
       return `- [${name}](${SITE_URL}/post/${encodeURIComponent(p.slug)}): ${where}${dday} · ${desc}`;
     }),
     "",

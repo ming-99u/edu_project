@@ -12,7 +12,7 @@ import { countFieldTips } from "./reviews";
 import { DETAIL_STATUS, VISIBLE_STATUS } from "./program-status";
 import { audienceByKey, CATEGORIES } from "./constants";
 import { normalizeSido, sidoAliases } from "./regions";
-import { daysUntil, deadlineEnd, isPastEnd, kstDate, kstToday, openEndFilter } from "./deadline";
+import { closingEndFor, daysUntil, isGuideRow, isPastEndFor, kstDate, kstToday, openEndFilter } from "./deadline";
 import { rankRecommendations, RECOMMEND_MIN, type RecommendSeed } from "./recommend";
 import { saneAmountText } from "./program-guide";
 import { tidyTitle } from "./site";
@@ -356,7 +356,7 @@ export async function listPrograms(
   }
 
   // 이중 방어 — 응답 단에서 한 번 더: status 만으로는 못 거른 지난 공고를 뺀다.
-  rows = rows.filter((r) => !isPastEnd(r.apply_end, r.deadline));
+  rows = rows.filter((r) => !isPastEndFor(r));
 
   const hasNext = rows.length > pageSize;
   const page = hasNext ? rows.slice(0, pageSize) : rows;
@@ -409,7 +409,7 @@ type HubRow = ProgramRow & { apply_end?: string | null; created_at?: string | nu
 
 /** 마감이 가까운 순 — 날짜가 있는 사업 먼저, 상시·날짜 없음은 뒤로 */
 function byDeadline(rows: HubRow[]): HubRow[] {
-  const end = (r: HubRow) => deadlineEnd(r.apply_end, r.deadline) ?? "9999-12-31";
+  const end = (r: HubRow) => closingEndFor(r) ?? "9999-12-31";
   return [...rows].sort((a, b) => end(a).localeCompare(end(b)));
 }
 
@@ -445,7 +445,7 @@ export async function listSameRegionPrograms(
   if (error) return [];
   const rows = (data ?? []) as unknown as HubRow[];
   const open = byDeadline(rows).filter(
-    (r) => r.slug !== excludeSlug && !isPastEnd(r.apply_end, r.deadline)
+    (r) => r.slug !== excludeSlug && !isPastEndFor(r)
   );
   return withReviewCounts(open.slice(0, limit).map(toProgramRecord));
 }
@@ -467,7 +467,7 @@ export async function listFallbackPrograms(excludeSlugs: string[], limit = 4): P
   const skip = new Set(excludeSlugs);
   return withReviewCounts(
     ((data ?? []) as ProgramRow[])
-      .filter((r) => r.slug && !skip.has(r.slug) && !isPastEnd(r.apply_end, r.deadline))
+      .filter((r) => r.slug && !skip.has(r.slug) && !isPastEndFor(r))
       .slice(0, limit)
       .map(toProgramRecord)
   );
@@ -497,7 +497,7 @@ export async function listOpenProgramsByCategories(
   const rows = (data ?? []) as unknown as (ProgramRow & { apply_end?: string | null })[];
   return rows
     .filter((r) => !!r.slug)
-    .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+    .filter((r) => !isPastEndFor(r))
     .slice(0, limit);
 }
 
@@ -562,7 +562,8 @@ function toRecommendCandidate(row: RecommendRow) {
     region: row.region,
     district: row.district,
     applicationEnd: row.apply_end ?? null,
-    deadlineText: row.deadline,
+    // 자료형의 deadline 은 청구·신청 마감 — 신청 종료일로 쓰지 않는다 (2026-12-31)
+    deadlineText: isGuideRow(row) ? null : row.deadline,
     views: row.views ?? 0,
     createdAt: row.created_at ?? null,
     name: row.name,
@@ -584,7 +585,7 @@ export async function recommendPrograms(seed: RecommendSeed, limit = 3): Promise
     .limit(300);
   if (error) return [];
   const rows = ((data ?? []) as unknown as RecommendRow[])
-    .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+    .filter((r) => !isPastEndFor(r))
     .map(toRecommendCandidate);
   const picked = rankRecommendations(rows, seed, Math.max(limit, RECOMMEND_MIN));
   return withReviewCounts(picked.map((p) => toProgramRecord(p.row as unknown as ProgramRow)));
@@ -636,7 +637,7 @@ export async function listCalcRelatedPrograms(args: {
     for (const row of (data ?? []) as (CalcRelatedProgram & { apply_end?: string | null; deadline?: string | null })[]) {
       if (!row.slug || seen.has(row.slug)) continue;
       const end = row.apply_end ?? row.applicationEnd ?? null;
-      if (isPastEnd(end, row.deadline ?? null)) continue;
+      if (isPastEndFor(row)) continue;
       seen.add(row.slug);
       // 이 자료가 고른 교육청 것인지, 전국 공통인지, 다른 교육청 참고인지 — 화면 문구가 이 값을 쓴다
       const region = row.region ? normalizeSido(row.region) : null;
@@ -739,7 +740,7 @@ export async function listRelatedPrograms(
   if (error) return [];
   return withReviewCounts(
     ((data ?? []) as unknown as ProgramRow[])
-      .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+      .filter((r) => !isPastEndFor(r))
       .map(toProgramRecord)
   );
 }
@@ -764,7 +765,7 @@ export async function listProgramsByRegion(
   if (error) throw new Error(`지역별 programs 조회 실패: ${error.message}`);
   return withReviewCounts(
     ((data ?? []) as unknown as ProgramRow[])
-      .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+      .filter((r) => !isPastEndFor(r))
       .map(toProgramRecord)
   );
 }
@@ -783,7 +784,7 @@ export async function listProgramsByCategory(category: string, limit = 100): Pro
   if (error) throw new Error(`분야별 programs 조회 실패: ${error.message}`);
   return withReviewCounts(
     ((data ?? []) as unknown as ProgramRow[])
-      .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+      .filter((r) => !isPastEndFor(r))
       .map(toProgramRecord)
   );
 }
@@ -910,14 +911,15 @@ export async function fetchProgramStats(): Promise<StatRow[]> {
   const today = kstToday();
   const { data, error } = await publicDb()
     .from("edu_programs")
-    .select("category,region,apply_end,deadline")
+    .select("name,category,region,apply_end,deadline")
     .in("status", VISIBLE_STATUS)
     .or(openEndFilter(today));
   if (error) throw new Error(`program_stats 조회 실패: ${error.message}`);
-  type Row = { category: string | null; region: string | null; apply_end: string | null; deadline: string | null };
+  // name — 자료형(지침·서식)의 청구 마감 예외(isPastEndFor)를 행마다 판정하려면 제목이 필요하다 (2026-12-31)
+  type Row = { name: string | null; category: string | null; region: string | null; apply_end: string | null; deadline: string | null };
   const counts = new Map<string, StatRow>();
   for (const row of (data ?? []) as Row[]) {
-    if (isPastEnd(row.apply_end, row.deadline)) continue;
+    if (isPastEndFor(row)) continue;
     const key = `${row.category ?? ""}\u0000${row.region ?? ""}`;
     const current = counts.get(key);
     if (current) current.cnt += 1;
@@ -964,7 +966,7 @@ export async function listProgramsForLlms(limit = 300): Promise<
   if (error) throw new Error(`llms programs 조회 실패: ${error.message}`);
   type LlmsRow = { name: string; slug: string; category: string | null; region: string | null; district: string | null; summary: string | null; deadline: string | null; apply_end: string | null };
   return ((data ?? []) as LlmsRow[])
-    .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+    .filter((r) => !isPastEndFor(r))
     .map(({ name, slug, category, region, district, summary, deadline, apply_end }) => ({
       name,
       slug,
@@ -985,15 +987,16 @@ export async function listSitemapPrograms(): Promise<{ slug: string; lastmod: st
   // 2026-11-25: 캐시 없는 db() → publicDb(). 사이트맵 라우트 자체가 만들어 둔 판이라 낡은 판 문제가 없다.
   const { data, error } = await publicDb()
     .from("edu_programs")
-    .select("slug,collected_at,source_updated_at,created_at,deadline,apply_end")
+    .select("name,slug,collected_at,source_updated_at,created_at,deadline,apply_end")
     .in("status", VISIBLE_STATUS)
     .not("slug", "is", null)
     .or(openEndFilter())
     .limit(5000);
   if (error) throw new Error(`사이트맵 programs 조회 실패: ${error.message}`);
-  type SitemapRow = { slug: string; collected_at: string | null; source_updated_at: string | null; created_at: string | null; deadline: string | null; apply_end: string | null };
+  // name — 자료형의 청구 마감 예외(isPastEndFor) 판정용 (2026-12-31)
+  type SitemapRow = { name: string | null; slug: string; collected_at: string | null; source_updated_at: string | null; created_at: string | null; deadline: string | null; apply_end: string | null };
   return ((data ?? []) as SitemapRow[])
-    .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+    .filter((r) => !isPastEndFor(r))
     .map((r) => ({ slug: r.slug, lastmod: r.collected_at || r.source_updated_at || r.created_at || null }));
 }
 
@@ -1021,7 +1024,7 @@ export async function listRecentPrograms(limit = 30): Promise<(ProgramRecord & {
     .limit(limit);
   if (error) throw new Error(`최근 programs 조회 실패: ${error.message}`);
   return ((data ?? []) as unknown as HubRow[])
-    .filter((r) => !isPastEnd(r.apply_end, r.deadline))
+    .filter((r) => !isPastEndFor(r))
     .map((r) => ({ ...toProgramRecord(r), createdAt: r.created_at ?? null }));
 }
 
@@ -1062,7 +1065,7 @@ export async function listOpenHubPrograms(limit = 600): Promise<ProgramRow[]> {
     .limit(limit);
   if (error) throw new Error(`볼 수 있는 programs 조회 실패: ${error.message}`);
   return byDeadline(
-    ((data ?? []) as unknown as HubRow[]).filter((r) => !isPastEnd(r.apply_end, r.deadline))
+    ((data ?? []) as unknown as HubRow[]).filter((r) => !isPastEndFor(r))
   );
 }
 
@@ -1088,7 +1091,7 @@ export async function listLatestAndClosing(days = 7): Promise<{
     .limit(1000);
   if (error) throw new Error(`새 소식 programs 조회 실패: ${error.message}`);
   // 마감된 자료는 '새 소식'에도 넣지 않는다 — status='expired' 와 종료일을 둘 다 본다
-  const rows = ((data ?? []) as unknown as HubRow[]).filter((r) => !isPastEnd(r.apply_end, r.deadline));
+  const rows = ((data ?? []) as unknown as HubRow[]).filter((r) => !isPastEndFor(r));
   const cutoff = Date.now() - days * 864e5;
   const recentDate = (v?: string | null) => !!v && /^\d{4}-\d{2}-\d{2}/.test(v) && Date.parse(v.slice(0, 10)) >= cutoff;
   const isNew = (r: HubRow) => recentDate(r.apply_start) || recentDate(r.registered_at);
@@ -1099,7 +1102,7 @@ export async function listLatestAndClosing(days = 7): Promise<{
   const fresh = freshAll.slice(0, 30);
   const closingAll = byDeadline(rows)
     .map((r) => {
-      const end = deadlineEnd(r.apply_end, r.deadline);
+      const end = closingEndFor(r);
       return { r, dday: end ? daysUntil(end) : null };
     })
     .filter((x): x is { r: HubRow; dday: number } => x.dday !== null && x.dday >= 0 && x.dday <= days);
@@ -1249,7 +1252,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const [programs, runs, sources, members, profiles, notify, rules, changes] = await Promise.all([
     // 2026-12-20: 라이브 목록과 같은 조건(VISIBLE_STATUS + openEndFilter + isPastEnd)으로 센다 —
     // 예전에는 상태만 세어 마감 지난 2행까지 63건으로 보였다(라이브 61건).
-    d.from("edu_programs").select("category,summary,guide,apply_end,deadline").in("status", VISIBLE_STATUS).or(openEndFilter(today)).limit(5000),
+    d.from("edu_programs").select("name,category,summary,guide,apply_end,deadline").in("status", VISIBLE_STATUS).or(openEndFilter(today)).limit(5000),
     d.from("edu_collect_runs").select("source,started_at,finished_at,inserted,updated,unchanged,errors,note").order("started_at", { ascending: false }).limit(12),
     d.from("edu_source_status").select("source,status,last_attempt,last_success,last_count,consecutive_failures,min_expected,note").order("source", { ascending: true }),
     d.from("edu_members").select("id", { count: "exact", head: true }),
@@ -1258,13 +1261,13 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     d.from("edu_refine_rules").select("version,created_at").eq("is_current", true).maybeSingle(),
     d.from("edu_program_changes").select("program_id,field,changed_at,programs:edu_programs(name)").order("changed_at", { ascending: false }).limit(8),
   ]);
-  const rows = ((programs.data ?? []) as { category: string | null; summary: string | null; guide: unknown; apply_end: string | null; deadline: string | null }[])
-    .filter((r) => !isPastEnd(r.apply_end, r.deadline));
+  const rows = ((programs.data ?? []) as { name: string | null; category: string | null; summary: string | null; guide: unknown; apply_end: string | null; deadline: string | null }[])
+    .filter((r) => !isPastEndFor(r));
   const byCategory: Record<string, number> = {};
   let closingSoon = 0;
   for (const r of rows) {
     byCategory[r.category ?? "기타복지"] = (byCategory[r.category ?? "기타복지"] ?? 0) + 1;
-    const end = deadlineEnd(r.apply_end, r.deadline);
+    const end = closingEndFor(r);
     if (end && end >= today && end <= weekLater) closingSoon += 1;
   }
   type ChangeRow = { program_id: string; field: string; changed_at: string; programs: { name: string | null } | { name: string | null }[] | null };

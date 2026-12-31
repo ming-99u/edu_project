@@ -48,6 +48,9 @@ MIN_QUICK = 2
 MIN_QUICK_MATERIAL = 1
 MATERIAL_KINDS = (DOC_MATERIAL, DOC_FORM)
 MIN_ATTACHMENT_CHARS = 200
+# 자료형 게이트 — 규칙이 원문에서 '누가·언제'를 못 찾아 보류한 글의 사유 문구 (2026-12-31).
+# 이 문제 **하나만** 있고 첨부를 읽었으면 버리지 않고 AI 대기열로 넘긴다(material_for_ai).
+MATERIAL_PERIOD_PROBLEM = "자료형인데 적용대상·적용기간이 모두 비어 있음(원문에서 한 칸은 확인해야 한다)"
 # 공고형(notice)은 첨부 없이 **게시판 본문만** 있는 글이 있다 — 학교 시간강사·기간제 채용 공고처럼
 # 네 줄(자격·분야·기간·연락처)이 전부인 글이다. 첨부 0자를 이유로 영구히 404 가 되면 사람에게
 # 쓸모 있는 공고가 사라진다(2026-12-13 남문초 시간강사 pen-job-1186295). 본문이 이만큼 있으면
@@ -168,7 +171,7 @@ def check(
         # 지침·자료형 — 적용대상 또는 적용기간 중 한 칸. 청구 마감일(deadline)도 기간 근거로 본다
         has_period = bool(_text(quick.get("when"))) or bool(guide.get("deadline"))
         if not (_text(quick.get("who")) or has_period):
-            problems.append("자료형인데 적용대상·적용기간이 모두 비어 있음(원문에서 한 칸은 확인해야 한다)")
+            problems.append(MATERIAL_PERIOD_PROBLEM)
     elif filled < MIN_QUICK and not has_practice:
         problems.append(f"상단 요약이 {filled}칸(누가·얼마·언제·어디서 중 {MIN_QUICK}칸 이상) 이고 실무 절차도 없음")
 
@@ -235,6 +238,34 @@ def publishable(guide: dict[str, Any] | None) -> bool:
     """이 해설을 공개해도 되는가. 검증 기록이 없으면 공개하지 않는다(먼저 검증한다)."""
     quality = (guide or {}).get("quality") if isinstance(guide, dict) else None
     return bool(isinstance(quality, dict) and quality.get("ok"))
+
+
+def material_for_ai(guide: dict[str, Any] | None) -> bool:
+    """규칙 게이트에 걸린 **새 자료형(지침·자료·서식) 글**을 버리지 않고 AI 대기열로 넘겨도 되는가 (2026-12-31).
+
+    왜: 자료형은 규칙 추출기가 적용대상·적용기간 한 칸만 찾으면 공개 자격이 생긴다. 그 한 칸을 못 찾으면
+    apply_refined 가 그 글을 버려서 DB 에 저장되지 않았고, 그 글은 AI 대기열에도 오르지 못해 **영영 보류**
+    였다(pen_welfare:1162036 — 2026-12-27부터 매일 같은 사유). 공개가 아니라 status='pending' 으로만
+    저장해 AI 가 해설을 쓰게 한다 — AI 해설이 공개 검사(quality.check)를 통과해야 published 가 된다.
+
+    과도한 완화를 막는 안전 가드(모두 만족해야 True):
+      · 자료형(material·form)이고
+      · 문제가 MATERIAL_PERIOD_PROBLEM **하나뿐** — 다른 문제(첨부 못 읽음·마크다운·길이·본문 덤프)가 없음
+      · 첨부 본문을 읽었고(>= MIN_ATTACHMENT_CHARS)
+      · 요약 제목(headline)이 있음
+    """
+    if not isinstance(guide, dict):
+        return False
+    q = guide.get("quality")
+    if not isinstance(q, dict):
+        return False
+    if str(q.get("doc_type") or "") not in MATERIAL_KINDS:
+        return False
+    if list(q.get("problems") or []) != [MATERIAL_PERIOD_PROBLEM]:
+        return False
+    if int(q.get("attachment_chars") or 0) < MIN_ATTACHMENT_CHARS:
+        return False
+    return bool(_text(guide.get("headline")))
 
 
 def annotate(

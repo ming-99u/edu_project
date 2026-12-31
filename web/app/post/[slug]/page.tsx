@@ -31,7 +31,7 @@ import BookmarkButton from "@/components/BookmarkButton";
 import ShareButtons from "@/components/ShareButtons";
 import AddToCalendar from "@/components/AddToCalendar";
 import CompareLinks from "@/components/CompareLinks";
-import { deadlineDisplay, deadlineEnd, isPastEnd, kstDate, latestIso } from "@/lib/deadline";
+import { deadlineDisplay, deadlineEnd, isPastEndFor, kstDate, latestIso } from "@/lib/deadline";
 import { cleanAttachmentBody, isAttachmentDump } from "@/lib/attachment-body";
 import { downloadPath } from "@/lib/form-download";
 import { docKind, periodLabel, periodValue } from "@/lib/doc-type";
@@ -223,7 +223,8 @@ const getPost = cache(async (rawSlug: string): Promise<{ data: PostData; source:
         // migration 022 컬럼 + elig_* — 상세 페이지 위젯의 1순위 재료 (없으면 guide·target 으로 대체)
         상세: program,
         // 마감 여부는 상태값과 날짜를 함께 본다 — 마감 정리가 하루 늦어도 지난 공고를 새 공고처럼 보이지 않게
-        마감: isExpired(program.status) || isPastEnd(program.apply_end, program.deadline),
+        // 2026-12-31: 자료형(지침·서식)의 deadline 은 신청 마감이 아니라 청구·신청 마감 — isPastEndFor 가 행 단위로 거른다
+        마감: isExpired(program.status) || isPastEndFor(program),
       },
       source: "program",
     };
@@ -392,16 +393,19 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   // 자가진단·서류 체크리스트·함정·전년 대비 기준 — DB 컬럼 → guide → 원문 순으로 채운다 (lib/detail-blocks.ts)
   const detail: DetailBlocks = resolveDetailBlocks(post.상세 ?? {}, post.해설);
   const region = [post.시도, post.시군구].filter(Boolean).join(" ");
-  // "2026-10-02 ~ 2026-11-20" → "10월 2일 ~ 11월 20일 · D-13" (lib/deadline.ts)
-  const dl = deadlineDisplay(post.마감일, post.신청마감일);
-  // 캘린더에 저장할 마감일 — 날짜를 못 읽는 상시·기간 미상이면 null 이라 버튼을 두지 않는다
-  const calendarDay = deadlineEnd(post.신청마감일, post.마감일);
-  const dday = dl.days === null ? null : dl.dday;
   // 제목 카드·옆 칸의 기간 표시 — 자료형은 '적용 기간', 지침에 적힌 '청구 마감'이 있으면 그것을 보여 준다
   // (lib/doc-type.ts periodValue: "상시 신청 가능" 으로 뭉개지 않게 — 2026-12-05)
   const g = post.해설;
   // 글 유형 — 가공 결과(guide.doc_type)가 없던 옛 글도 제목으로 판정해 같은 문구를 쓴다
   const docType = docKind(post.제목, g?.docType);
+  // 2026-12-31: 자료형(지침·서식)의 deadline 은 신청 종료일이 아니라 '청구·신청 마감'이다 — 남은 날(D-day)·'마감됨' 은
+  //   신청 종료일(apply_end)만 보고 센다. 청구 마감일은 periodValue 가 guide.deadline 의 '청구 마감' 문구로 보여 준다
+  //   (서울·충북·제주 맞춤형복지 지침 3건 — deadline 2026-12-02·12-15 가 '마감됨' 으로 남지 않게).
+  // "2026-10-02 ~ 2026-11-20" → "10월 2일 ~ 11월 20일 · D-13" (lib/deadline.ts)
+  const dl = deadlineDisplay(docType === "notice" ? post.마감일 : null, post.신청마감일);
+  // 캘린더에 저장할 마감일 — 자료형의 청구 마감은 넣지 않는다(신청 종료일만). 날짜를 못 읽는 상시·기간 미상이면 null 이라 버튼을 두지 않는다
+  const calendarDay = deadlineEnd(post.신청마감일, docType === "notice" ? post.마감일 : null);
+  const dday = dl.days === null ? null : dl.dday;
   const period = periodValue(post.제목, dl.text, { kind: docType, deadline: g?.deadline });
   const deadline = dday ? `${period} · ${dl.dday}` : period;
   // 본문 속 맨글자 주소(gwwell.kr/…, 네이버 단축 주소)는 눌리게

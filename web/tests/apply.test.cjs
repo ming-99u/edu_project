@@ -7,7 +7,9 @@ function load(rel) {
   const mod = { exports: {} }; new Function('exports', 'require', 'module', code)(mod.exports, require, mod); return mod.exports;
 }
 const { applyMode, extractApplyUrl, linkifyHtml } = load('../lib/apply.ts');
-const { deadlineDisplay, untilSuffix } = load('../lib/deadline.ts');
+// 2026-12-31: deadline.ts 가 lib/doc-type.ts 를 상대 import 한다 — 상대 경로를 따라가는 공용 로더로 읽는다
+const { lib } = require('./_load-ts.cjs');
+const { deadlineDisplay, untilSuffix } = lib('deadline');
 
 // 신청 방식 — 방문 전용 사업에 "공식 사이트에서 신청하기" 가 붙지 않게
 assert.equal(applyMode('1. 제출서류를 챙긴 다음 부부 중 한 명이 직접 방문해서 신청하면 돼요.'), 'visit');

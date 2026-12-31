@@ -22,6 +22,7 @@ import ProgramCard from "./ProgramCard";
 import ProgramChanges from "./ProgramChanges";
 import type { ProgramChange, ProgramRecord } from "@/lib/db";
 import { deadlineDisplay } from "@/lib/deadline";
+import { docKind } from "@/lib/doc-type";
 
 export interface DetailRelatedQuery {
   slug: string;
@@ -173,7 +174,9 @@ export function ExpiredNearby(props: DetailRelatedQuery) {
       </p>
       <ul className="mt-3 divide-y divide-[var(--border)]">
         {items.map((rec) => {
-          const dl = deadlineDisplay(rec.fields.마감일, null);
+          // 자료형(지침)의 마감일 칸은 청구·신청 마감 — 공고처럼 D-day 를 세지 않는다 (2026-12-31)
+          const guideDoc = docKind(rec.fields.사업명) !== "notice";
+          const dl = deadlineDisplay(guideDoc ? null : rec.fields.마감일, null);
           return (
             <li key={rec.id} className="py-2.5">
               <div className="flex items-start justify-between gap-2">

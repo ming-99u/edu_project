@@ -30,6 +30,7 @@ ai-apply.yml (dispatch · 09:25 안전망)             ◀─ queue.sh push / MC
 
 - **상태**: `pending`(AI 대기, 비공개) → `published`. AI 가 올리지 않기로 한 글은 `skipped`(비공개, 원문이 바뀌면 다시 `pending`).
   `pending`·`skipped` 는 화면의 `VISIBLE_STATUS` 와 공개 RLS 정책에 없어서 목록·상세·사이트맵 어디에도 나오지 않는다. DB 스키마는 그대로다.
+  규칙 게이트에 걸린 **새 자료형(지침·서식) 글**이 '적용대상·적용기간이 모두 비어 있음' 하나로만 막히면, 버리지 않고 `pending` 으로 저장해 AI 대기열에 올린다(`quality.material_for_ai`, 2026-12-31 — 공개가 아니라 AI 가 해설을 써야 공개된다). 이미 공개된 AI 해설 글은 규칙 초안이 기준에 못 미쳐도 덮지도, 보류로 세지도 않는다(`kept_ai`).
 - **가공 순서**(`reason`): `new` 새 글 → `changed` AI 가 쓴 뒤 원문·첨부가 바뀐 글 → `upgrade` 규칙 해설만 있는 기존 공개 글.
   AI 도입 전에 공개된 글은 내리지 않고 `upgrade` 로 차례차례 다시 쓴다.
 - **규칙**: `rules` 는 운영자 규칙(`edu_refine_rules` 현재 행, `/admin/rules`) — 부를 때마다 새로 읽으므로 고치면 양쪽에 바로 반영된다.

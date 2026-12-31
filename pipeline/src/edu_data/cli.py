@@ -578,7 +578,12 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
         # 조용히 삼키면 왜 안 올라갔는지 알 수 없다 — 어느 글의 어느 단계에서 무엇이 났는지 남긴다
         print(f"  ! 실패 {row_id or '(id 없음)'} · {stage}: {type(error).__name__}: {error}", file=sys.stderr)
 
-    counts = pipeline.apply_refined(rows, db, dry_run=args.dry_run, on_error=_report_error)
+    def _report_hold(row: dict[str, Any]) -> None:
+        # 공개하지 않고 보류한 글은 이유를 남긴다 — 조용히 사라지면 왜 안 올라갔는지 알 수 없다
+        name = str(row.get("name") or row.get("id") or "")[:40]
+        print(f"  · 보류 {name} — {quality.pending_reason(row.get('guide'))}")
+
+    counts = pipeline.apply_refined(rows, db, dry_run=args.dry_run, on_error=_report_error, on_hold=_report_hold)
     print(" ".join(f"{key}={value}" for key, value in counts.items()))
     # 수집 스텝의 상태 파일(.collect-state.json)을 source_status 표에 반영한다 (2026-12-20)
     if db is not None and not args.dry_run:
@@ -647,13 +652,6 @@ def cmd_apply_refined(args: argparse.Namespace) -> int:
         except SupabaseError as error:
             # 재판정이 실패해도 반영 결과는 버리지 않는다
             print(f"  ! 분야 재판정 생략: {error}", file=sys.stderr)
-    if counts.get("rejected"):
-        # 공개하지 않은 글은 이유를 남긴다 — 조용히 사라지면 왜 안 올라갔는지 알 수 없다
-        for row in rows:
-            if quality.publishable(row.get("guide")):
-                continue
-            name = str(row.get("name") or row.get("id") or "")[:40]
-            print(f"  · 보류 {name} — {quality.pending_reason(row.get('guide'))}")
     # 반영이 끝난 자리에서 새·바뀐 주소를 검색 엔진에 알린다 (IndexNow).
     # 열쇠가 없으면 조용히 건너뛴다 — 처음 붙일 때 워크플로를 빨간 X 로 만들지 않는다.
     if not args.dry_run and not args.no_indexnow:

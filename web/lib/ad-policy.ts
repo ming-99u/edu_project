@@ -96,7 +96,10 @@ export function allowedSurfaces(pathname: string): AdSurface[] {
 
   // ── 목록 ──────────────────────────────────────────────
   //    /open(신청 총정리)도 목록이다 — 예전엔 기본값에 걸려 인피드 광고가 그려지지 않았다.
-  if (pathname === "/" || pathname === "/latest" || pathname === "/open" || pathname.startsWith("/region/") || pathname.startsWith("/category/")) return ["grid", "side"];
+  //    /open/cat/<분야> 는 middleware 가 `/open?cat=<분야>` 를 rewrite 한 서버 경로다(2026-12-30).
+  //    여기서 함께 받지 않으면 서버 렌더(usePathname = /open/cat/…)와 브라우저(usePathname = /open)의
+  //    고지·광고 지면 판정이 달라져 React #418 하이드레이션 오류가 난다(2026-12-31 점검).
+  if (pathname === "/" || pathname === "/latest" || pathname === "/open" || pathname.startsWith("/open/") || pathname.startsWith("/region/") || pathname.startsWith("/category/")) return ["grid", "side"];
 
   return NONE;
 }

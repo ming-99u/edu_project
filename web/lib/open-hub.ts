@@ -171,9 +171,18 @@ export function claimDeadlineOf(row: OpenHubRow): string | null {
   const match = text.match(
     /(?:청구|신청|제출)\s*(?:[·ㆍ][가-힣\s]{2,12})?마감[^0-9]{0,15}(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/,
   );
-  if (!match) return null;
-  const [, year, month, day] = match;
-  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  if (match) {
+    const [, year, month, day] = match;
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+  // 2026-12-31: 자료형(지침·운영계획)의 deadline 칸은 '청구·신청 마감' 날짜 그 자체다 —
+  //   해설 요약에 '청구 마감' 낱말이 없어도(또는 날짜만 deadline 으로 옮겨져도) 그 날짜를 청구 마감으로 읽는다.
+  //   예: cbe_welfare:1569968·jje_hr:1465147(2026-12-15) · sen_welfare:20260324135215163(2026-12-02).
+  //   공고형(notice)의 deadline 은 신청 마감이라 여기서 읽지 않는다(예전처럼 문장의 '청구·신청 마감' 문구만).
+  if (isMaterialDoc(row)) {
+    return deadlineEnd(null, row.deadline ?? null);
+  }
+  return null;
 }
 
 /** 제목·대상·요약에서 대상 묶음 하나를 고른다 (앞에 있는 묶음이 이긴다) */
@@ -203,20 +212,23 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
   for (const row of rows) {
     const slug = row.slug;
     if (!slug) continue;
-    const end = deadlineEnd(row.apply_end ?? null, row.deadline ?? null);
+    const materialDoc = isMaterialDoc(row);
+    // 2026-12-31: 자료형(지침·운영계획·매뉴얼)의 deadline 은 신청 종료일이 아니라 '청구·신청 마감'이다.
+    //   공고형처럼 D-day 로 세지 않고 신청 종료일(apply_end)만 날짜로 본다 — 상태·목록 필터(isPastEndFor)와 같은 기준.
+    const end = deadlineEnd(row.apply_end ?? null, materialDoc ? null : row.deadline ?? null);
     const days = end ? daysUntil(end, now) : null;
     if (days !== null && days < 0) continue;
-    // 지침의 청구 마감이 지난 자료 — 상시·기간 확인과 섞이지 않게 따로 묶는다
+    // 지침의 청구 마감이 지난 자료 — 상시·기간 확인과 섞지 않고 따로 묶는다.
+    // 2026-12-31: 자료형의 deadline 날짜는 위에서 days 로 세지 않으므로(신청 종료일이 없다) 여기서 claimDeadlineOf 가 받는다.
     const claim = days === null ? claimDeadlineOf(row) : null;
     const claimPast = claim !== null && daysUntil(claim, now) < 0;
-    // 지침·매뉴얼·운영계획은 신청 기간이 없는 게 정상 — '기간 확인'과 섮이지 않는다(2026-12-12)
-    const materialDoc = days === null && isMaterialDoc(row);
-    if (days === null) {
-      if (!claimPast) {
-        if (materialDoc) material += 1;
-        else if (isAlwaysOpen(row)) always += 1;
-        else unknown += 1;
-      }
+    // 지침·매뉴얼·운영계획은 신청 기간이 없는 게 정상 — '기간 확인'과 섞이지 않는다(2026-12-12)
+    if (claimPast) {
+      // '청구 마감 지남' 묶음으로만 간다 — 오늘·7일 안·그 뒤 어느 묶음에도 세지 않는다
+    } else if (days === null) {
+      if (materialDoc) material += 1;
+      else if (isAlwaysOpen(row)) always += 1;
+      else unknown += 1;
     } else if (days === 0) todayCount += 1;
     else if (days <= 7) withinWeek += 1;
     else later += 1;
@@ -228,7 +240,7 @@ export function buildOpenHub(rows: OpenHubRow[], now: Date = new Date()): OpenHu
       region: row.region ?? null,
       district: row.district ?? null,
       days,
-      dday: ddayLabel(days, days === null && isAlwaysOpen(row), claimPast, materialDoc),
+      dday: claimPast ? "마감 지남" : ddayLabel(days, days === null && isAlwaysOpen(row), false, materialDoc && days === null),
       summary: row.summary ?? null,
     };
     if (claimPast) pastClaim.push(item);

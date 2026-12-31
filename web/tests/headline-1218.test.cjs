@@ -62,7 +62,8 @@ const fn = db.slice(start, db.indexOf('\n}\n', start) + 3);
 assert.ok(!fn.includes('.rpc("edu_program_stats")'), 'status 만 세는 RPC 를 쓰지 않는다');
 assert.match(fn, /\.in\("status", VISIBLE_STATUS\)/);
 assert.match(fn, /\.or\(openEndFilter\(today\)\)/);
-assert.match(fn, /isPastEnd\(row\.apply_end, row\.deadline\)/);
-assert.match(fn, /\.select\("category,region,apply_end,deadline"\)/);
+// 2026-12-31: 행 단위 isPastEndFor(자료형의 청구 마감 예외 포함) — 제목(name)을 함께 읽는다
+assert.match(fn, /isPastEndFor\(row\)/);
+assert.match(fn, /\.select\("name,category,region,apply_end,deadline"\)/);
 
 console.log('headline-1218: ok');

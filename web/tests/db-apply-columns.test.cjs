@@ -20,8 +20,9 @@ assert.equal(code.includes('application_start'), false, 'edu_programs 에 없는
 // 25곳에서 조회하던 자리 — 핵심 조회가 남아 있는지 대표적으로 확인한다.
 assert.ok(code.includes('.order("apply_end"'), '마감 임박순 정렬이 apply_end 를 쓰지 않는다');
 assert.ok(code.includes('apply_end,apply_start'), '허브 조회 컬럼에 신청기간이 빠졌다');
+// 2026-12-31: /admin 집계도 행 단위 마감 판정(isPastEndFor)에 제목이 필요해 name 을 함께 읽는다
 assert.ok(
-  code.includes('select("category,summary,guide,apply_end,deadline")'),
+  code.includes('select("name,category,summary,guide,apply_end,deadline")'),
   '/admin 집계가 apply_end 를 조회하지 않는다',
 );
 assert.ok(code.includes('programs:edu_programs(${PROGRAM_LIST_COLUMNS},apply_end)'), '찜 목록 조회가 apply_end 를 쓰지 않는다');
