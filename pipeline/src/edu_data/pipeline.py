@@ -1020,9 +1020,12 @@ def apply_refined(
     *,
     dry_run: bool = False,
     on_error: Callable[[str, str, Exception], None] | None = None,
+    on_hold: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, int]:
     counts = {
         "uploaded": 0, "refined": 0, "stale": 0, "missing": 0, "errors": 0, "rejected": 0, "corrected": 0, "kept_ai": 0,
+        # 2026-12-31: 규칙 게이트에 걸린 새 자료형 글을 pending 으로 저장해 AI 대기열로 넘긴 건수
+        "queued_ai": 0,
     }
     rows = list(rows)
     # 글마다 지금 상태를 먼저 읽는다 — 새 글인지, AI 가 쓴 해설이 있는지에 따라 쓰는 것이 달라진다.
@@ -1067,17 +1070,41 @@ def apply_refined(
         state = states.get(str(row.get("id") or ""))
         # 검증을 통과하지 못한 해설은 새 글로는 올리지 않는다 — 사이트가 DB 를 읽으므로 여기서 막으면 공개도 막힌다.
         if not quality.publishable(row.get("guide")):
+            guide = row.get("guide") or {}
+            # 2026-12-31: 이미 공개돼 AI 해설로 자리 잡은 글은 규칙 초안이 기준에 못 미쳐도 '보류' 가 아니다 —
+            #   해설을 덮지 않고 그대로 둔다. 매일 다시 수집되는 같은 글이 보류로 잡히던 것을 없앤다
+            #   (cbe_labor:1581361 · goegn_help:1413770 — 12-12 공개 뒤 매일 반려).
+            if is_ai(state):
+                counts["kept_ai"] += 1
+                continue
+            # 2026-12-31: 새 자료형(지침·서식) 글이 '적용대상·적용기간을 못 찾음' 하나로만 게이트에 걸렸으면
+            #   버리지 않고 pending 으로 저장해 AI 2차 가공 대기열에 넘긴다(공개 아님 — AI 해설이 공개 검사를
+            #   통과해야 published). 안전 가드는 quality.material_for_ai 가 정한다.
+            #   이미 pending·skipped 로 저장된 같은 글은 다시 쓰지 않고 'AI 대기' 로만 센다(매일 보류로 잡히지 않게).
+            if quality.material_for_ai(guide):
+                waiting = state is None or str(state.get("status") or "") in (PENDING_STATUS, SKIPPED_STATUS)
+                if state is None and db is not None and not dry_run:
+                    try:
+                        _upsert(row)  # upsert_status(새 글) → status='pending' (화면에 안 나온다)
+                        db.apply_refined(refined_payload(row))  # 규칙 초안(doc_type·headline)을 AI 가 읽는다
+                    except Exception as error:  # noqa: BLE001 - 한 건이 실패해도 나머지는 본다
+                        counts["errors"] += 1
+                        if on_error:
+                            on_error(str(row.get("id") or ""), "AI 대기 넘김", error)
+                        continue
+                if waiting:
+                    counts["queued_ai"] += 1
+                    continue
             counts["rejected"] += 1
+            if on_hold:
+                on_hold(row)
             # 다만 이미 공개된 글은 옛 해설·함정이 화면에 그대로 남는다. 새 기준에 못 미치더라도 그 칸은 정정한다.
             # DB 에 없는 글은 'missing' 이 돌아와 아무 일도 일어나지 않으므로 새 글 공개 기준은 그대로다.
-            guide = row.get("guide") or {}
             # 해설을 실제로 만든 원문이 있어야 쓴다 — 첨부를 못 읽은 채(0자) 만든 해설은 정정이 아니라 퇴행이다
             # (DB 대기열에서 돌 때 첨부 본문이 비어 오는 경우가 있다 — 2026-12-02 확인)
             made_from = int((guide.get("quality") or {}).get("attachment_chars") or 0)
             if made_from < 200 or db is None or dry_run:
                 continue
-            if is_ai(state):
-                continue  # AI 가 쓴 해설은 규칙이 정정하지 않는다
             # 새로 뽑은 절차가 없으면 DB 의 지금 해설을 읽어 옛 절차를 지킨 채 함정만 고친다.
             # 읽지 못했을 때는 옛 절차를 지울 수 있으므로 함정 칸만 보낸다(guide 는 건드리지 않는다).
             previous: dict[str, Any] = {}

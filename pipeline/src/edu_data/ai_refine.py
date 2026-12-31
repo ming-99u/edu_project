@@ -302,6 +302,29 @@ def _retire_superseded(db: Any, published_rows: list[dict[str, Any]]) -> list[st
     return retired
 
 
+# 첨부에서 읽은 글자가 같은 줄의 반복뿐일 때(워터마크·쪽머리) — 내용이 없는 첨부로 본다 (2026-12-31)
+NOISE_MIN_LINES = 5
+NOISE_MAX_DISTINCT_LINES = 2
+NOISE_MAX_DISTINCT_CHARS = 40
+
+
+def _noise_only(text: str) -> bool:
+    """첨부 글자가 같은 줄(워터마크·쪽머리)의 반복뿐인가 — 읽을 내용이 없다.
+
+    2026-12-31 pen_welfare:1162036: 740KB PDF 에서 워터마크 한 줄("특종보험2팀/이유희/841022B6")만
+    22번 나와 439자가 됐다. 그 글자가 50자를 넘어 '원문' 으로 세어지면서 게시판 본문(접수처·청구 방법·
+    연락처, 427자)을 가렸다 — AI 가 읽어도 쓸 내용이 없다. 서로 다른 줄 2줄 이하 · 그 글자 합 40자 이하 ·
+    5줄 이상일 때만 참으로 본다(진짜 짧은 목록 첨부는 서로 다른 줄이 여러 개라 걸리지 않는다).
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("[")]
+    if len(lines) < NOISE_MIN_LINES:
+        return False
+    distinct = set(lines)
+    if len(distinct) > NOISE_MAX_DISTINCT_LINES:
+        return False
+    return sum(len(line) for line in distinct) <= NOISE_MAX_DISTINCT_CHARS
+
+
 def source_text(row: dict[str, Any]) -> str:
     """AI 에 넘길 원문 — 첨부 전문, 첨부가 사실상 없으면 게시판 본문, 서식만 붙은 글이면 둘 다.
 
@@ -320,7 +343,8 @@ def source_text(row: dict[str, Any]) -> str:
     if form_only(row) and len(normalize.strip_filler(body)) >= quality.MIN_BODY_CHARS:
         # 본문을 앞에 둔다 — AI 가 기간·금액·접수처를 먼저 읽고, 서식은 서류 목록을 확인하는 데 쓴다
         return f"{body.strip()}\n\n{text.strip()}"
-    if len(text.strip()) >= MIN_QUEUE_ATTACHMENT_CHARS:
+    # 2026-12-31: 워터마크·쪽머리 반복뿐인 첨부 글자는 내용이 없는 첨부로 본다 — 본문이 있으면 본문을 원문으로
+    if len(text.strip()) >= MIN_QUEUE_ATTACHMENT_CHARS and not _noise_only(text):
         return text
     if len(normalize.strip_filler(body)) >= quality.MIN_BODY_CHARS:
         return body

@@ -2,6 +2,7 @@
  * 마감일 계산 — 찜 목록 정렬과 마감 임박 알림(D-7, D-1)에 쓴다.
  * 서버(크론)와 브라우저 모두에서 쓰므로 외부 의존성 없이 작성한다.
  */
+import { docKind } from "./doc-type";
 
 const DATE_RE = /(\d{4})[-.](\d{1,2})[-.](\d{1,2})/g;
 
@@ -73,6 +74,53 @@ export function isPastEnd(
 ): boolean {
   const end = deadlineEnd(applicationEnd, deadlineText);
   return end !== null && daysUntil(end, now) < 0;
+}
+
+/** 행 단위 마감 판정에 필요한 최소 모양 — DB select 에 name·apply_end·deadline 만 있으면 된다 */
+export interface DeadlineRow {
+  /** 원문 제목 — 자료형(지침·운영계획·서식) 판정에 쓴다 */
+  name?: string | null;
+  /** 신청 종료일 (YYYY-MM-DD) */
+  apply_end?: string | null;
+  /** 마감일·마감 문구 — 자료형에서는 신청 마감이 아니라 '청구·신청 마감'이다 */
+  deadline?: string | null;
+  /** programs.guide — 있으면 guide.doc_type 을 제목보다 먼저 믿는다(원본 JSON 의 doc_type·파싱본의 docType) */
+  guide?: unknown;
+}
+
+/** guide(원본 JSON 또는 파싱본)의 글 유형 — 없으면 null */
+export function guideDocType(guide: unknown): string | null {
+  if (!guide || typeof guide !== "object") return null;
+  const raw = guide as Record<string, unknown>;
+  const value = raw.doc_type ?? raw.docType;
+  return typeof value === "string" ? value : null;
+}
+
+/**
+ * 자료형(지침·운영계획·매뉴얼·서식) 글인가 — 공고형(notice)이 아니다.
+ * 판정은 화면 공통 창구(lib/doc-type.ts docKind)를 쓴다 — 카드·상세·목록이 서로 다른 말을 하지 않게.
+ */
+export function isGuideRow(row: DeadlineRow): boolean {
+  return docKind(row.name ?? null, guideDocType(row.guide)) !== "notice";
+}
+
+/**
+ * 행 단위 '신청이 끝난 자료' 판정 — 목록·검색·추천·사이트맵·API·통계·llms 가 같은 기준을 쓴다.
+ *
+ * 2026-12-31: 자료형(지침·서식)의 deadline 은 신청 종료일이 아니라 지침에 적힌 **청구·신청 마감**이다
+ * (예: "자율항목 복지점수 청구 마감: 2026. 12. 15."). 지났다고 폐기할 자료가 아니라 /open 의
+ * '청구 마감 지난 자료' 로 보낼 자료다 — DB 만료 규칙(2026-12-30 PR #79)과 같은 기준이다.
+ * 그래서 자료형은 deadline 을 보지 않고 신청 종료일(apply_end)만으로 지났는지 본다.
+ * (공고형은 예전처럼 apply_end → 없으면 마감 문구의 마지막 날짜로 본다.)
+ */
+export function isPastEndFor(row: DeadlineRow, now: Date = new Date()): boolean {
+  if (isGuideRow(row)) return isPastEnd(row.apply_end ?? null, null, now);
+  return isPastEnd(row.apply_end ?? null, row.deadline ?? null, now);
+}
+
+/** 행의 '신청 종료일' — 자료형의 deadline(청구·신청 마감)은 신청 종료일로 세지 않는다 */
+export function closingEndFor(row: DeadlineRow): string | null {
+  return deadlineEnd(row.apply_end ?? null, isGuideRow(row) ? null : row.deadline ?? null);
 }
 
 /**

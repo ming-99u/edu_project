@@ -11,7 +11,7 @@ import BookmarkButton from "./BookmarkButton";
 import ReviewBadge from "./ReviewBadge";
 import { CATEGORY_COLORS, categoryLabel } from "@/lib/constants";
 import { deadlineDisplay, untilSuffix } from "@/lib/deadline";
-import { deadlineNote } from "@/lib/doc-type";
+import { deadlineNote, docKind } from "@/lib/doc-type";
 import { cleanSummary, plainText } from "@/lib/site";
 
 interface ProgramCardProps {
@@ -39,6 +39,9 @@ export default function ProgramCard({ data }: ProgramCardProps) {
   const color = CATEGORY_COLORS[f.카테고리] || CATEGORY_COLORS["기타복지"];
   const slug = f.슬러그;
 
+  // 2026-12-31: 자료형(지침·운영계획·매뉴얼)의 마감일 칸은 신청 마감이 아니라 '청구·신청 마감'이다 —
+  //   공고 카드처럼 '마감' 으로 그리지 않고 지침·자료의 기준 연도 문구를 보여 준다 (lib/deadline.ts isPastEndFor 와 같은 기준).
+  const guideDoc = docKind(f.사업명) !== "notice";
   const dl = deadlineDisplay(f.마감일);
   const region = [f.시도, f.시군구].filter(Boolean).join(" ");
   // 카드 리드 — 제목을 되풀이하거나 "공고문 참조"만 붙은 요약은 걸러 낸다(2026-12-12)
@@ -47,7 +50,7 @@ export default function ProgramCard({ data }: ProgramCardProps) {
   const reviewCount = typeof data.reviewCount === "number" && data.reviewCount > 0 ? data.reviewCount : 0;
 
   /** 마감 상태는 카드마다 정확히 하나만 — 우선순위대로 */
-  const deadline = !f.마감일 ? (
+  const deadline = guideDoc || !f.마감일 ? (
     // 지침·운영계획은 신청 기간이 없는 게 정상 — 제목의 연도(2026년 기준)로 보여 준다 (lib/doc-type.ts)
     <Text color="secondary">{deadlineNote(f.사업명)}</Text>
   ) : dl.days !== null && dl.days >= 0 && dl.days <= 7 ? (

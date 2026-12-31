@@ -23,7 +23,8 @@ assert.ok(!db.includes('edu_sync_state'), '옛 sync_state 테이블을 더 이�
 assert.match(adminFn, /\.from\("edu_collect_runs"\)/);
 assert.match(adminFn, /\.from\("edu_source_status"\)/);
 assert.match(adminFn, /\.or\(openEndFilter\(today\)\)/);
-assert.match(adminFn, /isPastEnd\(r\.apply_end, r\.deadline\)/);
+// 2026-12-31: 라이브 필터가 행 단위 isPastEndFor(자료형의 청구 마감 예외 포함)로 바뀌었다
+assert.match(adminFn, /isPastEndFor\(r\)/);
 assert.match(db, /export async function listSourceStatus/);
 
 const adminPage = read('app/admin/page.tsx');
