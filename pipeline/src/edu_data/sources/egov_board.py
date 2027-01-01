@@ -471,4 +471,13 @@ def extract_contact(text: str) -> str:
 
 
 def extract_apply_method(text: str) -> str:
-    return _first(_APPLY, text)
+    """본문 라벨(`신청 방법`·`청구 방법` …) 뒤 값 — 조사로 시작하는 문장 꼬리는 건너뛴다.
+
+    2027-01-01 pen_welfare:1162036: "청구 방법을 붙임과 같이 안내드리니…" 에서 라벨 뒤를 그대로 잘라
+    "을 붙임과 같이…" 가 신청방법으로 저장됐다. 같은 본문에 제대로 된 라벨이 뒤에 있으면 그것을 쓴다.
+    """
+    for match in _APPLY.finditer(text or ""):
+        value = normalize.sane_apply_method(normalize.clean(match.group(1))[:120])
+        if value:
+            return value
+    return ""

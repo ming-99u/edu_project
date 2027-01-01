@@ -182,8 +182,12 @@ export function deadlineDisplay(
   const days = daysUntil(end, now);
   const dates = Array.from((deadlineText ?? "").matchAll(DATE_RE)).map((m) => `${+m[2]}월 ${+m[3]}일`);
   // 올해가 아닌 해에 끝나면 연도를 붙인다 — "2월 17일 ~ 2월 16일" 처럼 보이지 않게
+  // '올해'는 서버(UTC 러너·캐시)와 브라우저가 같은 한국 날짜로 판정한다. now.getFullYear() 는 UTC 기준이라
+  // 2027-01-01 07:00 KST(= 2026-12-31 22:00 UTC)에 서버는 "2027년"을 붙이고 클라이언트는 빼서
+  // 하이드레이션 #418 이 났다(2027-01-01 /latest·/timeline·/category/contract).
   const endYear = +end.slice(0, 4);
-  const endLabel = `${endYear !== now.getFullYear() ? `${endYear}년 ` : ""}${+end.slice(5, 7)}월 ${+end.slice(8, 10)}일`;
+  const todayYear = +kstToday(now).slice(0, 4);
+  const endLabel = `${endYear !== todayYear ? `${endYear}년 ` : ""}${+end.slice(5, 7)}월 ${+end.slice(8, 10)}일`;
   const text = dates.length >= 2 ? `${dates[0]} ~ ${endLabel}` : `${endLabel}까지`;
   return { text, days, dday: dDayLabel(days), closed: days < 0 };
 }

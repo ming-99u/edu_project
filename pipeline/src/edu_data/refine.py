@@ -791,6 +791,9 @@ def schedule_conflict(
     값을 바꾸지 않는다(게시판 기간을 그대로 둔다). 가까운 날짜(14일 안)의 오차는 pipeline 이 이미
     공고문 우선으로 고치고 extra.date_conflict 에 남기므로, 그때는 이 플래그를 만들지 않는다 —
     같은 사실을 두 번 적으면 어느 쪽이 진짜인지 읽기 어려워진다.
+
+    다만 게시판 날짜가 **연도 오타**(‘2026-01-04’ ← ‘2027-01-04’, pen_job:1188313)면
+    chosen='attachment' · year_typo=[…] 로 알려 pipeline 이 그 필드만 첨부 날짜로 고친다(2027-01-01).
     """
     from . import normalize  # 순환 임포트를 피해 함수 안에서
 
@@ -803,6 +806,30 @@ def schedule_conflict(
     # 한쪽에 기간이 아예 없으면 비교할 것이 없다 — 첨부에서 채운 글은 충돌이 아니다
     if not (board["start"] or board["end"]) or not (attachment["start"] or attachment["end"]):
         return None
+
+    def _year_typo(board_value: str | None, attachment_value: str | None) -> bool:
+        """게시판 날짜가 연도 오타인가 — 그럼면 첨부 공고문 날짜를 쓴다.
+
+        2027-01-01 pen_job:1188313: 게시판 목록 필드 `2026-01-04` · 본문·첨부 `2027. 1. 4.(월)`.
+        게시판 날짜가 게시일보다 이미 지난 해이고, 첨부 날짜가 같은 월·일의 다음 해거나
+        게시일 이후의 그럴듯한 날짜(게시일보다 300일 넘게 과거인 게시판 날짜)일 때 오타로 본다.
+        """
+        if not board_value or not attachment_value:
+            return False
+        try:
+            b = dt.date.fromisoformat(str(board_value)[:10])
+            a = dt.date.fromisoformat(str(attachment_value)[:10])
+            ref = dt.date.fromisoformat(str(posted_at)[:10]) if posted_at else dt.date.today()
+        except ValueError:
+            return False
+        if a < ref - dt.timedelta(days=7):
+            return False
+        # ① 같은 월·일인데 해만 다르다 — 1년 오타의 가장 흔한 꼴
+        if b.strftime("%m-%d") == a.strftime("%m-%d") and a.year != b.year and b < ref:
+            return True
+        # ② 게시판 날짜가 게시일보다 1년 가까이 과거 — 지난 해 날짜를 그대로 쓴 것
+        return (ref - b).days >= 300
+
     fields = [
         field
         for field in ("start", "end")
@@ -810,12 +837,14 @@ def schedule_conflict(
     ]
     if not fields:
         return None
+    year_typo = [field for field in fields if _year_typo(board[field], attachment[field])]
     return {
         "board": board,
         "attachment": attachment,
         "fields": fields,
-        # 어느 쪽을 화면 값으로 썼는지 — 여기서는 게시판 값을 그대로 둔다
-        "chosen": "board",
+        # 어느 쪽을 화면 값으로 쓸지 — 보통은 게시판 값을 그대로 두고, 연도 오타 필드만 첨부를 쓴다
+        "chosen": "attachment" if year_typo else "board",
+        **({"year_typo": year_typo} if year_typo else {}),
     }
 
 
