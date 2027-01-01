@@ -1,10 +1,10 @@
 {
   "schema": "edu-data/refined-ready@1",
-  "applied_at": "2026-12-31T22:19:17+00:00",
+  "applied_at": "2027-01-01T22:17:36+00:00",
   "dry_run": false,
   "counts": {
-    "applied": 6,
-    "published": 6,
+    "applied": 1,
+    "published": 1,
     "stale": 0,
     "missing": 0,
     "rejected": 0,
@@ -13,20 +13,10 @@
     "superseded": 0
   },
   "applied": [
-    "pen_job:1188318",
-    "pen_job:1188315",
-    "pen_job:1188313",
-    "pen_job:1188320",
-    "pen_job:1188330",
-    "pen_welfare:1162036"
+    "pen_job:1188319"
   ],
   "published": [
-    "pen_job:1188318",
-    "pen_job:1188315",
-    "pen_job:1188313",
-    "pen_job:1188320",
-    "pen_job:1188330",
-    "pen_welfare:1162036"
+    "pen_job:1188319"
   ],
   "stale": [],
   "missing": [],
@@ -35,7 +25,7 @@
   "errors": [],
   "superseded": [],
   "indexnow": {
-    "submitted": 6,
+    "submitted": 1,
     "status": 200,
     "ok": true,
     "error": ""
