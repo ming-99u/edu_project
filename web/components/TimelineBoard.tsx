@@ -14,7 +14,7 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { useState } from "react";
 import AdGate from "@/components/AdGate";
 import { SEASON_CATEGORIES, type SeasonCategory } from "@/data/season-events";
-import { whenLabel, type SeasonEntry } from "@/lib/season";
+import { monthDayOf, whenLabel, type SeasonEntry } from "@/lib/season";
 
 interface Props {
   entries: SeasonEntry[];
@@ -49,10 +49,10 @@ function EventCard({ entry, dday }: { entry: SeasonEntry; dday?: string | null }
 
 export default function TimelineBoard({ entries, today }: Props) {
   const [category, setCategory] = useState<SeasonCategory | null>(null);
-  const now = new Date(`${today}T00:00:00+09:00`);
-  const thisMonth = now.getMonth() + 1;
+  // 오늘의 월·일은 넘겨받은 'YYYY-MM-DD' 문자열에서 읽는다 — new Date(...) 의 로컬 TZ getMonth()/getDate() 는
+  // 서버(UTC 빌드)와 브라우저(KST)가 연도 경계에서 하루 어긋나 하이드레이션 #418 이 났다(2027-01-01).
+  const { month: thisMonth, day } = monthDayOf(today) ?? { month: 1, day: 1 };
   const nextMonth = thisMonth === 12 ? 1 : thisMonth + 1;
-  const day = now.getDate();
 
   const shown = category ? entries.filter((e) => e.event.category === category) : entries;
   const inMonth = shown.filter((e) => e.month === thisMonth);
