@@ -22,6 +22,23 @@ export interface SeasonEntry {
   yearRound: boolean;
 }
 
+/**
+ * 'YYYY-MM-DD' 오늘 문자열에서 월·일을 그대로 읽는다.
+ *
+ * 2027-01-01 점검: /timeline 의 TimelineBoard 가 `new Date(`${today}T00:00:00+09:00`)` 뒤 로컬 TZ 의
+ * getMonth()/getDate() 를 썼다. 빌드 러너(UTC)에서는 2027-01-01 00:00~09:00 KST 가 아직 2026-12-31 이라
+ * 서버 HTML 은 "12월 — 이번 달", KST 브라우저는 "1월 — 이번 달" 을 그려 하이드레이션 #418 이 났다.
+ * 날짜 문자열의 월·일을 바로 읽어 서버·브라우저 시간대와 무관하게 같은 값을 쓴다.
+ */
+export function monthDayOf(today: string): { month: number; day: number } | null {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(today);
+  if (!m) return null;
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { month, day };
+}
+
 /** 일정 하나를 12개월 달력 위의 항목으로 편다 (음력·연중은 month null) */
 export function expand(event: SeasonEvent): SeasonEntry[] {
   const t = event.timing;
