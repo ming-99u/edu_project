@@ -189,6 +189,9 @@ def row_to_program(row: dict[str, Any]) -> NormalizedProgram:
 
 def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None = None) -> dict[str, Any]:
     row = program.to_dict()
+    # 신청방법 파편 — 조사로 시작하는 문장 꼬리("을 붙임과 같이…")는 저장하지 않는다.
+    #   옛 스냅샷·DB 행에서 다시 올라와도 여기서 걸러진다(2027-01-01 pen_welfare:1162036).
+    row["apply_method"] = normalize.sane_apply_method(row.get("apply_method"))
     # 제목의 공문투("…(안) 송부", "…에 관한 건")를 걷어낸다 — 목록 카드·검색 결과가 교직원 말로 보이게.
     # 원문 제목은 extra.title_raw 에 남겨 두고, content_hash 는 원문 제목으로 계산해 둔 값이라 그대로다.
     plain_name = plain.plain_title(program.name)
@@ -324,6 +327,18 @@ def program_to_row(program: NormalizedProgram, *, guide: dict[str, Any] | None =
         )
         if conflict:
             row["extra"] = {**(row.get("extra") or {}), "schedule_conflict": conflict}
+            # 게시판 날짜가 1년 오타(2026-01-04 ← 2027-01-04)라 첨부 공고문을 채택한 필드는 값을 고친다.
+            #   pen_job:1188313 — 게시판 목록 필드 2026-01-04(월), 첨부·본문 2027-01-04(월).
+            #   나머지 충돌은 예전처럼 플래그만 남기고 게시판 값을 그대로 둔다(chosen='board').
+            if conflict.get("chosen") == "attachment":
+                attachment = conflict.get("attachment") or {}
+                for field in conflict.get("year_typo") or ():
+                    key = f"apply_{field}"
+                    if attachment.get(field):
+                        old_end = row.get(key) if field == "end" else None
+                        row[key] = attachment[field]
+                        if old_end and normalize.ymd(row.get("deadline")) == normalize.ymd(old_end):
+                            row["deadline"] = attachment[field]
     row["district"] = None
     if guide is not None:
         row.update(refine.columns_from_guide(guide))
@@ -531,7 +546,7 @@ def upsert_payload(row: dict[str, Any]) -> dict[str, Any]:
         "target": row.get("target") or "",
         "amount": row.get("amount") or "",
         "summary": row.get("summary") or "",
-        "apply_method": row.get("apply_method") or "",
+        "apply_method": normalize.sane_apply_method(row.get("apply_method") or ""),
         "apply_start": row.get("apply_start") or "",
         "apply_end": row.get("apply_end") or "",
         "deadline": row.get("deadline") or "",

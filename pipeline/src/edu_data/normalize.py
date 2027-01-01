@@ -161,6 +161,26 @@ def clean(value: object) -> str:
     return _WS.sub(" ", strip_control(value)).strip()
 
 
+# 신청방법으로 쓸 수 없는 조각 — 조사로 시작하는 문장 꼬리.
+#   2027-01-01 pen_welfare:1162036: 게시글 본문 "청구 방법**을** 붙임과 같이 안내드리니…" 에서
+#   라벨 `청구 방법` 뒤를 그대로 잘라 "을 붙임과 같이 안내드리니, 보험 청구 시 활용하시기 바랍니다." 가
+#   apply_method 로 저장돼 /api/programs·에이전트에 그대로 나갔다.
+_APPLY_FRAGMENT_HEAD = re.compile(
+    r"^(?:을|를|에|의|은|는|이|가|와|과|도|만|으로|로|에서|에게|부터|까지|및)(?:\s|$|[,，])"
+    r"|^(?:하시|주시|하여|하도록|바랍니다|바라며|안내드리니)"
+)
+
+
+def sane_apply_method(value: object) -> str:
+    """신청방법 칸에 쓸 수 있는 문구인지 — 조사로 시작하는 문장 꼬리 조각이면 빈 문자열."""
+    text = clean(value)
+    if not text or len(text) > 120:
+        return ""
+    if _APPLY_FRAGMENT_HEAD.match(text):
+        return ""
+    return text
+
+
 # 제목에 솜인 파일명 표시(밑줄) — "공무원결원대체(시설관리쉤무사_기간제) 채용"
 # 2026-12-11: 부산 학교인력채용 제목에 첨부 파일명이 붙어, H1·목록·RSS 에 밑줄이 그대로 나갔다.
 # 밑줄 앞뒤 중 한쪽이라도 한글이면 파일명 혼적이다 — `a_b` 같은 영문 코드는 건드리지 않는다.
