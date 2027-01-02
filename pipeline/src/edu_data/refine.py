@@ -37,6 +37,10 @@ from .models import rule_text
 #     해설 버전이 다르면 대기열이 다시 만들므로, 이미 공개된 채용 공고도 다음 반영에서 고쳐진다.
 GUIDE_VERSION = 4
 PRACTICE_VERSION = 1
+# 실무 체크포인트에 담는 제출서류 상한 — 2027-01-02: 예전 8개 상한이 채용 공고의 최종합격자 제출서류
+# 7종(호봉획정 신청서·동의서·검사확인서 등)을 잘라 버렸다(pen_job:1188319, 15종 중 8종만 배포).
+# 웹 web/lib/practice.ts 의 LIMITS.docs 와 같은 값으로 맞춘다.
+PRACTICE_DOCS_MAX = 16
 
 _SPACES = re.compile(r"[ \t\u00a0]+")
 _PAGE_NO = re.compile(r"^(?:-\s*\d+\s*-|\d+\s*/\s*\d+|page\s*\d+|\d{1,3})$", re.I)
@@ -997,7 +1001,7 @@ def _normalize_practice(raw: object) -> dict[str, Any] | None:
             }
             for doc in (raw.get("docs") or [])
             if isinstance(doc, dict) and _clean(doc.get("name"))
-        ][:8],
+        ][:PRACTICE_DOCS_MAX],
         "season": raw.get("season") if isinstance(raw.get("season"), dict) else None,
         "neis": [
             {"system": _clean(row.get("system"))[:20], "path": _clean(row.get("path"))[:80], "note": _clean(row.get("note"))[:200]}
@@ -1364,7 +1368,7 @@ def _practice_docs(text: str) -> list[dict[str, str]]:
         row = {"name": name[:80], "form": form[:20], "when": "항상"}
         if row not in out:
             out.append(row)
-        if len(out) >= 8:
+        if len(out) >= PRACTICE_DOCS_MAX:
             break
     return out
 
@@ -1401,7 +1405,7 @@ def _docs_from_table(text: str) -> list[dict[str, str]]:
                 row = {"name": name[:80], "form": (_clean(form_match.group(1))[:20] if form_match else ""), "when": "항상"}
                 if row not in out:
                     out.append(row)
-                if len(out) >= 8:
+                if len(out) >= PRACTICE_DOCS_MAX:
                     return out
     return out
 
@@ -1417,7 +1421,7 @@ def _practice_docs_from_steps(steps: list[str]) -> list[dict[str, str]]:
             row = {"name": name[:80], "form": form[:20], "when": "항상"}
             if row not in out:
                 out.append(row)
-    return out[:8]
+    return out[:PRACTICE_DOCS_MAX]
 
 
 def _practice_season(text: str) -> dict[str, str] | None:

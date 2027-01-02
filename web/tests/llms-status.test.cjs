@@ -50,3 +50,17 @@ assert.equal(S.collectionStatusLine([]), null);
 assert.equal(S.collectionStatusLine(null), null);
 
 console.log('llms-status: ok');
+
+// 홈·/open 한 줄 안내 (2027-01-02) — 막힌 출처가 있을 때만, 화면 이름으로
+const limitedRows = [
+  { source: 'cbe_welfare', status: 'ok', last_attempt: '2027-01-01T22:10:00+00:00', last_success: '2027-01-01T22:10:00+00:00', consecutive_failures: 0 },
+  { source: 'ice_labor', status: 'blocked', last_attempt: '2027-01-01T22:10:00+00:00', last_success: '2026-12-31T22:10:00+00:00', consecutive_failures: 1 },
+];
+const notice = S.limitedSourcesNotice(limitedRows);
+assert.ok(notice && notice.includes('인천광역시교육청 노사협력과 자료실'), `막힌 출처 이름: ${notice}`);
+assert.ok(notice.includes('수집이 잠시 막혀'), notice);
+assert.ok(!notice.includes('cbe_welfare'), '정상 출처는 넣지 않는다');
+assert.equal(S.limitedSourcesNotice(limitedRows.slice(0, 1)), null, '모두 정상이면 줄이 없다');
+assert.equal(S.limitedSourcesNotice([]), null);
+assert.equal(S.limitedSourcesNotice(null), null);
+console.log('llms-status limited notice: ok');

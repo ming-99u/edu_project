@@ -63,7 +63,7 @@ function ItemList({ items, empty }: { items: OpenHubItem[]; empty: string }) {
   );
 }
 
-export default function OpenClient({ rows, initialCat }: { rows: OpenHubRow[]; initialCat?: string | null }) {
+export default function OpenClient({ rows, initialCat, limitedNotice }: { rows: OpenHubRow[]; initialCat?: string | null; limitedNotice?: string | null }) {
   // 주소 조건(?cat=)은 브라우저에서만 읽는다 — 첫 렌더(서버 HTML)는 빈 조건 = 전체 목록 그대로.
   // 분야 화면(/open/cat/[slug])은 initialCat 을 주므로 서버 HTML 부터 그 분야만 그린다.
   const [params] = useUrlParams();
@@ -111,6 +111,11 @@ export default function OpenClient({ rows, initialCat }: { rows: OpenHubRow[]; i
             .join(" · ")}
           . 매일 새로 수집해 반영합니다.
         </Text>
+        {limitedNotice && (
+          <Text as="p" display="block" color="secondary" className="mt-2 text-[13px]">
+            {limitedNotice}
+          </Text>
+        )}
         {catPage && (
           <Text as="p" display="block" color="secondary" className="mt-2">
             <strong>{catPage.label}</strong> 분야 자료만 모아 보는 중이에요.{" "}

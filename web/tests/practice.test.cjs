@@ -78,17 +78,17 @@ assert.equal(weird.approvalPath, 'unknown', '모르는 결재선 값은 unknown'
 assert.equal(weird.steps[0].n, 1, '이상한 순번은 자리 순서로');
 assert.equal(P.APPROVAL_LABEL[weird.approvalPath], '절차 확인 필요');
 
-// 상한 — 단계 8 · 서류 8 · 시스템 3 · 근거 3, 문장 길이도 자른다
+// 상한 — 단계 8 · 서류 16 · 시스템 3 · 근거 3, 문장 길이도 자른다 (2027-01-02 서류 8 → 16)
 const many = P.parsePractice({
   confidence: 'high',
   steps: Array.from({ length: 12 }, (_, i) => ({ action: `단계 ${i}` })),
-  docs: Array.from({ length: 12 }, (_, i) => `서류 ${i}`),
+  docs: Array.from({ length: 20 }, (_, i) => `서류 ${i}`),
   neis: Array.from({ length: 6 }, (_, i) => ({ system: `S${i}`, path: `메뉴 ${i}` })),
   basis: Array.from({ length: 6 }, (_, i) => ({ quote: `근거 ${i}` })),
   approvalNote: '가'.repeat(400),
 });
 assert.equal(many.steps.length, 8);
-assert.equal(many.docs.length, 8);
+assert.equal(many.docs.length, 16, '최종합격자 제출서류까지 16개를 보여 준다');
 assert.equal(many.systems.length, 3);
 assert.equal(many.basis.length, 3);
 assert.ok(many.approvalNote.length <= 200);

@@ -22,6 +22,7 @@ from __future__ import annotations
 import datetime as dt
 import html as html_lib
 import re
+import time
 import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
@@ -46,9 +47,17 @@ _BROWSER_HEADERS = {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     ),
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+    # 브라우저가 페이지를 열 때 같이 보내는 표준 헤더 — 2027-01-02 인천 ice_labor 반복 차단 대비
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-User": "?1",
+    "Sec-Fetch-Site": "same-origin",
 }
+# 차단 응답 뒤 홈 워밍업과 재시도 사이에 쉬는 시간(초)
+BLOCKED_RETRY_PAUSE = 1.5
 
 
 def blocked_reason(page_html: str) -> str:
@@ -306,10 +315,26 @@ class EgovBoard:
     def entries(self, page: int = 1) -> list[ListEntry]:
         page_html = http.get_text(self.list_url(page), timeout=self.timeout, headers=self._headers())
         reason = blocked_reason(page_html)
+        if reason and getattr(self.source, "use_browser_headers", False):
+            # 2027-01-02: 인천 ice_labor 가 해외 러너에서 가끔 77바이트 메타 리프레시(→ /law/main.do)만
+            # 돌려준다(12-20·12-24·12-30·1-2). 정상 브라우저가 하듯 홈을 먼저 열어 세션 쿠키를 받고
+            # 한 번만 다시 요청한다 — 사이트 차단을 피하는 우회가 아니라 브라우저형 요청 보완이다.
+            page_html = self._warmup_and_retry(page)
+            reason = blocked_reason(page_html)
         if reason:
             # 0건 성공으로 넘기면 게시판이 비어 버린다 — 차단/리다이렉트는 오류로 올린다
             raise http.BlockedError(f"게시판 목록이 차단 응답입니다 — {reason}")
         return parse_list(page_html, self.source.base_url)
+
+    def _warmup_and_retry(self, page: int) -> str:
+        """차단 응답 뒤 홈을 한 번 열어 세션 쿠키를 받고, 목록을 한 번 다시 부른다."""
+        try:
+            warm_headers = {**_BROWSER_HEADERS, "Sec-Fetch-Site": "none"}
+            http.get_text(self.source.base_url, timeout=self.timeout, headers=warm_headers)
+        except Exception:  # noqa: BLE001 - 워밍업이 실패해도 재시도 자체는 한다
+            pass
+        time.sleep(BLOCKED_RETRY_PAUSE)
+        return http.get_text(self.list_url(page), timeout=self.timeout, headers=self._headers())
 
     def detail(self, ntt_sn: str) -> Detail:
         page_html = http.get_text(self.detail_url(ntt_sn), timeout=self.timeout, headers=self._headers())

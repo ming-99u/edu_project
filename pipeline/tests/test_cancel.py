@@ -74,6 +74,22 @@ class DetectBodyTest(unittest.TestCase):
         self.assertIsNone(cancel.detect("○○고 채용 공고", "부정행위를 한 자는 합격을 취소합니다."))
         self.assertIsNone(cancel.detect("○○고 채용 공고", "허위 기재 시 징계하고 채용을 무효로 합니다."))
 
+    def test_sanction_clause_with_other_verb_forms_is_not_cancel(self):
+        # 2027-01-02: 부산가람고 환경실무사 2차(pen_job:1188328) — 1/4 14:00 마감인 살아 있는 공고가
+        # 첨부 8항 유의사항 때문에 expired 로 내려갔다. "사실과 다를"의 활용형을 못 가려서다.
+        body = (
+            "8. 기타 유의사항\n"
+            "제출된 서류내용이 사실과 다를 경우 합격 또는 채용이 취소됩니다.\n"
+            "제출된 서류는 반환하지 않습니다."
+        )
+        self.assertIsNone(cancel.detect("2027년 부산가람고등학교 무기계약 환경실무사 채용공고(긴급)", body))
+        self.assertIsNone(cancel.detect("○○고 행정실무사 채용", "기재 내용이 사실과 다른 경우 합격 또는 임용이 취소됩니다."))
+        self.assertIsNone(cancel.detect("○○고 행정실무사 채용", "서류가 사실과 다르면 합격이나 채용이 취소될 수 있습니다."))
+        # "합격 또는 채용이 취소" 문장은 제재 낱말이 없어도 취소로 보지 않는다
+        self.assertIsNone(cancel.detect("○○고 채용 공고", "합격 또는 채용이 취소됩니다."))
+        # 정말 이 공고를 취소한다고 쓴 글은 여전히 잡는다
+        self.assertTrue(cancel.detect("○○고 채용 공고", body + " 부득이한 사정으로 이번 채용을 취소합니다."))
+
     def test_real_cancel_still_caught_next_to_sanction_clause(self):
         body = (
             "나. 응시원서나 각종 증명서 상의 기재내용이 사실과 다르거나 규정을 위반한 자는 "
@@ -131,6 +147,19 @@ class PipelineHookTest(unittest.TestCase):
                 attachment_text=(
                     "나. 응시원서나 각종 증명서 상의 기재내용이 사실과 다르거나 규정을 위반한 자는 "
                     "채용을 정지 또는 무효로 하며, 합격을 취소합니다."
+                ),
+            )
+        )
+        self.assertEqual(row["status"], "published")
+        self.assertNotIn("cancel_hint", row.get("extra") or {})
+
+    def test_sanction_clause_dareul_keeps_published(self):
+        # 2027-01-02 pen_job:1188328 — "사실과 다를 경우 합격 또는 채용이 취소됩니다"는 제재 조항이다
+        row = pipeline.program_to_row(
+            program(
+                name="2027년 부산가람고등학교 무기계약 환경실무사 채용공고(긴급)",
+                attachment_text=(
+                    "제출된 서류내용이 사실과 다를 경우 합격 또는 채용이 취소됩니다."
                 ),
             )
         )

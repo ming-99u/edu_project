@@ -610,10 +610,16 @@ def apply(db: Any, payload: dict[str, Any], *, dry_run: bool = False, now: dt.da
         # (goegn_help:1358668 은 AI 가 summary 없이 null 로 써서 유일한 빈 요약 공개 글이 됐다).
         # AI 가 summary 를 안 줬고 기존 요약도 비면 guide(attachment_summary·headline)에서 파생하고,
         # 그래도 비면 새 글(pending)은 공개하지 않는다 — 새 사실은 만들지 않는다.
+        # 2027-01-02: 길이만 보던 가드를 보강 — 제목 그대로이거나 "붙임과 같이 알려드립니다." 같은
+        # 인사말뿐인 요약은 통과했다(cbe_welfare:1569968·gew_welfare:1200263·cbe_labor:1577436).
+        # pipeline.program_to_row 처럼 normalize.tidy_summary 로 상투어·제목 중복을 걷어 내고,
+        # 남는 게 없으면 guide 에서 파생한다.
+        name = str(row.get("name") or "")
         existing_summary = str(row.get("summary") or "").strip()
-        summary = str(item.get("summary") or "").strip() or existing_summary
+        candidate = str(item.get("summary") or "").strip() or existing_summary
+        summary = normalize.tidy_summary(candidate, title=name)
         if not summary:
-            summary = normalize.summary_from_guide(guide, title=str(row.get("name") or ""))
+            summary = normalize.summary_from_guide(guide, title=name)
         if row.get("status") == PENDING_STATUS and not summary:
             report["rejected"].append(
                 {

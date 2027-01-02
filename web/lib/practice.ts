@@ -73,7 +73,9 @@ export const APPROVAL_LABEL: Record<ApprovalPath, string> = {
   unknown: "절차 확인 필요",
 };
 
-const LIMITS = { steps: 8, docs: 8, systems: 3, basis: 3, action: 120, note: 200, quote: 200 };
+// docs 상한 16 — 2027-01-02: 8개 상한이 채용 공고(pen_job:1188319)의 최종합격자 제출서류 7종을 잘라
+// 화면에서 사라졌다. 파이프라인 refine.PRACTICE_DOCS_MAX 와 같은 값이다.
+const LIMITS = { steps: 8, docs: 16, systems: 3, basis: 3, action: 120, note: 200, quote: 200 };
 
 const APPROVAL_PATHS: ApprovalPath[] = ["school", "office", "system", "mixed", "unknown"];
 
