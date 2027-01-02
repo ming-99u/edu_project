@@ -18,7 +18,8 @@ import { notFound } from "next/navigation";
 import OpenClient from "../../OpenClient";
 import { slimOpenRows } from "../../rows";
 import { isThinListing } from "@/lib/ad-policy";
-import { listOpenHubPrograms } from "@/lib/db";
+import { listOpenHubPrograms, listSourceStatusForLlms } from "@/lib/db";
+import { limitedSourcesNotice } from "@/lib/llms-status";
 import { buildOpenHub, filterRowsByCategory } from "@/lib/open-hub";
 import { openCatCanonical, openCatDescription, openCatTitle } from "@/lib/open-cat";
 import { CATEGORY_PAGES, categoryPageBySlug, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -61,8 +62,11 @@ export default async function OpenCategoryPage({ params }: { params: Promise<{ s
   const { slug } = await params;
   const page = categoryPageBySlug(slug);
   if (!page) notFound();
-  const rows = await listOpenHubPrograms(600).catch(() => []);
+  const [rows, sources] = await Promise.all([
+    listOpenHubPrograms(600).catch(() => []),
+    listSourceStatusForLlms().catch(() => []),
+  ]);
   // 서버가 분야로 걸러 넘긴다 — 크롤러가 읽는 HTML 에도 그 분야 자료만 남는다
   const visible = filterRowsByCategory(rows, page.slug).rows;
-  return <OpenClient rows={slimOpenRows(visible)} initialCat={page.slug} />;
+  return <OpenClient rows={slimOpenRows(visible)} initialCat={page.slug} limitedNotice={limitedSourcesNotice(sources)} />;
 }

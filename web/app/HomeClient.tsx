@@ -44,6 +44,8 @@ export interface HomeInitial {
   } | null;
   /** 가장 가까운 시즌 일정 1건 — 근거가 확인된 일정(data/season-events.ts) */
   month?: { title: string; when: string; dday: string }[];
+  /** 수집이 막힌 출처가 있을 때 홈에 보여 줄 한 줄 (2027-01-02) */
+  limitedNotice?: string | null;
 }
 
 /** 지역 저장 키 — 교원모아는 시·도교육청 단위만 고른다 */
@@ -159,6 +161,9 @@ export default function HomeClient({ initial }: { initial?: HomeInitial }) {
       <div className="hero-copy">
         <Heading level={1}>교직원 혜택,<br />교육청마다 다른 것까지.</Heading>
         <p>{stats ? <>지금 볼 수 있는 교육청·교직원 복지·복무 자료 <strong>{stats.total}건</strong>을 한곳에 모았어요.</> : "교육청마다 흩어진 교직원 복지·복무 자료를 한곳에 모았어요."}</p>
+        {initial?.limitedNotice && (
+          <p className="mt-2 text-[13px] text-[var(--text-subtle)]">{initial.limitedNotice}</p>
+        )}
         <form className="mt-6 flex items-center gap-2" onSubmit={e => {
           e.preventDefault();
           const q = search.trim();

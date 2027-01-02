@@ -57,3 +57,15 @@ export function collectionStatusLine(rows: LlmsStatusRow[]): string | null {
   });
   return `${head} · 수집 제한: ${details.join(" · ")} — 이 출처의 새 자료는 아직 사이트에 없을 수 있습니다.`;
 }
+
+/** 홈·`/open` 에 보여 줄 짧은 수집 제한 안내 (2027-01-02).
+ *
+ * llms.txt 의 긴 상태 줄과 달리 화면에서는 한 줄로 알린다 — 인천 ice_labor 가 다시 막혔을 때
+ * 방문자가 "인천 자료가 왜 없나"를 모른 채 헛걸음하지 않게. 막힌 출처가 없으면 null(줄을 넣지 않는다).
+ */
+export function limitedSourcesNotice(rows: LlmsStatusRow[]): string | null {
+  const limited = (rows ?? []).filter((row) => row && row.source && !HEALTHY.has(String(row.status)));
+  if (!limited.length) return null;
+  const names = Array.from(new Set(limited.map((row) => sourceLabel(row.source) ?? row.source)));
+  return `지금 ${names.join(" · ")} 자료는 수집이 잠시 막혀 새 글이 늦게 올라올 수 있어요.`;
+}

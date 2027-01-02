@@ -4,7 +4,8 @@
  * 필터·검색·페이지 이동은 HomeClient 가 브라우저에서 처리한다(?cat=·?q= 는 클라이언트가 읽는다).
  */
 import HomeClient, { type HomeInitial } from "./HomeClient";
-import { listPrograms, listLatestAndClosing } from "@/lib/db";
+import { listPrograms, listLatestAndClosing, listSourceStatusForLlms } from "@/lib/db";
+import { limitedSourcesNotice } from "@/lib/llms-status";
 import { getProgramStats } from "@/lib/stats";
 import { homeFilterKey, HOME_PAGE_SIZE } from "@/lib/home-filter";
 import { SEASON_EVENTS } from "@/data/season-events";
@@ -34,7 +35,7 @@ export const revalidate = false;
 
 /** 조건 없는 첫 목록 — 주소 조건은 브라우저가 붙은 뒤 HomeClient 가 읽어 다시 불러온다 */
 async function loadInitial(): Promise<HomeInitial | undefined> {
-  const [list, stats, latest] = await Promise.all([
+  const [list, stats, latest, sources] = await Promise.all([
     listPrograms({
       includeCommon: true,
       cat: null,
@@ -49,6 +50,7 @@ async function loadInitial(): Promise<HomeInitial | undefined> {
     }),
     getProgramStats().catch(() => null),
     listLatestAndClosing(7).catch(() => null),
+    listSourceStatusForLlms().catch(() => []),
   ]);
   if (!list) return undefined; // 실패하면 브라우저가 다시 시도한다
 
@@ -84,6 +86,8 @@ async function loadInitial(): Promise<HomeInitial | undefined> {
     stats,
     week: latest ? { fresh: latest.freshTotal, closing: latest.closingTotal, urgent } : null,
     month: season,
+    // 수집이 막힌 출처가 있으면 홈에도 한 줄 — 2027-01-02 인천 ice_labor 차단 재발
+    limitedNotice: limitedSourcesNotice(sources),
   };
 }
 

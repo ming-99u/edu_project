@@ -16,7 +16,8 @@ import type { Metadata } from "next";
 import OpenClient from "./OpenClient";
 import { slimOpenRows } from "./rows";
 import { isThinListing } from "@/lib/ad-policy";
-import { listOpenHubPrograms } from "@/lib/db";
+import { listOpenHubPrograms, listSourceStatusForLlms } from "@/lib/db";
+import { limitedSourcesNotice } from "@/lib/llms-status";
 import { buildOpenHub } from "@/lib/open-hub";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -41,8 +42,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function OpenPage() {
-  const rows = await listOpenHubPrograms(600).catch(() => []);
+  const [rows, sources] = await Promise.all([
+    listOpenHubPrograms(600).catch(() => []),
+    listSourceStatusForLlms().catch(() => []),
+  ]);
   // 브라우저로 넘기는 목록 — 화면이 쓰는 칸만 추린다(요약·기한·분야 등)
   const slim = slimOpenRows(rows);
-  return <OpenClient rows={slim} />;
+  return <OpenClient rows={slim} limitedNotice={limitedSourcesNotice(sources)} />;
 }
